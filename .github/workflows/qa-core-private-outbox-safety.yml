@@ -13,6 +13,9 @@ on:
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
       - "scripts/check-qa-no-billing-source-writers.mjs"
+      - "migration/qa-windows-signed-receiver-inactive.sql"
+      - "scripts/Install-QA-Windows-Signed-Receiver-Inactive.ps1"
+      - "scripts/test-qa-windows-signed-receiver-inactive-integration.mjs"
       - ".github/workflows/qa-core-private-outbox-safety.yml"
 permissions:
   contents: read
@@ -35,6 +38,17 @@ jobs:
           node --check server/qaCoreOutboxUncertainty.js
           node scripts/test-qa-core-private-outbox.mjs
           node scripts/test-qa-core-outbox-uncertainty.mjs
+      - name: Parse inactive Windows receiver installer without execution
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            'scripts/Install-QA-Windows-Signed-Receiver-Inactive.ps1',
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) { throw 'PowerShell syntax invalid' }
   isolated-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 7
@@ -65,4 +79,7 @@ jobs:
       - name: Install isolated database driver
         run: npm install --ignore-scripts --no-save --no-package-lock --no-audit --no-fund pg@8.16.3
       - name: Test private PostgreSQL outbox with NO real user data
-        run: node scripts/test-qa-core-private-outbox-stage-integration.mjs
+        run: |
+          node scripts/test-qa-core-private-outbox-stage-integration.mjs
+          node scripts/test-qa-core-mutation-coordinator-integration.mjs
+          node scripts/test-qa-windows-signed-receiver-inactive-integration.mjs
