@@ -150,8 +150,8 @@ try{
   const christmasQuestArt=christmasQuest.querySelector(".qa-sparks-mini-art");
   assert.equal(christmasQuestArt.style.width,"","Christmas artwork inherits responsive shared width");
   assert.equal(christmasQuestArt.style.height,"","Christmas artwork inherits responsive shared height");
-  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,5,"four Quests plus Spark Transfer align in one grid");
-  assert.ok(main.querySelector('[data-quest-item="spark-transfer"]'),"Overview shows compact Spark Transfer Item");
+  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,4,"only four Quests align in one grid");
+  assert.equal(main.querySelector('[data-quest-item="spark-transfer"]'),null,"transfer does not duplicate the membership action in Quest Center");
   assert.equal(main.querySelectorAll(".qa-sparks-reward-grid .qa-sparks-mini-item").length,10, "Reward Center includes Special Membership Card, Mining Lucky Boost, Auto-Pass, Typing Relief, Shield, TrueMoney and four brand rewards");
   assert.ok(main.querySelector('[data-reward-item="mining-lucky-boost"]'),"Mining Lucky Boost 25 Sparks is present");
   const butterbearItem=main.querySelector('[data-reward-item="butterbear-special-card"]');
@@ -170,7 +170,10 @@ try{
   assert.equal(overviewPanels.length,2,"Overview retains the original Reward Center and History panels");
   assert.ok(overviewPanels[0].querySelector(".qa-sparks-reward-grid"),"Reward Center is the first column");
   assert.ok(overviewPanels[1].querySelector(".qa-sparks-history-wrap"),"History is the second column");
-  assert.equal(main.querySelectorAll("[data-quick-shelf]").length,3,"My Items has three direct shelf shortcuts");
+  assert.equal(main.querySelector(".qa-sparks-quick-items"),null,"Overview does not duplicate My Items");
+  assert.ok(main.querySelector("#qa-sparks-tab-items"),"Dedicated My Items tab remains accessible");
+  assert.equal(main.querySelector(".qa-premium-brand"),null,"Overview hero has no duplicate brand");
+  assert.equal(main.querySelector(".qa-premium-wallet"),null,"Overview hero has no duplicate wallet balance");
   const category=main.querySelector(".qa-sparks-shop-filters button:nth-child(2)");
   await act(async()=>category.dispatchEvent(new MouseEvent("click",{bubbles:true})));
   assert.equal(main.querySelector(".qa-sparks-reward-grid").dataset.rewardCategory,"food");
