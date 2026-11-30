@@ -13,7 +13,7 @@ import { isTestCaseEvaluation } from "./lib/evaluationScope";
 import { buildSelectedPeriodComparisonWorkbook } from "./selectedPeriodCompareWorkbook";
 import { richTextToPlainText } from "./richText";
 
-type Kind = "monthly" | "weekly" | "yearly" | "compare" | "slides";
+type Kind = "monthly" | "weekly" | "yearly" | "compare";
 type Scope = "all" | "team" | "agent" | "case";
 type Format = "pdf" | "xlsx";
 const TYPES: { id: Kind; name: string; detail: string }[] = [
@@ -21,7 +21,6 @@ const TYPES: { id: Kind; name: string; detail: string }[] = [
   { id: "weekly", name: "Weekly", detail: "รายงานคะแนนรายสัปดาห์" },
   { id: "yearly", name: "Yearly", detail: "คะแนนรายปี / แยกคะแนนรายเดือน" },
   { id: "compare", name: "Compare", detail: "เปรียบเทียบ 2 เดือน" },
-  { id: "slides", name: "QA Slides", detail: "สรุป QA รายสัปดาห์เป็น PDF" },
 ];
 const normalize = (value: unknown) => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 const safe = (value: string) => value.replace(/[^a-zA-Z0-9ก-๙_-]+/g, "_").slice(0, 72);
@@ -408,7 +407,7 @@ function drawPdf(title: string, period: string, scope: string, rows: CanonicalRe
   return pdf;
 }
 export default function ReportCenterMockup({
-  currentUser, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false, slidesContent,
+  currentUser, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false,
 }: {
   currentUser: any;
   roleScopedAgentNames?: string[];
@@ -416,7 +415,6 @@ export default function ReportCenterMockup({
   canViewAllAgents?: boolean;
   canViewAllTeams?: boolean;
   canViewOwnTeam?: boolean;
-  slidesContent?: React.ReactNode;
 }) {
   const [kind, setKind] = useState<Kind>("monthly");
   const [scope, setScope] = useState<Scope>("all");
@@ -486,7 +484,6 @@ export default function ReportCenterMockup({
   const selectedCases = scope === "case" ? visibleCases.filter(item => item.caseId === caseId) : visibleCases;
   const totals = summary(selectedCases);
   const selectedKind = TYPES.find(item => item.id === kind)!;
-  const specialized = kind === "slides";
   const selectedPeriod = kind === "yearly" ? effectiveYear : kind === "compare" ? effectiveMonthInYear + "_vs_" + effectiveCompare : effectiveMonthInYear;
   const scopeLabel = scope === "case" ? caseId : scope === "agent" ? effectiveAgent : scope === "team" ? effectiveTeam : "All_Agents";
   const fail = (error: unknown) => setMessage(error instanceof Error ? error.message : String(error));
@@ -559,7 +556,7 @@ export default function ReportCenterMockup({
               <div className="text-sm font-semibold">{item.name}</div><div className="mt-1 text-xs text-slate-500">{item.detail}</div>
             </button>)}
           </div>
-          {!specialized ? <><h2 className="mb-3 mt-7 text-sm font-semibold text-slate-700">2. เลือกช่วงเวลาและขอบเขต</h2>
+          <h2 className="mb-3 mt-7 text-sm font-semibold text-slate-700">2. เลือกช่วงเวลาและขอบเขต</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-xs font-semibold text-slate-600">Year<select className={inputClass + " mt-2"} value={effectiveYear} onChange={event => setYear(event.target.value)}>{(years.length ? years : ["2026"]).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
             {kind !== "yearly" ? <label className="block text-xs font-semibold text-slate-600">Month<select className={inputClass + " mt-2"} value={effectiveMonthInYear} onChange={event => setMonth(event.target.value)}>{monthOptions.map(value => <option key={value} value={value}>{monthTitle(value)}</option>)}</select></label> : <label className="block text-xs font-semibold text-slate-600">Yearly Format<select className={inputClass + " mt-2"} value={yearlyLayout} onChange={event => setYearlyLayout(event.target.value as typeof yearlyLayout)}><option value="agent-month">By Agent / 12 Months</option><option value="summary">Yearly Team Summary</option></select></label>}
@@ -585,10 +582,8 @@ export default function ReportCenterMockup({
           {progress ? <p role="status" className="mt-2 text-xs text-violet-700">Generating {progress}</p> : null}
           <p className="mt-4 text-xs font-medium text-slate-500">Preview แสดงด้านล่างอัตโนมัติและปรับตามตัวเลือกทันที</p>
           {!canExport ? <p className="mt-2 text-center text-xs text-amber-700">บัญชีนี้ไม่มีสิทธิ์ Export รายงาน</p> : null}
-          </> : <div className="mt-6">{slidesContent}</div>}
 
         </section>
-      {!specialized ? (
         <div data-report-inline-preview="true" className="mt-6 rounded-2xl border border-violet-200 bg-[#f8f5fb] shadow-sm">
           <section aria-label="Live Report Preview" style={{fontFamily:"Kanit, sans-serif"}} className="flex w-full flex-col overflow-hidden rounded-2xl bg-white">
             <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
@@ -651,7 +646,6 @@ export default function ReportCenterMockup({
             </footer>
           </section>
         </div>
-      ) : null}
       </div>
 
     </main>

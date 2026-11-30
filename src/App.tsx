@@ -7820,7 +7820,7 @@ export default function App() {
       title: "Documents",
       description: "สไลด์ รายงาน และเอกสารลงนาม",
       items: [
-        { key: "presentation-builder", label: "QA Slides", description: "สร้างสไลด์ QA รายสัปดาห์ Preview และส่งออก PDF", icon: "presentation", allowed: true, active: activeWorkspaceTab === "presentation-builder", onClick: () => activateWorkspaceTab("presentation-builder") },
+        { key: "presentation-builder", label: "QA Slides", description: "สร้างสไลด์ QA รายสัปดาห์ รายเดือน รายปี และเปรียบเทียบ · PowerPoint", icon: "presentation", allowed: true, active: activeWorkspaceTab === "presentation-builder", onClick: () => activateWorkspaceTab("presentation-builder") },
         { key: "signature-center", label: "Signatures", description: "ติดตามการลงนาม เอกสาร Incentive และไฟล์ส่งออก", icon: "signature", allowed: true, active: activeWorkspaceTab === "signature-center", onClick: () => activateWorkspaceTab("signature-center") },
         { key: "user-guide", label: "คู่มือการใช้งาน", description: "คู่มือครบทุกหัวข้อ อ่าน ค้นหา และดาวน์โหลด PDF", icon: "list", allowed: true, active: activeWorkspaceTab === "user-guide", onClick: () => activateWorkspaceTab("user-guide") },
       ],
@@ -8235,14 +8235,6 @@ export default function App() {
                             canViewAllAgents={analyticsAllAgentsAllowed}
                             canViewAllTeams={analyticsAllTeamsAllowed}
                             canViewOwnTeam={analyticsOwnTeamAllowed}
-                            slidesContent={
-                              <PresentationMockup
-                                currentUser={currentUser}
-                                roleScopedAgentNames={roleScopedAgentNames}
-                                dataRefreshKey={qaDataRefreshKey}
-                                reportExportOnly
-                              />
-                            }
                           />
               )}
               onSelectedAgentChange={setCaseSelectedAgent}
@@ -8413,14 +8405,6 @@ export default function App() {
             canViewAllAgents={analyticsAllAgentsAllowed}
             canViewAllTeams={analyticsAllTeamsAllowed}
             canViewOwnTeam={analyticsOwnTeamAllowed}
-            slidesContent={
-              <PresentationMockup
-                currentUser={currentUser}
-                roleScopedAgentNames={roleScopedAgentNames}
-                dataRefreshKey={qaDataRefreshKey}
-                reportExportOnly
-              />
-            }
           />
         ) : activeTab === "summary" && analyticsAllowed ? (
           <SummaryMockup
@@ -8447,6 +8431,10 @@ export default function App() {
             currentUser={currentUser}
             roleScopedAgentNames={roleScopedAgentNames}
             dataRefreshKey={qaDataRefreshKey}
+            canViewAllAgents={analyticsAllAgentsAllowed}
+            canViewAllTeams={analyticsAllTeamsAllowed}
+            canViewOwnTeam={analyticsOwnTeamAllowed}
+            canExport={analyticsAllowed && analyticsExportAllowed}
           />
         ) : activeTab === "coaching" && coachingAllowed ? (
           currentUser?.role === 'Quality Assurance' || currentUser?.role === 'Senior' || currentUser?.role === 'Admin Live Chat' || coachingAssignmentAllowed ? <MonthlyCoachingWorkspace key={currentUser.username} currentUser={currentUser} accounts={effectiveUserAccounts.map(account => ({ ...account, qaEvaluationTarget: Boolean((rolePermissions[account.role] || getDefaultRolePermissions(account.role)).qaEvaluationTarget) }))} onOpenCase={(caseId, agentName) => {

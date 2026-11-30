@@ -3885,35 +3885,7 @@ export default function SummaryMockup({
 
   // Each reporting month owns an All Weeks option. A week crossing two months
   // can appear in both groups, but a month-wide selection counts only that month's cases.
-  const weeklyPeriodGroups = useMemo(() => {
-    if (analysisMode !== "weekly") return [];
-    const groups = new Map<string, { monthKey: string; monthLabel: string; periods: string[] }>();
-    for (const item of allCases) {
-      const monthKey = String(item.monthKey || "");
-      if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
-      if (!groups.has(monthKey)) {
-        groups.set(monthKey, {
-          monthKey, monthLabel: getMonthLabelForKey(monthKey, allCases), periods: [],
-        });
-      }
-      if (item.weekLabel && item.weekLabel !== "-" && !groups.get(monthKey)!.periods.includes(item.weekLabel)) {
-        groups.get(monthKey)!.periods.push(item.weekLabel);
-      }
-    }
-    for (const item of noCaseEvaluations) {
-      const monthKey = getStoredEvaluationMonthKey(item);
-      if (!/^\d{4}-\d{2}$/.test(monthKey) || groups.has(monthKey)) continue;
-      groups.set(monthKey, {
-        monthKey, monthLabel: getMonthLabelForKey(monthKey, allCases), periods: [],
-      });
-    }
-    return [...groups.values()]
-      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
-      .map((group) => ({
-        ...group,
-        periods: [...group.periods].sort((a, b) => getPeriodRowSortRank(b, "week") - getPeriodRowSortRank(a, "week")),
-      }));
-  }, [analysisMode, allCases, noCaseEvaluations]);
+  const weeklyPeriodGroups = useMemo(() => analysisMode === "weekly" ? buildDashboardWeeklyPeriodGroups(allCases, noCaseEvaluations) : [], [analysisMode, allCases, noCaseEvaluations]);
 
   const compareDraftMonthOptions = useMemo(() => {
     const monthKeys = Array.from(
@@ -12160,3 +12132,34 @@ export default function SummaryMockup({
     </div>
   );
 }
+
+// Shared with QA Slides: keep Dashboard period grouping and score policy authoritative.
+export function buildDashboardWeeklyPeriodGroups(allCases: CaseItem[], noCaseEvaluations: StoredEvaluation[]) {
+    const groups = new Map<string, { monthKey: string; monthLabel: string; periods: string[] }>();
+    for (const item of allCases) {
+      const monthKey = String(item.monthKey || "");
+      if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
+      if (!groups.has(monthKey)) {
+        groups.set(monthKey, {
+          monthKey, monthLabel: getMonthLabelForKey(monthKey, allCases), periods: [],
+        });
+      }
+      if (item.weekLabel && item.weekLabel !== "-" && !groups.get(monthKey)!.periods.includes(item.weekLabel)) {
+        groups.get(monthKey)!.periods.push(item.weekLabel);
+      }
+    }
+    for (const item of noCaseEvaluations) {
+      const monthKey = getStoredEvaluationMonthKey(item);
+      if (!/^\d{4}-\d{2}$/.test(monthKey) || groups.has(monthKey)) continue;
+      groups.set(monthKey, {
+        monthKey, monthLabel: getMonthLabelForKey(monthKey, allCases), periods: [],
+      });
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+      .map((group) => ({
+        ...group,
+        periods: [...group.periods].sort((a, b) => getPeriodRowSortRank(b, "week") - getPeriodRowSortRank(a, "week")),
+      }));
+}
+export { summarizeCases as summarizeDashboardSlideCases, buildTopicSummary as buildDashboardSlideTopics, getTotalIncentiveForCases as getDashboardSlideIncentive, getMonthLabelForKey as getDashboardSlideMonthLabel, mergeTopicSet as mergeDashboardSlideTopics, getUniqueNormalizedAgents as getDashboardSlideAgents, getAccountStatus as getDashboardSlideAccount, getSummaryTeamName as getDashboardSlideTeam };
