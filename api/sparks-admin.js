@@ -11,6 +11,7 @@ import { createQaLotteryService } from "../server/qaLotteryService.js";
 import { createQaRewardsService } from "../server/qaRewardsService.js";
 import { createSnakesService } from "../server/snakesLaddersService.js";
 import { createFifteenPuzzleService } from "../server/fifteenPuzzleService.js";
+import { createCrabColorService } from "../server/crabColorService.js";
 import { createHiddenTreasureService } from "../server/hiddenTreasureService.js";
 import { createAnnouncementShieldService } from "../server/announcementShieldService.js";
 import { createTypingReliefCloudService } from "../server/typingReliefCloudService.js";
@@ -1857,6 +1858,8 @@ const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRe
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
+const crabColor = createCrabColorService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
+  walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const sparkJourney = createSparkJourneyService({firestoreRequest,readDoc,recordValue,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const qaLottery = createQaLotteryService({canReceiveScheduledAward,firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,
@@ -1886,7 +1889,7 @@ const CLOUD_PREVIEW_READ_ACTIONS = new Set([
   "sparks-cloud-wallet", "sparks-wallet-recovery", "get-truemoney-price",
   "list-my-truemoney", "qa-lottery-state", "qa-lottery-my-tickets",
   "special-rewards-mine", "announcement-shield-state", "treasure-state",
-  "fruit-match-data", "puzzle15-data", "snakes-state", "auto-pass-state", "angel-state", "mining-state", "list-truemoney-tracker",
+  "fruit-match-data", "puzzle15-data", "crab-data", "snakes-state", "auto-pass-state", "angel-state", "mining-state", "list-truemoney-tracker",
   "special-rewards-admin-list", "special-rewards-admin-receipt",
   "list-reward-queues", "list", "history", "sparks-transfer-state", "member-card-state",
 ]);
@@ -1943,12 +1946,12 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
     if(String(req.url||"").split("?")[0]==="/api/cron/fruit-match-weekly")
       {
         const monthlyOnly=String(req.url||"").includes("monthly=1");
-        const [fruit,puzzle]=await Promise.allSettled([fruitMatch.settleWeekly(),monthlyOnly?Promise.resolve({status:"monthly-match-only"}):fifteenPuzzle.settleWeekly()]);
-        if(fruit.status==="rejected"||puzzle.status==="rejected"){
-          console.error("Weekly mini-games settlement failure",{fruit:fruit.status,puzzle:puzzle.status});
-          return res.status(503).json({error:"การจ่ายรางวัลรายสัปดาห์บางเกมไม่สำเร็จ กรุณารัน Cron ซ้ำ",fruit:fruit.status,puzzle:puzzle.status});
+        const [fruit,puzzle,crab]=await Promise.allSettled([fruitMatch.settleWeekly(),monthlyOnly?Promise.resolve({status:"monthly-match-only"}):fifteenPuzzle.settleWeekly(),crabColor.settleMonthly()]);
+        if(fruit.status==="rejected"||puzzle.status==="rejected"||crab.status==="rejected"){
+          console.error("Weekly mini-games settlement failure",{fruit:fruit.status,puzzle:puzzle.status,crab:crab.status});
+          return res.status(503).json({error:"การจ่ายรางวัล Mini Games บางเกมไม่สำเร็จ กรุณารัน Cron ซ้ำ",fruit:fruit.status,puzzle:puzzle.status,crab:crab.status});
         }
-        return res.status(200).json({fruit:fruit.value,puzzle:puzzle.value});
+        return res.status(200).json({fruit:fruit.value,puzzle:puzzle.value,crab:crab.value});
       }
     const [lottery,shield,typing,autoPassPending]=await Promise.allSettled([
       qaLottery.settle(),
@@ -2123,6 +2126,12 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       const result=await sparksTransferV2(actions[body.action],payload);
       if(result.ok===false)return res.status(409).json(result);
       return res.status(200).json(result);
+    }
+    if (["crab-data","crab-start","crab-finish"].includes(body.action)) {
+      if(process.env.SPARKS_DATA_BACKEND!=="supabase")fail("ปูน้อยระบายสีใช้กระเป๋า Sparks บน Supabase เท่านั้น",423);
+      const actor=await authorizeRewardUser(body);
+      const result=body.action==="crab-data"?await crabColor.data(actor):body.action==="crab-start"?await crabColor.start(body,actor):await crabColor.finish(body,actor,receivedAt);
+      return res.status(200).json({...result,serverNow:Date.now()});
     }
     if (["puzzle15-data","puzzle15-start","puzzle15-finish"].includes(body.action)) {
       if(process.env.SPARKS_DATA_BACKEND!=="supabase")fail("15-Puzzle ใช้กระเป๋า Sparks บน Supabase เท่านั้น",423);

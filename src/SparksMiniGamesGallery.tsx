@@ -2,8 +2,8 @@ import React from "react";
 import { ANGEL_PROPS } from "./angelNumberCatalog";
 import { MATCH_THEMES, MATCH_CATS, MATCH_COLORS, matchThemeAt, matchRankingPeriod } from "./fruitMatchRules.js";
 import "./sparksMiniGamesGallery.css";
-export type SparksGameChoice="snakes"|"fruit"|"angel"|"fifteen";
-type Game="fruit"|"fifteen"|"angel";
+export type SparksGameChoice="snakes"|"fruit"|"angel"|"fifteen"|"crab";
+type Game="fruit"|"fifteen"|"angel"|"crab";
 function AngelArt({number,large=false}:{number:number;large?:boolean}){
   const wing=number%4===0?"#fef8ff":number%4===1?"#f9edff":number%4===2?"#fff9e5":"#e3f8ff";
   return <div className={"cg-angel"+(large?" cg-angel--large":"")} aria-hidden="true">
@@ -31,22 +31,24 @@ const fruitAsset=(name:string)=>"/games/fruit-match/cute/"+name+".svg";
 function FruitPreview({theme}:{theme:keyof typeof MATCH_THEMES}){return <><div className="cg-demo-stats"><span>เวลา <b>01:46</b></span><span>คู่ <b>2 / 12</b></span><span>เปิด <b>6</b></span></div><div className="cg-fruit-board">{fruits.map((name,i)=>{const pair=name?["apple","banana","orange","watermelon","strawberry"].indexOf(name):0;return <span key={i} className={name?"cg-fruit-face":"cg-fruit-back"} style={name&&theme==="color"?{background:MATCH_COLORS[pair]}:undefined}>{!name?<span>✦</span>:theme==="fruit"?<img src={fruitAsset(name)} alt="" draggable={false}/>:theme==="cat"?<img src={MATCH_CATS[pair].image} alt="" draggable={false} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:theme==="number"?<b style={{color:"#432b70",fontSize:"clamp(11px,2vw,22px)"}}>{[49,80,32,17,65][pair]}</b>:null}</span>})}</div>{theme==="fruit"?<><img className="cg-fruit-mascot cg-fruit-left" src={fruitAsset("strawberry")} alt=""/><img className="cg-fruit-mascot cg-fruit-right" src={fruitAsset("orange")} alt=""/><span className="cg-leaf cg-leaf-left"/><span className="cg-leaf cg-leaf-right"/></>:null}</>}
 function PuzzlePreview(){return <><div className="cg-demo-stats"><span>เวลา <b>00:42</b></span><span>เลื่อน <b>18</b></span><span><b>กำลังเล่น</b></span></div><div className="cg-puzzle-board">{[1,2,3,4,5,10,7,8,9,6,11,12,13,14,0,15].map((n,i)=><span key={i} className={n?"cg-puzzle-tile cg-pattern-"+n%8+(n>=13?" cg-puzzle-gold":""):"cg-puzzle-blank"}>{n?<><i>{"◇✦⬡◈☷✧⬢❖"[n%8]}</i><b>{n}</b></>:"✧"}</span>)}</div><span className="cg-puzzle-deco cg-puzzle-left">✦</span><span className="cg-puzzle-deco cg-puzzle-right">✧</span></>}
 function AngelPreview(){return <><div className="cg-demo-stats"><span>เลือกเลขของคุณ</span><span><b>0–100</b></span></div><div className="cg-angel-board">{Array.from({length:12},(_,n)=><span key={n} className={"cg-angel-tile cg-angel-v"+n%6}><b>{n}</b><AngelArt number={n}/></span>)}</div><span className="cg-halo"/><span className="cg-wing cg-wing-left"/><span className="cg-wing cg-wing-right"/><span className="cg-cloud cg-cloud-left"/><span className="cg-cloud cg-cloud-right"/></>}
+function CrabPreview(){return <div style={{width:"100%",height:"100%",display:"grid",placeItems:"center",background:"radial-gradient(ellipse at 50% 15%,#428fa593,transparent 66%),linear-gradient(#174767,#205568 62%,#2d6671)",borderRadius:14}}><img style={{width:"100%",maxHeight:200,objectFit:"contain"}} src="/games/crab-color/cover.svg" alt="ปูน้อยทะเล"/></div>}
 const data:{id:Game;category:string;name:string;description:string;stats:[string,string][]}[]=[
 {id:"fruit",category:"MEMORY CHALLENGE",name:"Fruit Match",description:"เปิดการ์ดจับคู่ให้ครบ 12 คู่ ภายในเวลาที่กำหนด",stats:[["เวลาเล่น","2:30 นาที"],["รางวัล / รอบ","20 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]},
 {id:"fifteen",category:"LOGIC CHALLENGE",name:"15-Puzzle",description:"เลื่อนตัวเลข 1–15 ให้เรียงลำดับบนกระดาน 4×4",stats:[["กระดาน","4 × 4"],["ค่าเข้า","1 Spark"],["เวลาเล่น","2:30 นาที"]]},
-{id:"angel",category:"LUCKY CHALLENGE",name:"Angel Number",description:"เลือกเลขปลอดภัย 0–100 ลุ้นโบนัส Sparks และ Jackpot",stats:[["ค่าเข้า","5 Sparks"],["โบนัสสุ่ม","5–50 Sparks"],["เริ่มกิจกรรม","6 ธ.ค. 2569"]]}];
+{id:"angel",category:"LUCKY CHALLENGE",name:"Angel Number",description:"เลือกเลขปลอดภัย 0–100 ลุ้นโบนัส Sparks และ Jackpot",stats:[["ค่าเข้า","5 Sparks"],["โบนัสสุ่ม","5–50 Sparks"],["เริ่มกิจกรรม","6 ธ.ค. 2569"]]},
+{id:"crab",category:"COLOR MEMORY CHALLENGE",name:"ปูน้อยระบายสี",description:"จำสีปูน้อยแล้วระบายให้เหมือน · ถูกจุดละ 2 Sparks",stats:[["ค่าเข้า","2 Sparks"],["รางวัลสูงสุด","28 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]}];
 export default function SparksMiniGamesGallery({onSelect,adminAngel=false}:{onSelect:(game:SparksGameChoice)=>void;privateSnakes?:boolean;adminAngel?:boolean}){
  const before=Date.now()<Date.parse("2026-12-06T00:00:00+07:00");
  const matchTheme=matchThemeAt(), monthly=matchRankingPeriod().kind==="monthly";
  return <section className="qa-games-gallery cg-lobby" aria-label="เลือกมินิเกมจากภาพ">
  <div className="cg-hero"><div className="cg-orbit"/><Robot/><Gamepad/><div className="cg-stars" aria-hidden="true">✦　　✧　　　　✦　　　　　✧</div><div className="cg-hero-text"><span>QA SPARKS <Bolt/></span><h2>MINI GAMES</h2><p>โซนเกมสุดสนุก · สะสม Sparks · ลุ้นรางวัล</p></div></div>
- <div className="qa-games-gallery-heading cg-heading"><div><span>GAME ZONE</span><h2>เลือกเกมที่ต้องการเล่น</h2><p>ท้าทายตัวเองและทำสถิติใหม่</p></div><div className="qa-games-gallery-count cg-count">3 เกม · MINI GAMES</div></div>
+ <div className="qa-games-gallery-heading cg-heading"><div><span>GAME ZONE</span><h2>เลือกเกมที่ต้องการเล่น</h2><p>ท้าทายตัวเองและทำสถิติใหม่</p></div><div className="qa-games-gallery-count cg-count">4 เกม · MINI GAMES</div></div>
  <div className="qa-games-gallery-grid cg-grid">{data.map(g=><button type="button" key={g.id} data-sparks-game-card={g.id} className={"qa-games-gallery-card cg-card cg-"+g.id} onClick={()=>onSelect(g.id)}>
- <span className="cg-status">{g.id==="fruit"?(monthly?"เกมประจำเดือน":"พร้อมเล่น"):g.id==="fifteen"?"ทดลองเล่น":before?"เปิด 6 ธ.ค. 2569":"เข้าสู่กิจกรรม"}</span>
- <span className="qa-games-gallery-art cg-scene" aria-hidden="true"><span className="cg-scene-shine"/><span className="cg-preview-label">GAME PREVIEW</span><span className="cg-stage">{g.id==="fruit"?<FruitPreview theme={matchTheme}/>:g.id==="fifteen"?<PuzzlePreview/>:<AngelPreview/>}</span></span>
+ <span className="cg-status">{g.id==="fruit"?(monthly?"เกมประจำเดือน":"พร้อมเล่น"):g.id==="fifteen"?"ทดลองเล่น":g.id==="crab"?"พร้อมเล่น":before?"เปิด 6 ธ.ค. 2569":"เข้าสู่กิจกรรม"}</span>
+ <span className="qa-games-gallery-art cg-scene" aria-hidden="true"><span className="cg-scene-shine"/><span className="cg-preview-label">GAME PREVIEW</span><span className="cg-stage">{g.id==="fruit"?<FruitPreview theme={matchTheme}/>:g.id==="fifteen"?<PuzzlePreview/>:g.id==="crab"?<CrabPreview/>:<AngelPreview/>}</span></span>
  <span className="qa-games-gallery-details cg-info"><span className="cg-category"><span>✦</span> {g.category}</span><strong className="cg-name">{g.id==="fruit"?MATCH_THEMES[matchTheme].title:g.name}</strong><span className="cg-description">{g.id==="fruit"?MATCH_THEMES[matchTheme].label+" 12 คู่ · เล่นวันละ 2 ครั้ง · 1 Spark ต่อครั้ง":g.description}</span>
  <span className="cg-stats">{g.stats.map(([label,value])=><span key={label}><small>{label}</small><b>{value.includes("Spark")&&<Bolt/>}{value}</b></span>)}</span>
- <span className="qa-games-gallery-play cg-cta"><span>{g.id==="fruit"?"▶ เล่นเกมเลย":g.id==="fifteen"?"▶ ทดลองเล่น":before?(adminAngel?"ตั้งค่ากิจกรรม":"ดูรายละเอียดกิจกรรม"):"เข้าสู่เกม"}</span><span aria-hidden="true">»</span></span></span>
+ <span className="qa-games-gallery-play cg-cta"><span>{g.id==="fruit"?"▶ เล่นเกมเลย":g.id==="fifteen"?"▶ ทดลองเล่น":g.id==="crab"?"▶ เล่นเกมเลย":before?(adminAngel?"ตั้งค่ากิจกรรม":"ดูรายละเอียดกิจกรรม"):"เข้าสู่เกม"}</span><span aria-hidden="true">»</span></span></span>
  </button>)}</div>
  {adminAngel?<p className="cg-admin-note">Admin: เข้า Angel Number เพื่อกำหนดเลขลับ 0–100 และเปิดรอบ</p>:null}
  </section>;
