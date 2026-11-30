@@ -3,6 +3,7 @@ import {createButterbearService,butterbearActive,BUTTERBEAR_DAILY,BUTTERBEAR_BIR
 import {appendKnownItemExpirations} from "../src/sparksItemHistory.mjs";
 import { createSign, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createFruitMatchService } from "../server/fruitMatchService.js";
+import { createChristmasLuckyDrawService } from "../server/christmasLuckyDrawService.js";
 import { createAngelNumberService } from "../server/angelNumberService.js";
 import { createMiningService } from "../server/sparksMiningService.js";
 import { createSparkJourneyService } from "../server/sparkJourneyService.js";
@@ -1843,6 +1844,7 @@ const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,up
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
+const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
@@ -2120,6 +2122,14 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         :body.action==="puzzle15-start"?await fifteenPuzzle.start(body,actor)
         :await fifteenPuzzle.finish(body,actor,receivedAt);
       return res.status(200).json({...result,serverNow:Date.now()});
+    }
+    if (["christmas-draw-state","christmas-draw-open"].includes(body.action)) {
+      if(process.env.VERCEL_ENV!=="production"||process.env.SPARKS_DATA_BACKEND!=="supabase")fail("Christmas Lucky Draw ยังไม่เปิดใช้งานในระบบนี้",423);
+      const site=String(req.headers?.["sec-fetch-site"]||""),origin=String(req.headers?.origin||"");
+      if((site&&site!=="same-origin"&&site!=="none")||(origin&&origin!=="https://"+req.headers.host))fail("Cross-origin game request denied",403);
+      const actor=await getSparksRequestActor();
+      if(actor.username!==safeUsername(body.actorUsername))fail("บัญชี QA Sparks ไม่ตรงกัน",403);
+      return res.status(200).json(await christmasDraw.run(body,actor));
     }
     if (["fruit-match-data","fruit-match-start","fruit-match-finish","fruit-match-recover"].includes(body.action)) {
       const actor = await authorizeRewardUser(body);
