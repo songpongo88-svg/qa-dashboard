@@ -16,6 +16,9 @@
 [data-login-character-version="2"] .qa-login-shade { background:linear-gradient(90deg,color-mix(in srgb,var(--login-deep) 96%,transparent),color-mix(in srgb,var(--login-deep) 74%,transparent) 58%,color-mix(in srgb,var(--login-deep) 38%,transparent) 85%,#00000008); }
 #root .qa-themed-login .qa-login-visual :is(.qa-login-eyebrow,.qa-login-subtitle,.qa-login-visual-footer,.qa-login-badge,.qa-login-feature-description) { color:#ffffffe8!important; }
 #root .qa-themed-login .qa-login-visual :is(h1,.qa-login-feature-title) { color:#fff!important; }
+/* Loy Krathong light feature cards need dark text; keep the photo-side headings white. */
+#root .qa-themed-login[data-login-theme="festival-loy-krathong"] .qa-login-visual .qa-login-feature-card .qa-login-feature-title { color:#123968!important; }
+#root .qa-themed-login[data-login-theme="festival-loy-krathong"] .qa-login-visual .qa-login-feature-card .qa-login-feature-description { color:#425a73!important; }
 .qa-login-feature-card { background:linear-gradient(100deg,color-mix(in srgb,var(--login-deep) 48%,#ffffff18),#ffffff24)!important;border-color:#ffffff40!important;box-shadow:0 3px 12px #00000008; }
 .qa-login-feature-icon { color:#fff7d7!important;min-width:36px;background:#ffffff17!important; }
 .qa-login-feature-icon > :is(img,svg,.qa-character-icon,.qa-login-prop) { display:block;width:29px;height:29px;filter:drop-shadow(0 2px 2px #0003); }
