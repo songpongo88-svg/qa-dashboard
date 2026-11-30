@@ -18,6 +18,14 @@ const dom=new JSDOM('<!doctype html><html><body><div id="root"></div></body></ht
 });
 for(const key of ["window","document","HTMLElement","MutationObserver","Event","MouseEvent","Image"])globalThis[key]=dom.window[key];
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+/* This integration fixture exercises the November Phase 2 calendar and active November promotions,
+   not the wall-clock date on the build machine. */
+const RealDate=globalThis.Date;
+const fixtureTime=RealDate.parse("2026-11-30T05:00:00Z");
+globalThis.Date=class extends RealDate {
+  constructor(...args){super(...(args.length?args:[fixtureTime]));}
+  static now(){return fixtureTime;}
+};
 const {createRoot}=await import("react-dom/client");
 const root=createRoot(document.querySelector("#root"));
 try{
@@ -134,7 +142,15 @@ try{
   assert.ok(profileQuest.classList.contains("qa-sparks-mini-item"), "Profile Makeover uses mini slot");
   const lotteryQuest=main.querySelector('[data-quest-item="qa-lottery"]');
   assert.ok(lotteryQuest && lotteryQuest.classList.contains("qa-sparks-mini-item"), "QA Lottery uses the same compact Quest slot");
-  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,4, "three Quests plus Spark Transfer Item align in one grid");
+  const christmasQuest=main.querySelector('[data-quest-item="christmas-lucky-draw"]');
+  assert.ok(christmasQuest?.classList.contains("qa-sparks-mini-item"),"Christmas Lucky Draw uses the shared Quest slot");
+  assert.equal(christmasQuest.getAttribute("href"),"/games/christmas-lucky-draw/index.html","Christmas opens its dedicated game page");
+  for(const selector of [".qa-sparks-mini-art",".qa-sparks-mini-name",".qa-sparks-mini-value",".qa-sparks-mini-hint",".qa-sparks-mini-corner"])
+    assert.ok(christmasQuest.querySelector(selector),"Christmas uses shared layout "+selector);
+  const christmasQuestArt=christmasQuest.querySelector(".qa-sparks-mini-art");
+  assert.equal(christmasQuestArt.style.width,"","Christmas artwork inherits responsive shared width");
+  assert.equal(christmasQuestArt.style.height,"","Christmas artwork inherits responsive shared height");
+  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,5,"four Quests plus Spark Transfer align in one grid");
   assert.ok(main.querySelector('[data-quest-item="spark-transfer"]'),"Overview shows compact Spark Transfer Item");
   assert.equal(main.querySelectorAll(".qa-sparks-reward-grid .qa-sparks-mini-item").length,10, "Reward Center includes Special Membership Card, Mining Lucky Boost, Auto-Pass, Typing Relief, Shield, TrueMoney and four brand rewards");
   assert.ok(main.querySelector('[data-reward-item="mining-lucky-boost"]'),"Mining Lucky Boost 25 Sparks is present");
@@ -316,6 +332,7 @@ try{
 } finally {
   await act(async()=>root.unmount());
   dom.window.close();
+  globalThis.Date=RealDate;
   await rm(folder,{recursive:true,force:true});
 }
 

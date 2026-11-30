@@ -1,11 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-30T11:00:00.000Z",
-  "reason": "Christmas Lucky Draw production workflow: server-gated daily board, atomic wallet and ledger, no demo credits; QA Sparks guide updated.",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "qa-sparks"
-  ],
+  "reviewedAt": "2026-11-30T14:10:00.000Z",
+  "reason": "Restore shared Christmas Quest tile sizing on the latest main while preserving December check-in and quest expiry. Verify all five November Quest slots with a deterministic date fixture. No user guide content change.",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -410,7 +408,7 @@
     "scripts/test-qa-sparks-member-ui.mjs": "8b972c6ce738fe219f94205f1862dd832042f61a0a7cfeca953dd3b7cfe644f8",
     "scripts/test-qa-sparks-mini-inventory.mjs": "e9de39496de9b1ec32040c36ef1243f3b388944444c427f298bb192e7cb0e328",
     "scripts/test-qa-sparks-quest-ui.mjs": "2469359405956f4973380ae0bffbfb157e80defc6fbcf2d9664ee931214f90e3",
-    "scripts/test-qa-sparks-ui.mjs": "286bca97f5dec5f05dacf08a0ba610068c84ed656c6fa1842e2642eed111aced",
+    "scripts/test-qa-sparks-ui.mjs": "2ce4866a89d2b760b30654b6980f6d88a3fb9d03901c66509bf38bc8371a69e6",
     "scripts/test-qa-typing-gate.mjs": "eca6f552384c1373942e37e8452acbecece4ecc101d64d3f8b579d7f545e91f2",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
@@ -531,7 +529,7 @@
     "src/ProfileMakeoverQuest.tsx": "c6d85c8805a39e49db9aefac339479f42ef51f5d7d491f162b9b678b9b114898",
     "src/QALottery.tsx": "937092173abde69809eed5e12dfeccbbef9b2ec67ced42d19ead25b72ce7f1d9",
     "src/QARubricMockup.tsx": "ac577cf58fdb878d43d9e71eeabeb821aabd08bf28ef16ad5d0445cb214f824d",
-    "src/QASparks.tsx": "a919e80e1ceb159d982d8c4f89e97a7a21b4bb18822d1392ed647ac6101843a0",
+    "src/QASparks.tsx": "c0389321d27f2092ecb74dce9075ca6d90349640ceee7ca5a5e7a111f25fa6f6",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
     "src/QaAutoPassRewardCard.tsx": "89423c5c6187a2e5a79437e517d32ffe86b64f5b88026e6d0d3595ef0c41a72a",
