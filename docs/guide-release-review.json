@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-11-30T11:00:00.000Z",
-  "reason": "Christmas Lucky Draw tile uses existing responsive Quest Center art, card, title, and badge classes; no game or guide content change.",
+  "reason": "Christmas tile matches existing Quest Center layout; regression test explicitly verifies fifth tile, shared sizing, and dedicated game link. No guide content change.",
   "contentChanged": false,
   "reviewedChapters": [],
   "termsVersions": {
@@ -408,7 +408,7 @@
     "scripts/test-qa-sparks-member-ui.mjs": "8b972c6ce738fe219f94205f1862dd832042f61a0a7cfeca953dd3b7cfe644f8",
     "scripts/test-qa-sparks-mini-inventory.mjs": "e9de39496de9b1ec32040c36ef1243f3b388944444c427f298bb192e7cb0e328",
     "scripts/test-qa-sparks-quest-ui.mjs": "2469359405956f4973380ae0bffbfb157e80defc6fbcf2d9664ee931214f90e3",
-    "scripts/test-qa-sparks-ui.mjs": "286bca97f5dec5f05dacf08a0ba610068c84ed656c6fa1842e2642eed111aced",
+    "scripts/test-qa-sparks-ui.mjs": "4da5773f6de0f5bb16cb9a4e54e314711e2291d40b7a05b482de2d4f5df5ec6a",
     "scripts/test-qa-typing-gate.mjs": "eca6f552384c1373942e37e8452acbecece4ecc101d64d3f8b579d7f545e91f2",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
