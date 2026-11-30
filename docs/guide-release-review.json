@@ -32,7 +32,7 @@
     "api/google-drive-download.js": "57bd976d0d46a2a92dc68504d815efd00a23cde37d04c1c9054480a8fbb963bb",
     "api/google-drive-upload.js": "c5ac2144471a77bfd02e07bf7c32a96235310af964498e7f7877f73be5a96917",
     "api/reverse-geocode.js": "46065dca9cf37f8adafc6d68958fb4cbd481334fc16b1bccf7a89526a76f1e00",
-    "api/sparks-admin.js": "bd67310576e9857247df84439dbe3af85c52bcd766de00abfffc234ff86edd01",
+    "api/sparks-admin.js": "6b72b676f215243e3c120588a1ae594bc0881cd1cf3baaf1656b1b28e54ba3ac",
     "api/sparks-auth.js": "7cf06127fc6fcb210aa872cc1e401be85e008fa3cfc75ea71e7d123712db598b",
     "api/sparks-migration.js": "f24a977a6e56eee933b060d3539f47899272d2e584cd5e6ab59c2245070ea8a1",
     "api/weather.js": "e3c4890bc778d43c1d8b2aa49e223b097ccb97e2e04073c44fb773fe922f8b38",

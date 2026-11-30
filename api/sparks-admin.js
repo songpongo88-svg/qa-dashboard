@@ -1418,8 +1418,10 @@ function toHistory(doc) {
   };
 }
 function listUsers(forceRefresh = false) {
-  // Status is authorization data, not a cached directory snapshot.
-  return loadUsers();
+  // Supabase status must be fresh on each request; preserve the bounded legacy
+  // Firebase display cache for the separate legacy deployment.
+  if(process.env.SPARKS_DATA_BACKEND==="supabase")return loadUsers();
+  return cachedAdminRead("list",loadUsers,forceRefresh);
 }
 async function loadUsers() {
   const [profilePages, walletPages] = await Promise.all([
