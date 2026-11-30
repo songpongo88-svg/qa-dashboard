@@ -53,10 +53,10 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
       balance:spendableBalance(wallet,currentMemberYear())};
   };
 
-  async function state(actor) {
+  async function state(actor,{allocate=true}={}) {
     const local=localTime(clock()),walletPath=walletDocumentPath(actor.username);
     const initial=recordValue(await readDoc(walletPath));
-    if(!isOpen(local)||daily(initial,local.day).limit)return view(initial,local);
+    if(!allocate||!isOpen(local)||daily(initial,local.day).limit)return view(initial,local);
     for(let attempt=0;attempt<5;attempt++){
       const transaction=(await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}}))?.transaction;
       if(!transaction)fail("ไม่สามารถตรวจสอบสิทธิ์ขุดได้",503);

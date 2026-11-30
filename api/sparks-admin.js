@@ -2088,7 +2088,7 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         fail("Sparks Mining requires the Supabase wallet backend",423);
       const actor=await authorizeRewardUser(body);
       return res.status(200).json(body.action==="mining-state"
-        ?await mining.state(actor):body.action==="mining-boost-buy"?await mining.buyBoost(actor):await mining.dig(actor,{useBoost:body.useBoost===true,day:body.day,round:body.round}));
+        ?await mining.state(actor,{allocate:process.env.SPARKS_WRITES_PAUSED!=="1"&&!sparksCloudReadOnlyEnabled()}):body.action==="mining-boost-buy"?await mining.buyBoost(actor):await mining.dig(actor,{useBoost:body.useBoost===true,day:body.day,round:body.round}));
     }
     if (["angel-state","angel-open","angel-friends","angel-claim","angel-admin-create"].includes(body.action)) {
       if(process.env.SPARKS_DATA_BACKEND!=="supabase")

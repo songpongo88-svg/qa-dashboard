@@ -39,6 +39,8 @@ const mine=createMiningService(db,{clock:()=>now,draw:()=>nextReward,drawLimit:(
 await assert.rejects(()=>mine.dig(actor),/14:00–16:00/);
 now=Date.parse("2026-11-18T14:00:00+07:00");
 const day="2026-11-18";
+assert.equal((await mine.state(actor,{allocate:false})).dailyLimit,0);
+assert.equal(documents.size,0,"read-only state must not allocate or write");
 assert.equal((await mine.state(actor)).dailyLimit,3);
 assert.equal((await mine.state(actor)).remaining,3);
 const first=await mine.dig(actor,{day,round:1});
