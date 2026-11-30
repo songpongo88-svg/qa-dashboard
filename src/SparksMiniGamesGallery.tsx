@@ -1,113 +1,51 @@
 import React from "react";
+import { ANGEL_PROPS } from "./angelNumberCatalog";
 import "./sparksMiniGamesGallery.css";
-
 export type SparksGameChoice="snakes"|"fruit"|"angel"|"fifteen";
+type Game="fruit"|"fifteen"|"angel";
+function AngelArt({number,large=false}:{number:number;large?:boolean}){
+  const wing=number%4===0?"#fef8ff":number%4===1?"#f9edff":number%4===2?"#fff9e5":"#e3f8ff";
+  return <div className={"cg-angel"+(large?" cg-angel--large":"")} aria-hidden="true">
+    <svg viewBox="0 0 110 98" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="55" cy="12" rx="27" ry="7" fill="none" stroke="#ffc64e" strokeWidth="4"/>
+      <path d="M37 49C15 24 1 40 17 61Q3 75 39 74M73 49C95 24 109 40 93 61Q107 75 71 74" fill={wing} stroke="#d8bdf4" strokeWidth="2"/>
+      <path d="M35 80Q55 52 75 80L80 94H30Z" fill={number%2?"#ffd2e9":"#d5c1fc"} stroke="#bb9bde" strokeWidth="2"/>
+      <circle cx="55" cy="47" r="24" fill="#ffdfc3" stroke="#eebd9e" strokeWidth="1.5"/>
+      <path d="M31 46C29 15 80 11 79 45L71 31Q56 25 43 34Z" fill="#7b4a44"/>
+      <circle cx="45" cy="50" r="2.7" fill="#553d42"/><circle cx="65" cy="50" r="2.7" fill="#553d42"/>
+      <ellipse cx="37" cy="57" rx="5" ry="3" fill="#ff9bb5" opacity=".65"/>
+      <ellipse cx="73" cy="57" rx="5" ry="3" fill="#ff9bb5" opacity=".65"/>
+      <path d="M51 61Q55 66 60 61" stroke="#bd6c77" strokeWidth="2" strokeLinecap="round" fill="none"/>
+      <path d="M40 76Q26 69 24 59M70 76Q84 69 86 59" stroke="#ffdfc3" strokeWidth="8" strokeLinecap="round"/>
+    </svg>
+    <span className="cg-angel-prop">{ANGEL_PROPS[number]||"✨"}</span>
+  </div>;
+}
 
-function AngelCover(){
- return <svg viewBox="0 0 660 350" className="qa-game-cover-svg" role="img" aria-label="เลขนางฟ้า 0–100 ลุ้น Jackpot สะสม">
-  <defs>
-   <linearGradient id="qa-angel-cover-bg" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#3c1a65"/><stop offset=".6" stopColor="#9153c1"/><stop offset="1" stopColor="#f7addd"/></linearGradient>
-   <linearGradient id="qa-angel-cover-tile" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff9f5"/><stop offset="1" stopColor="#f2d5ff"/></linearGradient>
-  </defs>
-  <rect width="660" height="350" fill="url(#qa-angel-cover-bg)"/>
-  <circle cx="500" cy="36" r="116" fill="#fff4c9" opacity=".13"/>
-  <path d="M0 280Q95 235 172 276Q275 233 368 274Q484 231 660 266V350H0Z" fill="#f9e3ff" opacity=".6"/>
-  {Array.from({length:9},(_,i)=>{const x=65+(i%5)*105,y=98+Math.floor(i/5)*98;return <g key={i} transform={"translate("+x+" "+y+") rotate("+(i%2?8:-6)+")"}>
-   <rect width="86" height="83" rx="16" fill="url(#qa-angel-cover-tile)" stroke="#ffe1a0" strokeWidth="3"/>
-   <ellipse cx="45" cy="27" rx="21" ry="6" fill="none" stroke="#ffc65e" strokeWidth="4"/>
-   <path d="M32 50Q4 29 13 66L36 66M58 50Q86 29 77 66L54 66" fill="#fff6fb"/>
-   <circle cx="45" cy="57" r="17" fill="#ffe0c5"/><path d="M28 55Q27 32 47 38Q62 36 62 53L55 44L36 46Z" fill="#7d4b53"/>
-   <circle cx="39" cy="58" r="2.5" fill="#654550"/><circle cx="52" cy="58" r="2.5" fill="#654550"/>
-   <text x="8" y="19" fontSize="15" fontWeight="900" fill="#6f349f">{i===0?0:i*11}</text>
-  </g>})}
-  <text x="331" y="39" textAnchor="middle" fontFamily="Kanit,sans-serif" fontSize="27" fontWeight="900" fill="#ffe59a">ANGEL NUMBER</text>
-  <rect x="184" y="292" width="300" height="41" rx="19" fill="#4b1d70" stroke="#ffcf62" strokeWidth="3"/>
-  <text x="334" y="319" textAnchor="middle" fontFamily="Kanit,sans-serif" fontSize="20" fontWeight="900" fill="#ffe592">JACKPOT · 5–50 SPARKS</text>
- </svg>;
-}
-function SnakesCover(){
- return <svg viewBox="0 0 660 350" className="qa-game-cover-svg" role="img" aria-label="ภาพเกมบันไดงู กระดาน ช่องรางวัล งู บันไดและลูกเต๋า">
-   <defs>
-     <linearGradient id="qa-game-snakes-bg" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#17192f"/><stop offset=".58" stopColor="#41307c"/><stop offset="1" stopColor="#1a4f67"/></linearGradient>
-     <linearGradient id="qa-game-snakes-board" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffc96a"/><stop offset="1" stopColor="#be6f2c"/></linearGradient>
-     <linearGradient id="qa-game-snake-body" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fba58e"/><stop offset=".52" stopColor="#f45d69"/><stop offset="1" stopColor="#b3347f"/></linearGradient>
-     <filter id="qa-game-snake-glow" x="-45%" y="-45%" width="190%" height="190%"><feGaussianBlur stdDeviation="15"/></filter>
-   </defs>
-   <rect width="660" height="350" fill="url(#qa-game-snakes-bg)"/>
-   <circle cx="570" cy="60" r="113" fill="#9a74f2" opacity=".18" filter="url(#qa-game-snake-glow)"/>
-   <circle cx="100" cy="290" r="135" fill="#ffc65c" opacity=".16" filter="url(#qa-game-snake-glow)"/>
-   <g transform="translate(130,49) rotate(-9 205 127)">
-     <rect x="-8" y="-8" width="428" height="258" rx="20" fill="#10162d" stroke="#c1a2f0" strokeWidth="5"/>
-     {Array.from({length:4},(_,row)=>Array.from({length:7},(_,col)=><rect key={row+"-"+col} x={col*58} y={row*58} width="55" height="55" rx="9" fill={(row+col)%5===0?"#b78a3e":(row+col)%3===0?"#417369":"#313c62"} stroke="#c4b1e1" strokeOpacity=".4"/>))}
-     <path d="M42 196 L112 196 L112 75 L191 75" fill="none" stroke="#235343" strokeWidth="14" strokeLinecap="round"/>
-     <path d="M42 196 L112 196 L112 75 L191 75" fill="none" stroke="#a6ffb9" strokeWidth="8" strokeLinecap="round"/>
-     <path d="M42 196 L112 196 L112 75 L191 75" fill="none" stroke="#0d5b43" strokeWidth="5" strokeDasharray="3 22"/>
-     <path d="M342 37 C242 66 397 143 289 170 S226 224 331 217" fill="none" stroke="#38152f" strokeWidth="29" strokeLinecap="round"/>
-     <path d="M342 37 C242 66 397 143 289 170 S226 224 331 217" fill="none" stroke="url(#qa-game-snake-body)" strokeWidth="21" strokeLinecap="round"/>
-     <ellipse cx="342" cy="37" rx="21" ry="17" fill="#fb6e8d"/><circle cx="335" cy="32" r="4" fill="#fff8ed"/><circle cx="350" cy="32" r="4" fill="#fff8ed"/>
-   </g>
-   <g transform="translate(463 221) rotate(12)">
-     <rect width="96" height="96" rx="19" fill="#9163b2" transform="translate(0 13)"/>
-     <rect width="96" height="96" rx="19" fill="#fff2fa" stroke="#c5b0ea" strokeWidth="5"/>
-     {[[25,25],[70,25],[47,47],[25,70],[70,70]].map(([x,y],i)=><circle key={i} cx={x} cy={y} r="7" fill="#6b3e93"/>)}
-   </g>
-   <g><circle cx="73" cy="86" r="30" fill="#ffd76a" opacity=".15"/><path d="M72 53L80 74 102 78 85 93 90 116 72 105 52 116 59 93 43 79 65 74Z" fill="#ffe46d" stroke="#fff3ae" strokeWidth="3"/></g>
-   <text x="90" y="323" fontFamily="Kanit, sans-serif" fontSize="13" letterSpacing="3" fill="#ffe4a4">50 TILES · MULTIPLAYER</text>
- </svg>;
-}
-function FruitCover(){
- return <svg viewBox="0 0 660 350" className="qa-game-cover-svg" role="img" aria-label="ภาพเกมจับคู่ผลไม้ 12 คู่ จับเวลาพร้อมภาพผลไม้">
-   <defs>
-     <linearGradient id="qa-game-fruit-bg" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#0d333c"/><stop offset=".5" stopColor="#1b7164"/><stop offset="1" stopColor="#164d83"/></linearGradient>
-     <linearGradient id="qa-game-card" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fffff4"/><stop offset="1" stopColor="#ebffe8"/></linearGradient>
-   </defs>
-   <rect width="660" height="350" fill="url(#qa-game-fruit-bg)"/>
-   <circle cx="92" cy="55" r="105" fill="#a7ffd6" opacity=".12"/>
-   <circle cx="587" cy="305" r="149" fill="#65ccff" opacity=".13"/>
-   <g transform="translate(122 42) rotate(6 213 125)">
-     {Array.from({length:3},(_,row)=>Array.from({length:6},(_,col)=>{const x=col*72,y=row*76,index=row*6+col;return <g key={index} transform={`translate(${x} ${y})`}>
-       <rect x="2" y="5" width="64" height="68" rx="12" fill="#043d48" opacity=".75"/>
-       <rect width="64" height="66" rx="12" fill={index%4===0?"#ffcfa5":"url(#qa-game-card)"} stroke="#c9f9dd" strokeWidth="2"/>
-       {index%4===0?<g><circle cx="31" cy="32" r="20" fill="#f4555f"/><ellipse cx="36" cy="13" rx="12" ry="6" transform="rotate(-24 36 13)" fill="#49ae5b"/><circle cx="25" cy="26" r="4" fill="#ffe9d6" opacity=".6"/></g>:
-       index%4===1?<g><ellipse cx="31" cy="35" rx="20" ry="18" fill="#f7ae39"/><ellipse cx="30" cy="14" rx="11" ry="5" fill="#5baa54"/><path d="M24 38 L38 38" stroke="#ffdc76" strokeWidth="4" strokeLinecap="round"/></g>:
-       index%4===2?<g><circle cx="31" cy="31" r="21" fill="#9d5ad2"/><circle cx="23" cy="24" r="7" fill="#c399f3" opacity=".8"/><circle cx="42" cy="26" r="5" fill="#c399f3" opacity=".8"/></g>:
-       <g><ellipse cx="31" cy="35" rx="19" ry="22" fill="#f3e750"/><ellipse cx="35" cy="12" rx="12" ry="5" transform="rotate(-22 35 12)" fill="#6bc75d"/></g>}
-     </g>;}))}
-   </g>
-   <g transform="translate(475 202) rotate(-10)">
-     <circle cx="53" cy="53" r="52" fill="#123e4c" stroke="#d8ffe8" strokeWidth="7"/>
-     <path d="M53 19 V55 L74 68" fill="none" stroke="#f7df7e" strokeWidth="7" strokeLinecap="round"/>
-     <circle cx="53" cy="53" r="5" fill="#ffe394"/>
-   </g>
-   <text x="93" y="322" fontFamily="Kanit, sans-serif" fontSize="13" letterSpacing="3" fill="#d8fff1">12 PAIRS · MEMORY CHALLENGE</text>
- </svg>;
-}
-export default function SparksMiniGamesGallery({onSelect,privateSnakes=false,adminAngel=false}:{onSelect:(game:SparksGameChoice)=>void;privateSnakes?:boolean;adminAngel?:boolean}){
- return <section className="qa-games-gallery" aria-label="เลือกมินิเกมจากภาพ">
-   <div className="qa-games-gallery-heading">
-     <div><span>QA SPARKS GAME ZONE</span><h2>เลือกเกมที่ต้องการเล่น</h2><p>กดที่รูปเกมเพื่อเข้าเล่นหรือกลับไปยังเกมที่เล่นค้างไว้</p></div>
-     <div className="qa-games-gallery-count">{privateSnakes?"3 เกม + Private Test":"3 เกม"}</div>
-   </div>
-   <div className="qa-games-gallery-grid">
-     {privateSnakes?<button type="button" data-sparks-game-card="snakes" className="qa-games-gallery-card qa-games-gallery-card--snakes" onClick={()=>onSelect("snakes")}>
-       <span className="qa-games-gallery-art"><SnakesCover/><span className="qa-games-gallery-tag">PRIVATE TEST · เฉพาะเจ้าของระบบ</span></span>
-       <span className="qa-games-gallery-details"><strong>บันไดงู · โหมดทดสอบส่วนตัว</strong><span>ทดสอบกับ Bot สูงสุด 4 ตัว · ยังไม่เผยแพร่ · ไม่มีการจ่าย Sparks จากเกมทดสอบ</span><span className="qa-games-gallery-play">เข้าทดสอบเกม</span></span>
-     </button>:null}
-     <button type="button" data-sparks-game-card="angel" className="qa-games-gallery-card qa-games-gallery-card--angel" onClick={()=>onSelect("angel")}>
-       <span className="qa-games-gallery-art"><AngelCover/><span className="qa-games-gallery-tag">เริ่ม 6 ธ.ค. 2569 · เข้าจาก Mini Games เท่านั้น</span></span>
-       <span className="qa-games-gallery-details"><strong>เลขนางฟ้า · Angel Number</strong><span>นางฟ้า 101 คาแรกเตอร์ · เปิดไม่เจอคืนค่าเล่นพร้อมโบนัส 5–50 Sparks · ลุ้น Jackpot และแบ่งรางวัลให้เพื่อน</span>{adminAngel?<span className="qa-games-gallery-admin-hint">Admin: เข้าเกมเพื่อกำหนดเลขลับ 0–100 และเปิดรอบ</span>:null}<span className="qa-games-gallery-play">เข้าสู่เกมเลขนางฟ้า <span aria-hidden="true">↗</span></span></span>
-     </button>
-     <button type="button" data-sparks-game-card="fifteen" className="qa-games-gallery-card qa-games-gallery-card--fifteen" onClick={()=>onSelect("fifteen")}>
-       <span className="qa-games-gallery-art" style={{display:"grid",placeItems:"center",background:"linear-gradient(145deg,#2e105d,#9055d8)",padding:22}}>
-         <span style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:5,maxWidth:270,width:"90%",aspectRatio:"1"}}>
-           {[5,14,2,9,11,3,1,13,7,15,6,12,10,4,8,0].map((n,i)=><span key={i} style={{display:"grid",placeItems:"center",borderRadius:10,background:n?"linear-gradient(130deg,#e4b0ff,#7541c2)":"#190d35",border:"1px solid #f4ccff",boxShadow:"0 2px 5px #160633",color:"#fff5e8",fontFamily:"Georgia,serif",fontWeight:900,fontSize:"clamp(15px,3vw,32px)"}}>{n||""}</span>)}
-         </span><span className="qa-games-gallery-tag">ทดลองเล่น · ยังไม่จ่าย Sparks จริง</span>
-       </span><span className="qa-games-gallery-details"><strong>15-Puzzle · เลื่อนตัวเลข 4×4</strong><span>จัดเรียงตัวเลข 1–15 · ลายช่องซับซ้อน · จับเวลาและนับจำนวนครั้งที่เลื่อน</span><span className="qa-games-gallery-play">ทดลองเล่นเกม ↗</span></span>
-     </button>
-     <button type="button" data-sparks-game-card="fruit" className="qa-games-gallery-card qa-games-gallery-card--fruit" onClick={()=>onSelect("fruit")}>
-       <span className="qa-games-gallery-art"><FruitCover/><span className="qa-games-gallery-tag">เกมจับคู่ผลไม้</span></span>
-       <span className="qa-games-gallery-details"><strong>Fruit Match</strong><span>เปิดภาพจับคู่ผลไม้ 12 คู่ ท้าทายความจำและทำสถิติ</span><span className="qa-games-gallery-play">เข้าเล่นเกม <span aria-hidden="true">↗</span></span></span>
-     </button>
-   </div>
+function Bolt(){return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="cg-bolt"><path d="M13.5 1 3 14h8l-1 9L21 9h-8z"/></svg>}
+function Robot(){return <svg className="cg-robot" viewBox="0 0 270 185" aria-hidden="true"><defs><linearGradient id="cg-robot-shell" x1="0" y1="0" x2=".8" y2="1"><stop stopColor="#fff"/><stop offset=".42" stopColor="#d6ddff"/><stop offset="1" stopColor="#7759ce"/></linearGradient><linearGradient id="cg-robot-glass" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#17264f"/><stop offset="1" stopColor="#090a25"/></linearGradient><linearGradient id="cg-pad" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#94f7ff"/><stop offset=".45" stopColor="#827aff"/><stop offset="1" stopColor="#3920b8"/></linearGradient></defs><g transform="rotate(-9 110 90)"><path d="M73 122Q48 150 83 178H158Q190 149 161 119" fill="url(#cg-robot-shell)" stroke="#d1b8ff" strokeWidth="3"/><rect x="35" y="36" width="147" height="105" rx="46" fill="url(#cg-robot-shell)" stroke="#e4e3ff" strokeWidth="3"/><ellipse cx="111" cy="38" rx="34" ry="14" fill="#a49bf7"/><ellipse cx="111" cy="35" rx="24" ry="8" fill="#6b66d6"/><rect x="50" y="49" width="118" height="77" rx="35" fill="url(#cg-robot-glass)" stroke="#998af3" strokeWidth="4"/><path d="M69 68Q105 48 150 67" stroke="#fff" opacity=".2" strokeWidth="5" fill="none" strokeLinecap="round"/><g stroke="#60eaff" strokeWidth="7" strokeLinecap="round" fill="none"><path d="m76 85 7 6 7-6"/><path d="m132 85 7 6 7-6"/></g><path d="M99 104q12 13 24 0" fill="none" stroke="#d7b7ff" strokeWidth="4" strokeLinecap="round"/><rect x="24" y="66" width="27" height="49" rx="13" fill="url(#cg-robot-shell)" stroke="#dfc8ff" strokeWidth="2"/><ellipse cx="34" cy="91" rx="10" ry="15" fill="#7568e0"/><ellipse cx="34" cy="91" rx="5" ry="9" fill="#9cfaff"/><rect x="174" y="66" width="21" height="47" rx="10" fill="url(#cg-robot-shell)"/></g><g transform="rotate(13 170 136)"><path d="M119 115Q105 114 98 139L90 163Q92 179 106 173L137 150H187L214 172Q231 177 232 161L222 132Q218 115 205 115Z" fill="url(#cg-pad)" stroke="#bafaff" strokeWidth="3"/><path d="M122 128v19m-9-9h18" stroke="#baffff" strokeWidth="7" strokeLinecap="round"/><g fill="#eff5ff"><circle cx="202" cy="129" r="4"/><circle cx="212" cy="139" r="4"/><circle cx="192" cy="139" r="4"/><circle cx="202" cy="149" r="4"/></g><rect x="151" y="124" width="28" height="8" rx="4" fill="#c4ebff" opacity=".75"/></g><g fill="url(#cg-robot-shell)" stroke="#dcd1ff" strokeWidth="2"><ellipse cx="100" cy="139" rx="15" ry="12" transform="rotate(25 100 139)"/><ellipse cx="230" cy="140" rx="15" ry="12" transform="rotate(-25 230 140)"/></g></svg>}
+function Gamepad(){return <svg className="cg-gamepad" viewBox="0 0 230 160" aria-hidden="true"><defs><linearGradient id="cg-pad2" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#68ecff"/><stop offset=".4" stopColor="#5439d6"/><stop offset="1" stopColor="#182152"/></linearGradient></defs><g transform="rotate(-17 115 80)"><path d="M59 29Q35 29 26 57L10 110Q7 132 29 133Q42 133 76 101H153Q185 134 198 133Q220 132 219 110L204 57Q195 29 173 29Z" fill="url(#cg-pad2)" stroke="#89eaff" strokeWidth="4"/><path d="M58 48v36m-18-18h36" stroke="#a2f5ff" strokeWidth="10" strokeLinecap="round"/><g fill="#90d9ff" stroke="#c7f5ff" strokeWidth="2"><circle cx="175" cy="48" r="7"/><circle cx="191" cy="64" r="7"/><circle cx="159" cy="64" r="7"/><circle cx="175" cy="80" r="7"/></g><path d="M105 51h20" stroke="#d8caff" strokeWidth="5" strokeLinecap="round"/><circle cx="91" cy="88" r="12" fill="#28236e" stroke="#6d8ffb" strokeWidth="3"/><circle cx="142" cy="88" r="12" fill="#28236e" stroke="#6d8ffb" strokeWidth="3"/></g></svg>}
+const fruits=["apple",null,null,"apple",null,"banana",null,"orange",null,null,null,null,"watermelon",null,"strawberry",null,null,"strawberry",null,null,"orange",null,"banana",null];
+const fruitAsset=(name:string)=>"/games/fruit-match/cute/"+name+".svg";
+function FruitPreview(){return <><div className="cg-demo-stats"><span>เวลา <b>01:46</b></span><span>คู่ <b>2 / 12</b></span><span>เปิด <b>6</b></span></div><div className="cg-fruit-board">{fruits.map((name,i)=><span key={i} className={name?"cg-fruit-face":"cg-fruit-back"}>{name?<img src={fruitAsset(name)} alt="" draggable={false}/>:<span>✦</span>}</span>)}</div><img className="cg-fruit-mascot cg-fruit-left" src={fruitAsset("strawberry")} alt=""/><img className="cg-fruit-mascot cg-fruit-right" src={fruitAsset("orange")} alt=""/><span className="cg-leaf cg-leaf-left"/><span className="cg-leaf cg-leaf-right"/></>}
+function PuzzlePreview(){return <><div className="cg-demo-stats"><span>เวลา <b>00:42</b></span><span>เลื่อน <b>18</b></span><span><b>กำลังเล่น</b></span></div><div className="cg-puzzle-board">{[1,2,3,4,5,10,7,8,9,6,11,12,13,14,0,15].map((n,i)=><span key={i} className={n?"cg-puzzle-tile cg-pattern-"+n%8+(n>=13?" cg-puzzle-gold":""):"cg-puzzle-blank"}>{n?<><i>{"◇✦⬡◈☷✧⬢❖"[n%8]}</i><b>{n}</b></>:"✧"}</span>)}</div><span className="cg-puzzle-deco cg-puzzle-left">✦</span><span className="cg-puzzle-deco cg-puzzle-right">✧</span></>}
+function AngelPreview(){return <><div className="cg-demo-stats"><span>เลือกเลขของคุณ</span><span><b>0–100</b></span></div><div className="cg-angel-board">{Array.from({length:12},(_,n)=><span key={n} className={"cg-angel-tile cg-angel-v"+n%6}><b>{n}</b><AngelArt number={n}/></span>)}</div><span className="cg-halo"/><span className="cg-wing cg-wing-left"/><span className="cg-wing cg-wing-right"/><span className="cg-cloud cg-cloud-left"/><span className="cg-cloud cg-cloud-right"/></>}
+const data:{id:Game;category:string;name:string;description:string;stats:[string,string][]}[]=[
+{id:"fruit",category:"MEMORY CHALLENGE",name:"Fruit Match",description:"เปิดการ์ดจับคู่ให้ครบ 12 คู่ ภายในเวลาที่กำหนด",stats:[["เวลาเล่น","2:30 นาที"],["รางวัล / รอบ","20 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]},
+{id:"fifteen",category:"LOGIC CHALLENGE",name:"15-Puzzle",description:"เลื่อนตัวเลข 1–15 ให้เรียงลำดับบนกระดาน 4×4",stats:[["กระดาน","4 × 4"],["ค่าเข้า","1 Spark"],["เวลาเล่น","2:30 นาที"]]},
+{id:"angel",category:"LUCKY CHALLENGE",name:"Angel Number",description:"เลือกเลขปลอดภัย 0–100 ลุ้นโบนัส Sparks และ Jackpot",stats:[["ค่าเข้า","5 Sparks"],["โบนัสสุ่ม","5–50 Sparks"],["เริ่มกิจกรรม","6 ธ.ค. 2569"]]}];
+export default function SparksMiniGamesGallery({onSelect,adminAngel=false}:{onSelect:(game:SparksGameChoice)=>void;privateSnakes?:boolean;adminAngel?:boolean}){
+ const before=Date.now()<Date.parse("2026-12-06T00:00:00+07:00");
+ return <section className="qa-games-gallery cg-lobby" aria-label="เลือกมินิเกมจากภาพ">
+ <div className="cg-hero"><div className="cg-orbit"/><Robot/><Gamepad/><div className="cg-stars" aria-hidden="true">✦　　✧　　　　✦　　　　　✧</div><div className="cg-hero-text"><span>QA SPARKS <Bolt/></span><h2>MINI GAMES</h2><p>โซนเกมสุดสนุก · สะสม Sparks · ลุ้นรางวัล</p></div></div>
+ <div className="qa-games-gallery-heading cg-heading"><div><span>GAME ZONE</span><h2>เลือกเกมที่ต้องการเล่น</h2><p>ท้าทายตัวเองและทำสถิติใหม่</p></div><div className="qa-games-gallery-count cg-count">3 เกม · MINI GAMES</div></div>
+ <div className="qa-games-gallery-grid cg-grid">{data.map(g=><button type="button" key={g.id} data-sparks-game-card={g.id} className={"qa-games-gallery-card cg-card cg-"+g.id} onClick={()=>onSelect(g.id)}>
+ <span className="cg-status">{g.id==="fruit"?"พร้อมเล่น":g.id==="fifteen"?"ทดลองเล่น":before?"เปิด 6 ธ.ค. 2569":"เข้าสู่กิจกรรม"}</span>
+ <span className="qa-games-gallery-art cg-scene" aria-hidden="true"><span className="cg-scene-shine"/><span className="cg-preview-label">GAME PREVIEW</span><span className="cg-stage">{g.id==="fruit"?<FruitPreview/>:g.id==="fifteen"?<PuzzlePreview/>:<AngelPreview/>}</span></span>
+ <span className="qa-games-gallery-details cg-info"><span className="cg-category"><span>✦</span> {g.category}</span><strong className="cg-name">{g.name}</strong><span className="cg-description">{g.description}</span>
+ <span className="cg-stats">{g.stats.map(([label,value])=><span key={label}><small>{label}</small><b>{value.includes("Spark")&&<Bolt/>}{value}</b></span>)}</span>
+ <span className="qa-games-gallery-play cg-cta"><span>{g.id==="fruit"?"▶ เล่นเกมเลย":g.id==="fifteen"?"▶ ทดลองเล่น":before?(adminAngel?"ตั้งค่ากิจกรรม":"ดูรายละเอียดกิจกรรม"):"เข้าสู่เกม"}</span><span aria-hidden="true">»</span></span></span>
+ </button>)}</div>
+ {adminAngel?<p className="cg-admin-note">Admin: เข้า Angel Number เพื่อกำหนดเลขลับ 0–100 และเปิดรอบ</p>:null}
  </section>;
 }
