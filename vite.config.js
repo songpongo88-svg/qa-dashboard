@@ -75,6 +75,7 @@ const buildMetadata = createBuildMetadata(fileURLToPath(new URL('.', import.meta
 const deployCommitSha = buildMetadata.commitHash;
 
 export default defineConfig({
+  build: { rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), miniGamesPreview: fileURLToPath(new URL('./mini-games-preview.html', import.meta.url)) } } },
   define: {
     "import.meta.env.VITE_DEPLOY_COMMIT_SHA": JSON.stringify(deployCommitSha),
     "import.meta.env.VITE_BUILD_META": JSON.stringify(buildMetadata),
