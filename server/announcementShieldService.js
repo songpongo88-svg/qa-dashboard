@@ -35,7 +35,7 @@ export function shieldEntitled(subscription,when=Date.now()){
 }
 export function createAnnouncementShieldService({
  firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,listCollection,
- walletDocumentPath,spendableBalance,currentMemberYear,
+ walletDocumentPath,spendableBalance,currentMemberYear,canReceiveScheduledAward,
 }){
  const documentFor=username=>path("qa_announcement_shield",encodeURIComponent(username));
  const historyFor=(username,id)=>path("qa_sparks_wallets",encodeURIComponent(username),"history",id);
@@ -192,8 +192,8 @@ export function createAnnouncementShieldService({
   for(const row of targets){
    try{
     const username=String(row.username||"").trim().toLowerCase();
-    if(typeof db.canReceiveScheduledAward!=="function")err("Scheduled renewal eligibility unavailable",503);
-    if(!await db.canReceiveScheduledAward(username))continue;
+    if(typeof canReceiveScheduledAward!=="function")err("Scheduled renewal eligibility unavailable",503);
+    if(!await canReceiveScheduledAward(username))continue;
     const res=await settleOne(username);
     if(res.renewed)renewed++;if(res.grace)grace++;if(res.expired)expired++;
    }catch(e){errors++;console.error("Shield recurring payment failed",String(e?.message||e));}

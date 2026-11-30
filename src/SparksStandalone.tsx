@@ -91,8 +91,8 @@ export default function SparksStandalone() {
     };
     const tick=()=>{if(document.visibilityState!=="hidden")void validate();};
     const timer=window.setInterval(tick,60_000);
-    window.addEventListener("focus",tick);
-    return()=>{current=false;window.clearInterval(timer);window.removeEventListener("focus",tick)};
+    window.addEventListener("focus",validate);
+    return()=>{current=false;window.clearInterval(timer);window.removeEventListener("focus",validate)};
   },[actor?.username]);
   if (!enabled) return <main style={{maxWidth:600,margin:"70px auto",padding:24}}>
     <h2>QA Sparks</h2>

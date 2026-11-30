@@ -8,8 +8,9 @@ const docs=new Map(),versions=new Map();
 const username="agent",walletPath="qa_sparks_wallets/agent",subPath="qa_announcement_shield/agent";
 docs.set(walletPath,{username,balance:200,totalSpent:0,rewardOrders:0,balanceYear:2026});
 const snap=p=>docs.has(p)?{data:structuredClone(docs.get(p)),updateTime:String(versions.get(p)||1)}:null;
-let commits=0;
+let commits=0,eligible=true;
 const deps={
+ canReceiveScheduledAward:async()=>eligible,
  path:(...args)=>args.join("/"),readDoc:async p=>snap(p),
  recordValue:x=>x?.data||{},
  updateWrite:(p,v,o)=>({action:"update",p,v,old:o}),
@@ -51,6 +52,12 @@ assert.ok(Date.parse(active.nextBillingAt)>Date.now());
 assert.ok(shieldEntitled(docs.get(subPath)));
 const firstDue=new Date(Date.now()-13*86400000).toISOString();
 docs.set(subPath,{...docs.get(subPath),nextBillingAt:firstDue});
+eligible=false;
+const beforeSuspended=commits;
+await service.sweep();
+assert.equal(docs.get(walletPath).balance,150,"suspended account cannot be charged");
+assert.equal(commits,beforeSuspended,"suspended account renewal makes no writes");
+eligible=true;
 await service.sweep();
 assert.equal(docs.get(walletPath).balance,100,"cron renews 50 without user login");
 assert.equal(docs.get(subPath).status,"active");
