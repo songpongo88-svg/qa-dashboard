@@ -1,4 +1,5 @@
 import React from "react";
+import { MATCH_THEMES, MATCH_CATS, MATCH_COLORS, matchThemeAt, matchRankingPeriod } from "./fruitMatchRules.js";
 import "./sparksMiniGamesGallery.css";
 
 export type SparksGameChoice="snakes"|"fruit"|"angel"|"fifteen";
@@ -105,8 +106,8 @@ export default function SparksMiniGamesGallery({onSelect,privateSnakes=false,adm
        </span><span className="qa-games-gallery-details"><strong>15-Puzzle · เลื่อนตัวเลข 4×4</strong><span>จัดเรียงตัวเลข 1–15 · ลายช่องซับซ้อน · จับเวลาและนับจำนวนครั้งที่เลื่อน</span><span className="qa-games-gallery-play">ทดลองเล่นเกม ↗</span></span>
      </button>
      <button type="button" data-sparks-game-card="fruit" className="qa-games-gallery-card qa-games-gallery-card--fruit" onClick={()=>onSelect("fruit")}>
-       <span className="qa-games-gallery-art"><FruitCover/><span className="qa-games-gallery-tag">เกมจับคู่ผลไม้</span></span>
-       <span className="qa-games-gallery-details"><strong>Fruit Match</strong><span>เปิดภาพจับคู่ผลไม้ 12 คู่ ท้าทายความจำและทำสถิติ</span><span className="qa-games-gallery-play">เข้าเล่นเกม <span aria-hidden="true">↗</span></span></span>
+       <span className="qa-games-gallery-art">{matchThemeAt()==="fruit"?<FruitCover/>:<span style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,padding:20,background:"linear-gradient(135deg,#3e246b,#9c6dd0)",width:"100%",height:"100%"}}>{Array.from({length:6},(_,i)=>matchThemeAt()==="cat"?<img key={i} src={MATCH_CATS[i%3].image} alt="" style={{width:"100%",height:"100%",maxHeight:95,objectFit:"cover",borderRadius:12}}/>:<span key={i} style={{display:"grid",placeItems:"center",borderRadius:12,background:matchThemeAt()==="color"?MATCH_COLORS[i%3]:"#e8d5fa",fontSize:30,fontWeight:800,color:"#44235e"}}>{matchThemeAt()==="number"?[49,80,32][i%3]:""}</span>)}</span>}<span className="qa-games-gallery-tag">{matchRankingPeriod().kind==="monthly"?"เกมจับคู่ประจำเดือน":"เกมจับคู่"}</span></span>
+       <span className="qa-games-gallery-details"><strong>{MATCH_THEMES[matchThemeAt()].title}</strong><span>{MATCH_THEMES[matchThemeAt()].label} 12 คู่ · เล่นวันละ 2 ครั้ง · 1 Spark ต่อครั้ง</span><span className="qa-games-gallery-play">เข้าเล่นเกม <span aria-hidden="true">↗</span></span></span>
      </button>
    </div>
  </section>;
