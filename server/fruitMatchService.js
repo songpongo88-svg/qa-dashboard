@@ -41,6 +41,9 @@ function verifiedRewards(stats,date=today()) {
 }
 function effectivePlays(stats,date=today()) {
   if(stats.playDay!==date)return verifiedRewards(stats,date);
+  // In monthly rounds, each paid start counts even if the player abandons it.
+  // Keep the pre-cutover recovery behavior untouched.
+  if(matchRankingPeriod().kind==="monthly")return Math.max(number(stats.dailyPlayCount),verifiedRewards(stats,date));
   const completedToday=(Array.isArray(stats.history)?stats.history:[])
     .filter(row=>row?.createdAt&&dayFor(row.createdAt)===date).length;
   const active=stats.activeRound&&dayFor(stats.activeRound.startedAt)===date?1:0;
