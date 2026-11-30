@@ -185,7 +185,7 @@ export default function TypingReliefRewardCard({ username, sessionId, balance, o
       aria-expanded={detailOpen} onClick={openDetails}>
       <span className="qa-sparks-mini-art qa-sparks-mini-art--typing">
         {mode === "reward" && pricing.promoActive ? <span className="qa-sparks-offer-art qa-sparks-offer-art--typing" role="img" aria-label="Typing Relief คีย์บอร์ดสีม่วง ลดราคา 70%"/> : <TypingReliefArt/>}
-        {mode === "inventory" ? <span className="qa-sparks-mini-quantity">×{effectiveOwned}</span> : null}
+        {mode === "inventory" ? <span className="qa-sparks-mini-quantity">×{effectiveOwned}</span> : loaded&&effectiveOwned>0?<span className="qa-sparks-owned-chip">มี {effectiveOwned} สิทธิ์</span>:null}
 
       </span>
       {mode === "reward" && pricing.promoActive ? <span className="sr-only">ลด 70%</span> : null}

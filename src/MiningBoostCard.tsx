@@ -33,7 +33,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
   return <>
     <button type="button" className="qa-sparks-mini-item qa-mb-card" data-reward-item="mining-lucky-boost" style={mode==="reward"?{order:-25}:undefined}
       onClick={()=>{setOpen(true);setError("");setNotice("");}} aria-haspopup="dialog" aria-expanded={open}>
-      <span className="qa-sparks-mini-art"><MiningBoostArt/>{mode==="inventory"?<span className="qa-sparks-mini-quantity">×{owned}</span>:null}</span>
+      <span className="qa-sparks-mini-art"><MiningBoostArt/>{mode==="inventory"?<span className="qa-sparks-mini-quantity">×{owned}</span>:owned>0?<span className="qa-sparks-owned-chip">มี {owned} ชิ้น</span>:null}</span>
       <strong className="qa-sparks-mini-name">Mining Lucky Boost +40%</strong>
       <span className="qa-sparks-mini-value">{mode==="inventory"?owned+" ชิ้น":
         <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 2 ครั้ง/วัน</small></span>}</span>

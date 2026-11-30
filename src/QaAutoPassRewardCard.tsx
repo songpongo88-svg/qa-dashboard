@@ -83,7 +83,7 @@ export default function QaAutoPassRewardCard({
       onClick={()=>{setTime(Date.now());setError("");setSuccess("");setConfirmBuy(false);setOpen(true)}}
       aria-haspopup="dialog" aria-label={"เปิดรายละเอียด QA Access Auto-Pass"+(mode==="inventory"?" คงเหลือ "+quantity+" สิทธิ์":freeActive?(claimed?" รับสิทธิ์ฟรีแล้ว 5 สิทธิ์ ซื้อเพิ่มราคา 160 Sparks":"รับฟรี 5 สิทธิ์ ราคาปกติ 160 Sparks"):" ราคา 160 Sparks")}>
       <span className="qa-sparks-mini-art">{mode==="reward"&&freeActive?<span className="qa-sparks-offer-art qa-sparks-offer-art--access" role="img" aria-label="QA Access Auto-Pass โล่สีม่วง ฟรี 5 สิทธิ์"/>:<AutoPassArtwork/>}
-        {mode==="inventory"?<span className="qa-sparks-mini-quantity">×{quantity}</span>:null}
+        {mode==="inventory"?<span className="qa-sparks-mini-quantity">×{quantity}</span>:loaded&&quantity>0?<span className="qa-sparks-owned-chip">มี {quantity} สิทธิ์</span>:null}
 
       </span>
       <strong className="qa-sparks-mini-name">QA Access Auto-Pass</strong>
