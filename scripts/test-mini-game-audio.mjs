@@ -25,4 +25,7 @@ for(const cue of ["start","slide","win"])assert(puzzle.includes('sound.play("'+c
 assert(match.indexOf('sound.play("flip")')>match.indexOf("current.open.has(index)"),"blocked flip must be silent");
 assert(puzzle.indexOf('sound.play("slide")')>puzzle.indexOf("!allowed.includes(i)"),"blocked slide must be silent");
 assert(match.includes("MiniGameSoundButton")&&puzzle.includes("MiniGameSoundButton"));
+const hook=readFileSync(new URL("../src/useMiniGameSound.tsx",import.meta.url),"utf8");
+assert(hook.includes('enabledRef.current&&!document.hidden')&&hook.includes('},[getEngine]);'),"mute cannot recreate gameplay callbacks and reset game effects");
+assert(hook.includes("active.current=false"),"late callbacks after unmount are silent");
 console.log("PASS Mini Game audio: original cues, gesture-only initialization, mute/disposal, unavailable audio fallback and valid gameplay events");

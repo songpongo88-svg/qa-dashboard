@@ -5,6 +5,7 @@ function storedSetting(){try{return window.localStorage.getItem(GAME_SOUND_KEY)!
 export function useMiniGameSound(){
   const [enabled,setEnabled]=useState(storedSetting);
   const engine=useRef<ReturnType<typeof createGameSound>|null>(null);
+  const enabledRef=useRef(enabled),active=useRef(true);
   const getEngine=useCallback(()=>{
     if(!engine.current){
       engine.current=createGameSound(()=>{
@@ -12,19 +13,20 @@ export function useMiniGameSound(){
         const Audio=window.AudioContext||(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
         return Audio?new Audio():null;
       });
-      engine.current.setEnabled(storedSetting());
+      engine.current.setEnabled(enabledRef.current);
     }
     return engine.current;
   },[]);
-  const unlock=useCallback(()=>{if(enabled)getEngine().unlock();},[enabled,getEngine]);
-  const play=useCallback((cue:GameCue)=>{if(enabled&&!document.hidden)getEngine().play(cue);},[enabled,getEngine]);
+  const unlock=useCallback(()=>{if(active.current&&enabledRef.current)getEngine().unlock();},[getEngine]);
+  const play=useCallback((cue:GameCue)=>{if(active.current&&enabledRef.current&&!document.hidden)getEngine().play(cue);},[getEngine]);
   const toggle=useCallback(()=>{
-    const next=!enabled;
+    const next=!enabledRef.current;
+    enabledRef.current=next;
     try{window.localStorage.setItem(GAME_SOUND_KEY,next?"on":"off");}catch{}
     getEngine().setEnabled(next);setEnabled(next);
     if(next){getEngine().unlock();getEngine().play("flip");}
-  },[enabled,getEngine]);
-  useEffect(()=>()=>{engine.current?.dispose();engine.current=null;},[]);
+  },[getEngine]);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;engine.current?.dispose();engine.current=null;};},[]);
   return {enabled,unlock,play,toggle};
 }
 export function MiniGameSoundButton({enabled,onToggle}:{enabled:boolean;onToggle:()=>void}){
