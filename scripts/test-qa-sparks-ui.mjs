@@ -139,9 +139,9 @@ try{
   assert.equal(christmasQuest.getAttribute("href"),"/games/christmas-lucky-draw/index.html","Christmas opens its dedicated game page");
   for(const selector of [".qa-sparks-mini-art",".qa-sparks-mini-name",".qa-sparks-mini-value",".qa-sparks-mini-hint",".qa-sparks-mini-corner"])
     assert.ok(christmasQuest.querySelector(selector),"Christmas uses shared layout "+selector);
-  const art=christmasQuest.querySelector(".qa-sparks-mini-art");
-  assert.equal(art.style.width,"","Christmas artwork must inherit responsive shared width");
-  assert.equal(art.style.height,"","Christmas artwork must inherit responsive shared height");
+  const christmasQuestArt=christmasQuest.querySelector(".qa-sparks-mini-art");
+  assert.equal(christmasQuestArt.style.width,"","Christmas artwork must inherit responsive shared width");
+  assert.equal(christmasQuestArt.style.height,"","Christmas artwork must inherit responsive shared height");
   assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,5,"four Quests plus Spark Transfer align in one grid");
   assert.ok(main.querySelector('[data-quest-item="spark-transfer"]'),"Overview shows compact Spark Transfer Item");
   assert.equal(main.querySelectorAll(".qa-sparks-reward-grid .qa-sparks-mini-item").length,10, "Reward Center includes Special Membership Card, Mining Lucky Boost, Auto-Pass, Typing Relief, Shield, TrueMoney and four brand rewards");
