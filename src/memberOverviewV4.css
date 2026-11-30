@@ -22,3 +22,33 @@
 @media(max-width:790px){.qa-sparks-membership .qa-v4-panel .qa-v4-pill{font-size:11px;white-space:normal}.qa-v4-panel .qa-v4-item .qa-v4-art{width:67px;height:49px}.qa-v4-panel .qa-v4-level-pill .qa-v4-art{width:23px}.qa-v4-wallet-top{min-width:0}.qa-v4-balance b{font-size:clamp(24px,7vw,36px)}.qa-v4-annual-number span{font-size:10px}.qa-v4-level-pill{white-space:normal}.qa-sparks-tabs.qa-sparks-tabs-v4{justify-content:flex-start}}
 
 .qa-v4-panel button{font-family:inherit;cursor:pointer;box-sizing:border-box}.qa-v4-panel *{box-sizing:border-box}.qa-v4-panel button:focus-visible{outline:3px solid #b63382;outline-offset:3px}.qa-v4-panel .qa-v4-card-caption:empty{min-height:17px}.qa-v4-panel .qa-v4-gold.qa-benefits-open{color:#33200e;border-radius:100px;min-height:clamp(44px,3.7vw,66px);font-weight:850}.qa-v4-panel .qa-v4-card-skeleton{aspect-ratio:651/384}
+
+/* Production fidelity: use the exact approved V4 art and real Thai font. */
+.qa-sparks-membership .qa-v4-panel,.qa-sparks-tabs.qa-sparks-tabs-v4,.qa-perk-dialog{font-family:"Noto Sans Thai","Leelawadee UI",Tahoma,Arial,sans-serif;letter-spacing:normal;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.qa-sparks-membership .qa-v4-panel button,.qa-perk-dialog button{font-family:inherit;letter-spacing:normal;line-height:1.35;font-weight:700}
+.qa-sparks-membership .qa-v4-panel .qa-v4-gold{font-weight:800}
+.qa-sparks-membership .qa-v4-panel .qa-v4-heading h2{font-weight:800;letter-spacing:0}
+.qa-sparks-membership .qa-v4-panel .qa-v4-balance b,.qa-sparks-membership .qa-v4-panel .qa-v4-annual-number b{font-weight:800;letter-spacing:-.035em}
+.qa-sparks-membership .qa-v4-panel .qa-v4-card-caption{font-size:clamp(11px,.85vw,14px);line-height:1.5;color:#775340}
+.qa-sparks-membership .qa-v4-panel .qa-v4-rules{font-size:12px}
+.qa-sparks-membership .qa-v4-panel .qa-v4-item strong{font-weight:750;letter-spacing:-.025em}
+.qa-sparks-membership .qa-v4-panel .qa-v4-item .qa-v4-value{font-weight:650;letter-spacing:0}
+.qa-v4-bolt{display:block;width:100%;height:auto;max-height:145px;overflow:visible;filter:drop-shadow(0 5px 7px #bc741c4a)}
+.qa-v4-panel .qa-v4-line-icon{flex-shrink:0}
+.qa-v4-panel .qa-v4-art,.qa-perk-dialog .qa-v4-art{image-rendering:auto;object-fit:contain;mix-blend-mode:multiply}
+.qa-v4-panel .qa-v4-item .qa-v4-art{width:clamp(80px,8vw,128px);height:clamp(58px,5.5vw,88px);mask-image:radial-gradient(ellipse 76% 81% at center,#000 65%,transparent 100%)}
+.qa-v4-panel .qa-v4-item{min-height:clamp(142px,11.1vw,190px);gap:5px}
+.qa-v4-panel .bb-artwork-card.bb-artwork-hd{aspect-ratio:651/384;border-radius:16px;filter:drop-shadow(0 5px 7px #94612832)}
+.bb-artwork-hd .bb-full-artwork{object-fit:contain;image-rendering:auto}
+.bb-artwork-hd .bb-artwork-level{left:80%;top:16.8%;width:15%;height:10%;font-size:3.8cqw}
+.bb-artwork-hd .bb-artwork-number{left:5%;top:57.2%;width:35%;height:10.2%;font-size:3.1cqw}
+.bb-artwork-hd .bb-artwork-holder{left:6%;top:73%;width:37%;height:7.3%;font-size:2.9cqw!important}
+.bb-artwork-hd .bb-artwork-dob{left:78.2%;top:64.5%;width:17.1%;height:7%;font-size:2.8cqw}
+.bb-artwork-hd .bb-artwork-expiry{left:82.5%;top:75%;width:14.4%;height:5.8%;font-size:2.4cqw}
+.qa-sparks-tabs.qa-sparks-tabs-v4{padding:10px 14px;gap:8px;justify-content:space-between;align-items:center}
+.qa-sparks-tabs-v4 .qa-v4-nav-brand{font-family:"Noto Sans Thai",Arial,sans-serif;font-weight:750;font-size:clamp(18px,1.55vw,27px);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:#fff;flex-shrink:0}
+.qa-v4-nav-brand svg{width:20px;height:24px}
+.qa-sparks-tabs.qa-sparks-tabs-v4 .qa-sparks-tab{font-size:clamp(12px,.95vw,16px);font-weight:650;padding:10px 9px;line-height:1.2;gap:6px}
+.qa-sparks-tabs.qa-sparks-tabs-v4 .qa-sparks-tab.active{border-radius:18px;padding:10px 14px}
+.qa-sparks-tabs-v4 .qa-sparks-tab svg{flex-shrink:0}
+@media(max-width:790px){.qa-sparks-tabs-v4 .qa-v4-nav-brand{flex-basis:100%}.qa-v4-panel .qa-v4-item .qa-v4-art{width:67px;height:49px}.qa-v4-panel .qa-v4-item{min-height:110px}.qa-v4-bolt{max-height:75px}.qa-v4-panel .qa-v4-pill .qa-v4-line-icon{width:16px;height:16px}.qa-v4-panel .bb-artwork-card.bb-artwork-hd{border-radius:12px}}

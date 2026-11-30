@@ -273,6 +273,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
       {walletLoaded&&account.recoverySource==="server"?<div className="qa-sparks-loading" role="status">ยอดกระเป๋านี้ได้รับการยืนยันจากเซิร์ฟเวอร์ QA Sparks</div>:null}
       {loading ? <div className="qa-sparks-loading" role="status">กำลังอัปเดต Sparks...</div> : null}
       <nav className={"qa-sparks-tabs"+(view==="overview"?" qa-sparks-tabs-v4":"")} role="tablist" aria-label="QA Sparks sections">
+        {view==="overview"?<span className="qa-v4-nav-brand" aria-hidden="true">QA Sparks <svg viewBox="0 0 24 28"><path d="M14 0 2 16h9L8 28l15-17h-9l4-11z" fill="#ffdb65"/></svg></span>:null}
         {tabs.map((tab) => <button type="button" role="tab" id={"qa-sparks-tab-" + tab.key}
           aria-controls={"qa-sparks-panel-" + tab.key} aria-selected={view === tab.key} tabIndex={view === tab.key ? 0 : -1}
           key={tab.key} className={view === tab.key ? "qa-sparks-tab active" : "qa-sparks-tab"} onClick={() => { if (tab.key === "games") {setGamesOpened(true);setGameMode(null);} setView(tab.key); }}>

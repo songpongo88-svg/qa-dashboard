@@ -160,6 +160,9 @@ try {
     assert.ok(document.querySelector(".qa-card-loading"));
     await act(async()=>pending.shift()(special));
     assert.ok(document.querySelector(".qa-current-card .bb-artwork-card"));
+    assert.ok(document.querySelector(".bb-artwork-hd"),"Immortal uses approved high-resolution card artwork");
+    assert.ok(document.querySelector(".bb-full-artwork").getAttribute("src").startsWith("data:image/webp;base64,"));
+    assert.ok(document.querySelector(".qa-v4-bolt path"));
     assert.equal(document.querySelector(".qa-current-card .qa-member-card"),null);
     const originalArt=document.querySelector(".bb-full-artwork");
     await act(async()=>root.render(React.createElement(MemberJourney,{...props,balance:1020})));
