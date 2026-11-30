@@ -1,13 +1,46 @@
-.qa-hidden-treasure{position:fixed;z-index:2147483100;bottom:22px;right:22px;width:min(350px,calc(100vw - 24px));font-family:Kanit,"Noto Sans Thai",sans-serif}
-.qa-hidden-treasure-card{position:relative;overflow:hidden;text-align:center;border:2px solid #ffdc7c;border-radius:23px;padding:21px 21px 19px;background:radial-gradient(circle at 50% 5%,#74522f,#29213e 75%);box-shadow:0 20px 55px #0009,0 0 20px #ffcb5e52;color:#fff}
-.qa-hidden-treasure-close{position:absolute;right:10px;top:6px;background:transparent;border:0;color:white;font-size:26px;cursor:pointer}
-.qa-hidden-treasure-icon{font-size:55px;filter:drop-shadow(0 0 15px #ffd566a3);animation:qa-treasure-rise .8s ease both}
-.qa-hidden-treasure h3{font-size:20px;font-weight:900;margin:8px 0 3px;color:#fff1ba}
-.qa-hidden-treasure p{font-size:15px;line-height:1.55;margin:8px 0 14px}
-.qa-hidden-treasure-win{font-size:27px!important;font-weight:900;color:#ffe27a}
-.qa-hidden-treasure-error{color:#ffadad}
-.qa-hidden-treasure-open{display:block;width:100%;padding:12px 15px;margin:10px 0;background:linear-gradient(130deg,#ffdb68,#f0a83b);color:#422400;border:0;border-radius:13px;font-weight:900;font-size:17px;cursor:pointer}
-.qa-hidden-treasure-open:disabled{opacity:.6;cursor:wait}
+
+.qa-hidden-treasure{position:fixed;z-index:2147483100;bottom:22px;right:22px;width:min(690px,calc(100vw - 28px));font-family:Kanit,"Noto Sans Thai",sans-serif;box-sizing:border-box;color:#fff}
+.qa-hidden-treasure *{box-sizing:border-box}
+.qa-hidden-treasure-card{position:relative;isolation:isolate;overflow:hidden;text-align:center;border:1px solid #d6a04e;border-radius:24px;padding:22px;background:radial-gradient(ellipse at 27% 63%,#63401c66,transparent 55%),radial-gradient(ellipse at 78% 49%,#642c7855,transparent 60%),linear-gradient(145deg,#101320,#21162c);box-shadow:0 20px 55px #0009,0 0 25px #ffcb5e32;color:#fff;max-height:calc(100dvh - 30px);overflow-y:auto;animation:qa-treasure-rise .35s ease both}
+.qa-treasure-heading{display:flex;align-items:flex-start;justify-content:space-between;text-align:left;gap:12px;background:transparent;border:0;padding:0;margin:0;height:auto}
+.qa-treasure-brand{font-size:12px;letter-spacing:2px;color:#f7ce7b;font-weight:800}
+.qa-hidden-treasure h3{font-size:24px;font-weight:800;margin:4px 0;color:#ffe4a2;line-height:1.3}
+.qa-hidden-treasure p{font-size:13px;line-height:1.55;margin:5px 0;color:#e3d6e8}
+.qa-hidden-treasure-close{position:relative;z-index:2;background:#ffffff0c;border:1px solid #ffffff26;color:white;font-size:25px;line-height:1;width:34px;height:34px;border-radius:50%;cursor:pointer;flex:none}
+.qa-hidden-treasure-close:disabled{opacity:.4;cursor:wait}
+.qa-treasure-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:center;gap:12px;margin:12px 0 6px}
+.qa-treasure-scene{position:relative;isolation:isolate;display:block;aspect-ratio:776/535;width:100%;padding:0;border:0;background:radial-gradient(ellipse at 50% 65%,#ba762d35,transparent 65%);cursor:pointer;transition:filter .25s;overflow:visible}
+.qa-treasure-scene:hover:not(:disabled){filter:brightness(1.12)}
+.qa-treasure-scene:disabled{cursor:default}
+.qa-treasure-scene img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.qa-treasure-chest-closed{transition:opacity .5s,transform .5s;filter:drop-shadow(0 10px 13px #0009)}
+.qa-treasure-chest-open{opacity:0;transform:scale(.97);transition:opacity .6s ease,transform .65s ease}
+.qa-treasure-scene.is-opening .qa-treasure-chest-closed{animation:qa-treasure-rattle .4s ease infinite}
+.qa-treasure-scene.is-open .qa-treasure-chest-closed{opacity:0;transform:scale(1.035)}
+.qa-treasure-scene.is-open .qa-treasure-chest-open{opacity:1;transform:scale(1)}
+.qa-treasure-flash{position:absolute;inset:12% 5%;background:radial-gradient(ellipse at 50% 54%,#fff8c1dd,#ffba4e55 23%,transparent 65%);opacity:0;pointer-events:none;mix-blend-mode:screen}
+.qa-treasure-scene.is-open .qa-treasure-flash{animation:qa-treasure-flash 1.1s ease-out both}
+.qa-treasure-particle{position:absolute;width:3px;height:3px;background:#ffd78b;box-shadow:0 0 8px 2px #eeb855;border-radius:50%;animation:qa-treasure-drift 4s infinite ease-in-out;opacity:.4;pointer-events:none}
+.qa-treasure-reward{position:relative;min-width:0;margin:15px 0 0;min-height:185px;border:1px solid #a87540;border-radius:19px;background:radial-gradient(ellipse at 50% 42%,#6c2b7466,transparent 65%),linear-gradient(160deg,#2b2235,#1d1828);box-shadow:0 0 20px #d99a3b19;text-align:center;padding:20px 10px 12px;transition:box-shadow .5s}
+.qa-treasure-ribbon{position:absolute;top:-12px;left:50%;transform:translateX(-50%);white-space:nowrap;background:linear-gradient(100deg,#b77826,#ffe29a 35%,#eab65a 70%,#b7792a);border-radius:6px;padding:7px 12px;color:#261606;font-weight:800;font-size:12px;box-shadow:0 3px 8px #0006}
+.qa-treasure-coins{display:block;width:min(130px,75%);height:76px;object-fit:contain;margin:auto;filter:brightness(.7);transition:filter .4s,transform .4s}
+.qa-treasure-unknown,.qa-hidden-treasure-win{font-size:clamp(18px,3.5vw,32px)!important;line-height:1.25!important;font-weight:900;color:#ffe095!important;white-space:nowrap}
+.qa-treasure-reward.is-won{box-shadow:0 0 30px #ffbd4555;border-color:#ffd77d}
+.qa-treasure-reward.is-won .qa-treasure-coins{filter:brightness(1.1);transform:scale(1.06)}
+.qa-treasure-token{position:absolute;z-index:2;left:58%;top:53%;width:23px;height:23px;display:grid;place-items:center;border-radius:50%;border:2px solid #fff0a5;background:linear-gradient(135deg,#ffe29a,#bd7a22);color:#75450a;box-shadow:0 0 12px #ffbe50;font-weight:900;opacity:0;pointer-events:none;animation:qa-treasure-fly .9s ease-out both}
+.qa-treasure-controls{display:flex;justify-content:center;gap:10px;align-items:stretch;margin:12px auto 8px;max-width:420px}
+.qa-hidden-treasure-open{flex:1;min-width:0;padding:12px 15px;background:linear-gradient(180deg,#ffe9a0,#cf8d2d 60%,#ffdb76);color:#281607;border:1px solid #fff0a0;border-radius:13px;font-weight:900;font-size:17px;cursor:pointer;box-shadow:0 0 16px #e7a9454f,inset 0 1px 3px #fff5c7}
+.qa-hidden-treasure-open:hover:not(:disabled){filter:brightness(1.12)}
+.qa-hidden-treasure-open:disabled{opacity:.7;cursor:wait}
+.qa-treasure-sound{flex:none;background:#30263b;border:1px solid #916738;border-radius:12px;padding:9px 13px;color:#ffe3a5;font-size:13px;cursor:pointer}
+.qa-hidden-treasure button:focus-visible{outline:2px solid #fff0a3;outline-offset:3px}
+.qa-hidden-treasure .qa-hidden-treasure-error{color:#ffadad}
 .qa-hidden-treasure small{display:block;color:#e6d5e9;font-size:11px;line-height:1.6}
-@keyframes qa-treasure-rise{from{transform:translateY(18px) scale(.75);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
-@media(max-width:600px){.qa-hidden-treasure{right:12px;bottom:12px}}
+@keyframes qa-treasure-rise{from{transform:translateY(15px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes qa-treasure-rattle{0%,100%{transform:rotate(0)}25%{transform:rotate(-2deg)}75%{transform:rotate(2deg)}}
+@keyframes qa-treasure-flash{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+@keyframes qa-treasure-drift{0%,100%{transform:translateY(5px);opacity:.15}50%{transform:translateY(-10px);opacity:.9}}
+@keyframes qa-treasure-fly{0%{transform:translate(0,0) scale(.6);opacity:0}30%{opacity:1;transform:translate(55px,-42px) rotate(60deg)}100%{transform:translate(clamp(75px,24vw,230px),-12px) rotate(350deg) scale(.35);opacity:0}}
+@media(max-width:600px){.qa-hidden-treasure{right:12px;bottom:12px;width:min(430px,calc(100vw - 24px))}.qa-hidden-treasure-card{padding:14px}.qa-treasure-layout{grid-template-columns:1fr;gap:0;margin:5px 0}.qa-treasure-scene{max-width:280px;margin:auto}.qa-treasure-reward{min-height:116px;padding:15px 8px 8px;margin-top:5px}.qa-treasure-coins{height:45px}.qa-hidden-treasure h3{font-size:20px}.qa-hidden-treasure-win,.qa-treasure-unknown{font-size:23px!important}.qa-treasure-controls{margin-top:9px}.qa-treasure-token{animation-name:qa-treasure-fly-mobile}}
+@keyframes qa-treasure-fly-mobile{0%{transform:translate(0,0);opacity:0}30%{transform:translate(45px,-20px);opacity:1}100%{transform:translate(-20px,110px) rotate(350deg) scale(.35);opacity:0}}
+@media(prefers-reduced-motion:reduce){.qa-hidden-treasure *, .qa-hidden-treasure *:before,.qa-hidden-treasure *:after{animation:none!important;transition:none!important}.qa-treasure-token,.qa-treasure-particle{display:none}}
