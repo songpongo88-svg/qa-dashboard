@@ -170,6 +170,12 @@ try{
   assert.equal(overviewPanels.length,2,"Overview retains the original Reward Center and History panels");
   assert.ok(overviewPanels[0].querySelector(".qa-sparks-reward-grid"),"Reward Center is the first column");
   assert.ok(overviewPanels[1].querySelector(".qa-sparks-history-wrap"),"History is the second column");
+  assert.equal(main.querySelectorAll("[data-quick-shelf]").length,3,"My Items has three direct shelf shortcuts");
+  const category=main.querySelector(".qa-sparks-shop-filters button:nth-child(2)");
+  await act(async()=>category.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(main.querySelector(".qa-sparks-reward-grid").dataset.rewardCategory,"food");
+  await act(async()=>main.querySelector(".qa-sparks-shop-filters button").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(main.querySelector(".qa-sparks-reward-grid").dataset.rewardCategory,"all");
   assert.ok(main.querySelector(".qa-sparks-reward-tagline"),"Shop subtitle is present");
   assert.match(css,/\.qa-sparks-reward-grid \.qa-sparks-mini-item\{width:100%/,
     "all product cards including nested TrueMoney must share full width");

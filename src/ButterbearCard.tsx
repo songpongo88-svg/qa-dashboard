@@ -53,7 +53,7 @@ export function ButterbearRewardItem({username,sessionId,balance,tier,year}:{use
  const [open,setOpen]=useState(false);
  useEffect(()=>{if(!open)return;const close=(event:KeyboardEvent)=>{if(event.key==="Escape")setOpen(false)};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[open]);
  return <>
- <button type="button" className="qa-sparks-mini-item bb-reward-item" data-reward-item="butterbear-special-card" style={{order:-1600}} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
+ <button type="button" className="qa-sparks-mini-item bb-reward-item" data-reward-item="butterbear-special-card" data-reward-owned={state?.active?"true":undefined} style={{order:-1600}} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
   <span className="qa-sparks-mini-art bb-reward-art"><ButterbearMemberCard tier={tier} year={year} displayName="MEMBER NAME" cardNumber="•••• •••• ••••" birthdayDate="" expiresAt={state?.active?state.expiresAt:""} onCopy={()=>{}} preview/></span>
   <strong className="qa-sparks-mini-name"><span>Butterbear</span><small>Golden Bakery Edition</small></strong>
   <span className={"qa-sparks-mini-value bb-reward-status"+(state?.owned?" bb-reward-owned":"")}>{state?.owned?<strong>{state.active?"กำลังใช้งาน":state.forfeited?"สิ้นสุดสิทธิ์":"หมดอายุ"}</strong>:state?<><small>ราคาแลก</small><strong>1,600 Sparks</strong></>:<small>ตรวจสอบสิทธิ์</small>}</span>
