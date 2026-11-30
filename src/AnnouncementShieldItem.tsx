@@ -59,9 +59,9 @@ export default function AnnouncementShieldItem({username,sessionId,balance,mode,
  const shelf:Shelf=sub.status==="unused"?"available":isProcessing(sub)?"processing":"history";
  if(mode==="inventory"&&(!ready||sub.status==="none"||shelf!==inventoryFilter))return null;
  return <>
-   <button type="button" data-announcement-shield-item={mode} data-reward-item={mode==="reward"?"announcement-shield":undefined} className="qa-sparks-mini-item qa-shield-tile"
+   <button type="button" data-announcement-shield-item={mode} data-reward-item={mode==="reward"?"announcement-shield":undefined} className="qa-sparks-mini-item qa-shield-tile" data-reward-owned={mode==="reward"&&ready&&(sub.status==="unused"||isProcessing(sub))?"true":undefined}
      style={mode==="reward"?{order:-50}:undefined} onClick={()=>{setOpen(true);setError("");setConfirm("");}}>
-     <span className="qa-sparks-mini-art qa-shield-tile-art"><ShieldIcon/>{mode==="inventory"?<span className="qa-sparks-mini-corner">×1</span>:null}</span>
+     <span className="qa-sparks-mini-art qa-shield-tile-art"><ShieldIcon/>{mode==="inventory"?<span className="qa-sparks-mini-corner">×1</span>:ready&&(sub.status==="unused"||isProcessing(sub))?<span className="qa-sparks-owned-chip">{sub.status==="unused"?"มีแล้ว":"มีสิทธิ์อยู่"}</span>:null}</span>
      <strong className="qa-sparks-mini-name">Announcement Shield</strong>
      <span className={"qa-sparks-mini-value"+(mode==="reward"?" qa-sparks-shop-price":"")}>{mode==="reward"?<><strong>50 Sparks</strong><small>/ เดือน</small></>:sub.status==="unused"?"พร้อมใช้งาน":sub.status==="grace"?"ผ่อนผัน 14 วัน":sub.status==="cancelled"?"ไม่ต่ออายุ":sub.status==="expired"?"หมดอายุ":"กำลังใช้งาน"}</span>
    </button>

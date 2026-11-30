@@ -143,3 +143,69 @@
 .qa-sparks-reward-grid .bb-reward-item .bb-reward-owned{background:#f6efff;color:#5f17a4;}
 .qa-sparks-reward-grid .bb-reward-item .bb-reward-art{position:relative;box-sizing:border-box;background:#fff8e8!important;padding:6px!important;}
 .qa-sparks-reward-grid .bb-reward-item .bb-reward-art .bb-artwork-card{flex:none;max-width:100%;width:100%;}
+
+/* Premium AI reward workspace — UI only. Existing reward actions and prices stay authoritative. */
+[data-sparks-visual="premium-ai"] .qa-sparks-content{gap:16px}
+[data-sparks-visual="premium-ai"] .qa-sparks-quest-center{position:relative;isolation:isolate;overflow:hidden;padding:20px 22px;border:1px solid #cdb7f7;border-radius:22px;background:radial-gradient(ellipse at 100% 0,#dfc0ff 0%,transparent 45%),linear-gradient(135deg,#fff,#f5edff 78%);box-shadow:0 6px 24px #53309916}
+[data-sparks-visual="premium-ai"] .qa-sparks-compact-header{position:relative;z-index:1}
+[data-sparks-visual="premium-ai"] .qa-sparks-compact-header h2{font-size:21px;font-weight:800;color:#25114c}
+[data-sparks-visual="premium-ai"] .qa-sparks-quest-grid{position:relative;z-index:1;gap:12px;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));max-width:calc(100% - 160px);align-items:stretch}
+[data-sparks-visual="premium-ai"] .qa-sparks-quest-grid>.qa-sparks-mini-item{width:100%;max-width:none;min-width:0;display:flex;align-items:center;justify-content:flex-start;padding:6px 6px 10px;border:1px solid #e0cff6;border-radius:15px;background:#ffffffb8;box-shadow:0 3px 10px #6b399518;gap:4px}
+[data-sparks-visual="premium-ai"] .qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-art{width:100%;height:auto;aspect-ratio:1;max-width:112px;flex:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-name{min-height:2.5em;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;font-size:13px}
+.qa-sparks-quest-visual{position:absolute;right:9px;bottom:5px;width:156px;pointer-events:none;z-index:0}.qa-sparks-quest-visual img{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 13px #5b2b9955)}
+[data-sparks-visual="premium-ai"] .qa-sparks-dual{grid-template-columns:minmax(0,2.15fr) minmax(280px,1fr);gap:15px;align-items:start}
+[data-sparks-visual="premium-ai"] .qa-sparks-panel:has(.qa-sparks-reward-grid){border:1px solid #d8c6f5;border-radius:22px;background:linear-gradient(150deg,#fff,#faf5ff);padding:18px;box-shadow:0 6px 25px #54269316}
+[data-sparks-visual="premium-ai"] .qa-sparks-panel:has(.qa-sparks-reward-grid)>h2{font-size:23px;color:#231048;font-weight:850}
+.qa-sparks-shop-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 15px}
+.qa-sparks-shop-filters button,.qa-sparks-quick-head button{font:600 12px/1.35 Kanit,sans-serif;border:1px solid #dac7f6;background:#f8f2ff;color:#51249c;border-radius:999px;padding:7px 11px;cursor:pointer}
+.qa-sparks-shop-filters button[aria-pressed="true"]{color:white;background:linear-gradient(120deg,#7c2bdb,#4e159b);border-color:#6421bc}
+.qa-sparks-reward-grid[data-reward-category="food"] [data-reward-item]:not([data-reward-item="amazon-55"]):not([data-reward-item="punthai-65"]),
+.qa-sparks-reward-grid[data-reward-category="entertainment"] [data-reward-item]:not([data-reward-item="netflix-1m"]),
+.qa-sparks-reward-grid[data-reward-category="lifestyle"] [data-reward-item]:not([data-reward-item="seven-100"]):not([data-reward-item="truemoney-20"]):not([data-reward-item="butterbear-special-card"]),
+.qa-sparks-reward-grid[data-reward-category="boost"] [data-reward-item]:not([data-reward-item="qa-access-auto-pass"]):not([data-reward-item="typing-relief"]):not([data-reward-item="announcement-shield"]):not([data-reward-item="mining-lucky-boost"]){display:none!important}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-reward-grid{grid-template-columns:repeat(30,minmax(0,1fr));grid-auto-rows:auto;gap:10px;max-width:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item{grid-column:span 6;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:112px 40px 48px 30px;gap:5px;padding:9px;min-height:0;min-width:0;max-width:none;border-radius:15px;background:linear-gradient(150deg,#fff,#f7efff);border:1px solid #dbc7f6;box-shadow:0 3px 9px #6b36aa14;overflow:hidden}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-art{height:100%;width:100%;border-radius:10px;background:#f6edff;max-height:none;overflow:hidden}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-name{font-size:13px;line-height:1.25;font-weight:750;height:40px;min-height:0;max-height:40px;overflow:hidden;color:#21113d;margin:0}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-value{height:48px;min-height:0;padding:2px;gap:2px;font-size:13px;border:0;background:transparent;color:#52219d}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-value.qa-sparks-shop-price::before{content:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item::after{min-height:30px;padding:4px 3px;border:0;border-radius:9px;background:linear-gradient(135deg,#852cdf,#4d1797);color:#fff;font-size:12px;box-shadow:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item:hover{border-color:#9861da;box-shadow:0 7px 18px #6a31a329}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item[data-reward-owned="true"]::after{content:"ดูสิทธิ์ของฉัน ›";color:#4b3372;background:#ede4f8;border:1px solid #d6c5ec}
+.qa-sparks-owned-chip{position:absolute;z-index:3;top:5px;left:5px;max-width:calc(100% - 10px);padding:3px 7px;border:1px solid #c2e4ce;border-radius:999px;background:#e5f7e9;color:#17643b;font:650 11px/1.25 Kanit,sans-serif;white-space:nowrap}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item:has(.qa-sparks-owned-chip):not([data-reward-owned="true"])::after{content:"แลกเพิ่ม ›"}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .bb-reward-item .bb-reward-status{height:48px;min-height:0;background:transparent}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item.qa-coffee-promo{grid-column:span 15;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-rows:44px 78px 30px;gap:6px 12px;padding:12px;min-height:0;overflow:hidden;border:1px solid #e0b554;background:radial-gradient(ellipse at 10% 10%,#785825,transparent 60%),linear-gradient(135deg,#25132c,#46225b);box-shadow:0 4px 14px #a1742d25}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo[data-reward-item="punthai-65"]{background:radial-gradient(ellipse at 10% 10%,#9b6230,transparent 65%),linear-gradient(135deg,#3b2017,#663b20)}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-sparks-mini-art{grid-column:1;grid-row:1/4;background:transparent;border:0;position:relative;height:100%}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-sparks-mini-name{grid-column:2;grid-row:1;color:#fff;height:auto;max-height:44px;font-size:15px;line-height:1.25}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-offer{grid-column:2;grid-row:2;gap:3px}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-price{background:none;border:0;box-shadow:none;padding:0;color:#ffe296;font-size:13px;line-height:1.15}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-price b{font-size:29px;color:#ffdb69;text-shadow:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-price small,.qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-date{display:none}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-original,.qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-end{font-size:10px}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-coffee-promo .qa-coffee-ribbon{font-size:10px;color:#4c2b08;background:linear-gradient(120deg,#e6b74e,#ffeb9f);white-space:normal}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item.qa-coffee-promo::after{grid-column:2;grid-row:3;background:linear-gradient(135deg,#ffe397,#eeb73c);color:#4f2b0c;border:0}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]){grid-column:span 10;grid-template-columns:42% minmax(0,1fr);grid-template-rows:36px 44px 30px}
+[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]) .qa-sparks-mini-art{grid-row:1/4;grid-column:1}
+[data-sparks-visual="premium-ai"] .qa-sparks-overview-side{background:transparent;border:0;box-shadow:none;padding:0;display:grid;gap:12px;min-width:0}
+.qa-sparks-quick-items,.qa-sparks-recent-history{border:1px solid #d8c6f5;border-radius:19px;background:linear-gradient(150deg,#fff,#faf5ff);padding:15px;box-shadow:0 5px 18px #54269312;min-width:0}
+.qa-sparks-quick-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.qa-sparks-quick-head h2{display:flex;align-items:center;gap:8px;font-size:19px;color:#25114c;font-weight:800;margin:0}
+.qa-sparks-quick-head button{border:0;background:transparent;padding:4px;white-space:nowrap}
+.qa-sparks-quick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.qa-sparks-quick-grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:80px;padding:7px 3px;border-radius:12px;border:1px solid #dbc8f5;background:#f3e9ff;color:#5320aa;font:600 11px/1.3 Kanit,sans-serif;cursor:pointer}
+.qa-sparks-quick-grid button:first-child{background:#e8f7eb;border-color:#cbe8d1;color:#176439}
+.qa-sparks-quick-grid button:hover{border-color:#9f7bdb}.qa-sparks-quick-grid button:focus-visible,.qa-sparks-shop-filters button:focus-visible,.qa-sparks-quick-head button:focus-visible{outline:2px solid #7130ce;outline-offset:2px}
+.qa-sparks-recent-history .qa-sparks-history-wrap{min-height:0;justify-content:flex-start}
+.qa-sparks-recent-history .qa-sparks-history-entry{background:transparent;border:0;border-bottom:1px solid #e9dff2;border-radius:0;box-shadow:none;padding:11px 1px}
+.qa-sparks-recent-history .qa-sparks-history-entry-details,.qa-sparks-recent-history .qa-sparks-history-entry-footer{display:none}
+.qa-sparks-recent-history .qa-sparks-history-entry-title{font-size:13px}
+.qa-sparks-recent-history .qa-sparks-history-filters{gap:4px}
+.qa-sparks-recent-history .qa-sparks-history-filters button{padding:5px 8px;font-size:11px}
+@container (max-width:840px){[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-reward-grid{grid-template-columns:repeat(12,minmax(0,1fr))}[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item,[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]){grid-column:span 4;grid-template-columns:minmax(0,1fr);grid-template-rows:100px 40px 48px 30px}[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]) .qa-sparks-mini-art{grid-row:auto;grid-column:auto}[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item.qa-coffee-promo{grid-column:span 6}}
+@container (max-width:530px){[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item,[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]){grid-column:span 6}[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item.qa-coffee-promo{grid-column:span 12}}
+@container (max-width:280px){[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid .qa-sparks-mini-item,[data-sparks-visual="premium-ai"] .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]){grid-column:span 12}}
+@media(max-width:1100px){[data-sparks-visual="premium-ai"] .qa-sparks-dual{grid-template-columns:minmax(0,1fr)}[data-sparks-visual="premium-ai"] .qa-sparks-overview-side{grid-template-columns:1fr}}
+@media(max-width:680px){.qa-sparks-quest-visual{display:none}[data-sparks-visual="premium-ai"] .qa-sparks-quest-grid{max-width:none;grid-template-columns:repeat(auto-fill,minmax(95px,1fr));gap:7px}[data-sparks-visual="premium-ai"] .qa-sparks-quest-center{padding:13px}[data-sparks-visual="premium-ai"] .qa-sparks-panel:has(.qa-sparks-reward-grid){padding:12px}}
