@@ -181,10 +181,14 @@ try{
   assert.ok(!bbDialog.textContent.includes("ยืนยันแลกซื้อบัตร"),"Unverified membership state must not expose purchase confirmation");
   await act(async()=>bbDialog.querySelector(".qa-benefits-close").dispatchEvent(new MouseEvent("click",{bubbles:true})));
   assert.equal(document.querySelector(".bb-reward-dialog"),null);
-  const overviewPanels=main.querySelectorAll(".qa-sparks-dual > .qa-sparks-panel");
-  assert.equal(overviewPanels.length,2,"Overview retains the original Reward Center and History panels");
-  assert.ok(overviewPanels[0].querySelector(".qa-sparks-reward-grid"),"Reward Center is the first column");
-  assert.ok(overviewPanels[1].querySelector(".qa-sparks-history-wrap"),"History is the second column");
+  const unifiedCenter=main.querySelector(".qa-premium-unified-center");
+  assert.ok(unifiedCenter,"Overview uses a single approved Quest and Reward surface");
+  assert.equal(unifiedCenter.children.length,2,"Quest and Reward are the only direct sections");
+  assert.ok(unifiedCenter.children[0].classList.contains("qa-sparks-quest-center"),"Quest Center is first");
+  assert.ok(unifiedCenter.children[1].querySelector(".qa-sparks-reward-grid"),"Reward Center follows Quest Center");
+  assert.equal(main.querySelector(".qa-premium-banner"),null,"Overview has no hero banner");
+  assert.equal(main.querySelector(".qa-sparks-history-wrap"),null,"Overview does not duplicate History");
+  assert.ok(main.querySelector("#qa-sparks-tab-history"),"History remains accessible in its own tab");
   assert.equal(main.querySelector(".qa-sparks-quick-items"),null,"Overview does not duplicate My Items");
   assert.ok(main.querySelector("#qa-sparks-tab-items"),"Dedicated My Items tab remains accessible");
   assert.equal(main.querySelector(".qa-premium-brand"),null,"Overview hero has no duplicate brand");
