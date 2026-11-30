@@ -38,9 +38,12 @@ try{
  $("submit").click();assert($("confirmDialog").open);$("confirmSubmit").click();await timer();
  assert.equal(finishCalls,1);assert.equal(snapshot[0],1);assert.equal($("result").classList.contains("show"),false,"no reward displayed before backend confirms");
  hold();await timer();assert.equal($("points").textContent,"+26 Sparks");assert($("result").classList.contains("show"));
+ assert.equal($("answer").querySelectorAll("[data-correct-part]").length,13,"one green circle for each correct point");
+ assert.equal($("answer").querySelector('[data-correct-part="0"]'),null,"wrong paint has no check");
+ assert.equal($("original").querySelectorAll("[data-correct-part]").length,0,"original remains clean");
  $("start").click();await timer();advance(10000);doc.querySelector('[data-part="0"]').dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true}));
  advance(45000);await timer();assert.equal(finishCalls,2,"timeout automatically submits partial answer");assert.equal(snapshot.filter(x=>x>=0).length,1);
- hold();await timer();assert.equal($("points").textContent,"+2 Sparks");assert.equal($("start").disabled,true,"daily two starts limit");
+ hold();await timer();assert.equal($("points").textContent,"+2 Sparks");assert.equal($("answer").querySelectorAll("[data-correct-part]").length,1,"unpainted points never receive a check");assert.equal($("start").disabled,true,"daily two starts limit");
  assert.equal($("music").getAttribute("aria-pressed"),"true");$("music").click();assert.equal($("music").getAttribute("aria-pressed"),"false");
  console.log("PASS Crab V3 UI: server-controlled start, memory, 14 paintable parts, confirmation/edit, pending reward, timeout partial submission and daily limit");
 }finally{dom.window.close();}
