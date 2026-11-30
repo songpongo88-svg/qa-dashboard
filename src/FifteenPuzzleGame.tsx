@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from "react";
 import "./fifteenPuzzleGame.css";
+import {useMiniGameSound,MiniGameSoundButton} from "./useMiniGameSound";
 type Round={roundId:string;board:number[];startedAt:number};
 type Result={roundId:string;won:boolean;moves:number;elapsedMs:number;base:number;fast:number;rankBonus:number;rank:number|null;earned:number;balanceAfter:number};
 type Rank={username:string;displayName:string;elapsedMs:number;moves:number;achievedAt:string};
@@ -11,6 +12,7 @@ const duration=(ms:number)=>{const s=Math.floor(ms/1000);return String(Math.floo
 function neighbors(blank:number){const r=Math.floor(blank/4),c=blank%4;return [r>0?blank-4:-1,r<3?blank+4:-1,c>0?blank-1:-1,c<3?blank+1:-1].filter(n=>n>=0);}
 function validBoard(b:unknown):b is number[]{return Array.isArray(b)&&b.length===16&&b.slice().sort((a,b)=>a-b).every((n,i)=>n===i);}
 export default function FifteenPuzzleGame({username,sessionId}:{username:string;sessionId:string}){
+ const sound=useMiniGameSound();
  const [tiles,setTiles]=useState<number[]>(GOAL),[moves,setMoves]=useState(0),[trace,setTrace]=useState<number[]>([]);
  const [phase,setPhase]=useState<"ready"|"playing"|"saving"|"won">("ready"),[elapsed,setElapsed]=useState(0),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[result,setResult]=useState<Result|null>(null);
@@ -32,6 +34,7 @@ export default function FifteenPuzzleGame({username,sessionId}:{username:string;
  const begin=async()=>{
   if(busy||phase==="saving")return;
   if(phase==="playing"&&!window.confirm("ต้องการเริ่มเกมใหม่หรือไม่? ค่าเข้าเกมเดิม 1 Spark จะไม่คืน และเกมใหม่จะหักอีก 1 Spark"))return;
+  sound.unlock();
   setBusy(true);setError("");setNotice("");setResult(null);
   if(!requestId.current)requestId.current=crypto.randomUUID();
   try{
@@ -40,7 +43,7 @@ export default function FifteenPuzzleGame({username,sessionId}:{username:string;
    round.current={roundId:data.roundId,board:data.board,startedAt:data.startedAt};
    timer.current={base:Math.max(0,(Number.isSafeInteger(data.serverNow)?data.serverNow:data.startedAt)-data.startedAt),at:performance.now()};
     movesRef.current=[];setTrace([]);setMoves(0);setElapsed(timer.current.base);setTiles([...data.board]);setPhase("playing");setStats(data.stats||null);
-   requestId.current="";window.dispatchEvent(new Event("qa:sparks-updated"));
+   requestId.current="";sound.play("start");window.dispatchEvent(new Event("qa:sparks-updated"));
   }catch(e){setError(e instanceof Error?e.message:"เริ่มเกมไม่สำเร็จ");}
   finally{setBusy(false);}
  };
@@ -48,12 +51,13 @@ export default function FifteenPuzzleGame({username,sessionId}:{username:string;
   if(!round.current)return;setPhase("saving");setBusy(true);
   try{const data=await call("puzzle15-finish",{roundId:round.current.roundId,trace:steps});
    setResult(data.result);setElapsed(data.result.elapsedMs);setStats(data.stats);setLeaderboard(data.leaderboard||[]);setPhase("won");
-   round.current=null;window.dispatchEvent(new Event("qa:sparks-updated"));
+   round.current=null;sound.play("win");window.dispatchEvent(new Event("qa:sparks-updated"));
   }catch(e){setError(e instanceof Error?e.message:"บันทึกผลไม่สำเร็จ");setPhase("playing");}
   finally{setBusy(false);}
  };
  const slide=(i:number)=>{
   if(phase!=="playing"||busy||!allowed.includes(i))return;
+  sound.play("slide");
   const a=[...tiles],z=a.indexOf(0);[a[z],a[i]]=[a[i],a[z]];
   const steps=[...movesRef.current,i];movesRef.current=steps;setTrace(steps);setMoves(steps.length);setTiles(a);
   if(a.every((n,j)=>n===GOAL[j])){setElapsed(estimateElapsed());void finish(steps);}
@@ -62,7 +66,7 @@ export default function FifteenPuzzleGame({username,sessionId}:{username:string;
   round.current=null;movesRef.current=[];setTiles(GOAL);setMoves(0);setTrace([]);setElapsed(0);setResult(null);setPhase("ready");setNotice("ออกจากเกมแล้ว ไม่ตัดสิทธิ์รับรางวัลประจำวัน แต่ค่าเข้าเดิมไม่คืน");};
  const claimed=stats?.dailyWins||0;
  return <section className="fifteen-game" aria-label="15-Puzzle เกมเลื่อนตัวเลข" data-fifteen-live="true">
-  <header className="fifteen-head"><span className="fifteen-eyebrow">QA SPARKS · MINI GAMES</span><h2>✦ 15-Puzzle (4×4)</h2><p>เลื่อนตัวเลข 1–15 ให้เรียงถูกต้อง ภาพพื้นหลังแต่ละช่องตั้งใจให้ชวนสับสน</p><span className="fifteen-tag">✦ ค่าเข้า 1 Spark · หักแล้วไม่คืน · สิทธิ์รับรางวัลคงเหลือ {Math.max(0,2-claimed)}/2 ครั้งวันนี้</span></header>
+  <header className="fifteen-head"><div className="fifteen-sound-row"><MiniGameSoundButton enabled={sound.enabled} onToggle={sound.toggle}/></div><span className="fifteen-eyebrow">QA SPARKS · MINI GAMES</span><h2>✦ 15-Puzzle (4×4)</h2><p>เลื่อนตัวเลข 1–15 ให้เรียงถูกต้อง ภาพพื้นหลังแต่ละช่องตั้งใจให้ชวนสับสน</p><span className="fifteen-tag">✦ ค่าเข้า 1 Spark · หักแล้วไม่คืน · สิทธิ์รับรางวัลคงเหลือ {Math.max(0,2-claimed)}/2 ครั้งวันนี้</span></header>
   {error?<div role="alert" className="fifteen-alert">{error}<button type="button" onClick={()=>{setError("");void refresh();}}>โหลดข้อมูลใหม่</button></div>:null}
   {notice?<p role="status" className="fifteen-victory">{notice}</p>:null}
   <div className="fifteen-stats"><div><small>⏱ {phase==="won"?"เวลาที่รับรอง":phase==="playing"||phase==="saving"?"เวลาโดยประมาณ":"เวลา"}</small><strong>{duration(result?.elapsedMs??elapsed)}</strong></div><div><small>↔ จำนวนครั้งที่เลื่อน</small><strong>{moves}</strong></div><div><small>สถานะ</small><strong>{phase==="won"?"สำเร็จ!":phase==="saving"?"กำลังบันทึก":phase==="playing"?"กำลังเล่น":"พร้อมเล่น"}</strong></div></div>

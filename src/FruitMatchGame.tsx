@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FRUIT_MATCH as RULES, FRUIT_MATCH_FRUITS as FRUITS, MATCH_THEMES, MATCH_COLORS, MATCH_CATS, matchThemeAt, matchRankingPeriod, formatFruitTime } from "./fruitMatchRules.js";
 import "./fruitMatchGame.css";
+import {useMiniGameSound,MiniGameSoundButton} from "./useMiniGameSound";
 
 type FruitRecord = {username:string;displayName:string;elapsedMs:number;moves:number;achievedAt:string};
 type GameResult = {roundId:string;won:boolean;pairs:number;moves:number;elapsedMs:number;earned:number;reason:string;createdAt:string};
@@ -14,6 +15,7 @@ const EMPTY:Stats={played:0,wins:0,completed:0,best:null,history:[],dailyRewardC
 const PREVIEW=Array.from({length:RULES.pairs*2},(_,index)=>index%RULES.pairs);
 
 export default function FruitMatchGame({username,sessionId}:{username:string;sessionId:string}) {
+  const sound=useMiniGameSound();
   const [tab,setTab]=useState<"play"|"rank"|"stats">("play");
   const [data,setData]=useState<GameData>({stats:EMPTY,leaderboard:[]});
   const [loading,setLoading]=useState(false),[starting,setStarting]=useState(false),[imagesReady,setImagesReady]=useState(false);
@@ -61,6 +63,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
     if(busy.current||round.current!==current||!["playing","error"].includes(current.phase))return;
     busy.current=true;current.phase="saving";show();setError("");
     const won=current.matched.size===RULES.pairs*2;
+    if(!current.localResult&&!won)sound.play("timeout");
     const elapsedMs=won?Math.round((current.trace.at(-1)?.at||0)/10)*10:RULES.durationMs;
     current.localResult={roundId:"",won,pairs:current.matched.size/2,moves:current.moves,elapsedMs,earned:0,reason:"pending",createdAt:""};
     setResult(current.localResult);
@@ -68,12 +71,13 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
       const saved=await request("fruit-match-finish",{token:current.token,trace:current.trace});
       if(!mounted.current||round.current!==current)return;
       current.phase="complete";dataRequest.current++;setLoading(false);setResult(saved.result);setViewTheme(current.theme as "fruit"|"number"|"color"|"cat");setData({stats:saved.stats,leaderboard:saved.leaderboard,week:saved.week});
+      if(saved.result.won)sound.play("win");
       if(saved.result.earned>0)window.dispatchEvent(new Event("qa:sparks-updated"));
     }catch(reason){
       if(!mounted.current||round.current!==current)return;
       current.phase="error";setError(reason instanceof Error?reason.message:"บันทึกผลไม่สำเร็จ กรุณาลองอีกครั้ง");
     }finally{busy.current=false;if(mounted.current)show();}
-  },[request,show]);
+  },[request,show,sound.play]);
   const tick=useCallback(()=>{
     const current=round.current;if(!current||current.phase!=="playing")return;
     if(performance.now()-current.began>=RULES.durationMs)void submit(current);
@@ -110,6 +114,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
   };
   const start=async()=>{
     if(busy.current||!imagesReady||round.current?.phase==="playing"||round.current?.phase==="saving")return;
+    sound.unlock();
     busy.current=true;setStarting(true);setError("");
     try{
       if(!requestId.current)requestId.current=typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"
@@ -121,7 +126,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
       setData(previous=>({...previous,stats:started.stats}));
       window.dispatchEvent(new Event("qa:sparks-updated"));
       round.current={token:started.token,deck:started.deck,theme:started.theme||todayTheme,numbers:started.numbers||[],began:performance.now(),trace:[],first:null,
-        open:new Set(),matched:new Set(),lockedUntil:0,moves:0,phase:"playing"};show();
+        open:new Set(),matched:new Set(),lockedUntil:0,moves:0,phase:"playing"};show();sound.play("start");
     }catch(reason){if(mounted.current)setError(reason instanceof Error?reason.message:"เริ่มเกมไม่สำเร็จ");}
     finally{busy.current=false;if(mounted.current)setStarting(false);}
   };
@@ -130,14 +135,16 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
     const at=Math.floor(performance.now()-current.began),last=current.trace.at(-1);
     if(at>=RULES.durationMs){void submit(current);return;}
     if(at<current.lockedUntil||current.open.has(index)||current.matched.has(index)||(last&&at-last.at<RULES.minimumFlipMs))return;
+    sound.play("flip");
     current.trace.push({card:index,at});current.open.add(index);
     if(current.first===null){current.first=index;show();return;}
     const previous=current.first;current.first=null;current.moves++;
     if(current.deck[previous]===current.deck[index]){
       current.matched.add(previous);current.matched.add(index);show();
       if(current.matched.size===RULES.pairs*2)void submit(current);
+      else sound.play("match");
     }else{
-      current.lockedUntil=at+RULES.mismatchMs;show();
+      current.lockedUntil=at+RULES.mismatchMs;show();sound.play("mismatch");
       hideDelay.current=window.setTimeout(()=>{
         if(round.current!==current||current.phase!=="playing")return;
         current.open.delete(previous);current.open.delete(index);show();
@@ -154,7 +161,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
     String(Math.floor(remaining/1000)%60).padStart(2,"0"),
   ].join(":"):"--:--:--";
   return <section className="qfm-root" aria-label={themeInfo.title+" มินิเกมจับคู่"}>
-    <header className="qfm-brand"><span>✦ QA SPARKS · MINI GAMES</span><span>12 คู่ / 24 ใบ</span></header>
+    <header className="qfm-brand"><span>✦ QA SPARKS · MINI GAMES</span><span>12 คู่ / 24 ใบ</span><MiniGameSoundButton enabled={sound.enabled} onToggle={sound.toggle}/></header>
     <div className="qfm-heading"><div><p>{monthly?"เกมประจำเดือน":themeInfo.days} · {themeInfo.label} แล้วทำเวลาให้ดีที่สุด</p><h2>{themeInfo.title}</h2><small>12 คู่ · 24 ใบ · 2 นาที 30 วินาที · ค่าเข้า 1 Spark</small></div><div className="qfm-reward">✦ +{RULES.reward}<small>Sparks / รอบที่ผ่าน</small></div></div>
     <div className={"qfm-hero qfm-hero--"+theme} aria-label={themeInfo.label}>
       {theme==="fruit"?["strawberry","orange","watermelon","lychee","banana","apple"].map(id=>
