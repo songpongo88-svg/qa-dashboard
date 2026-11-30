@@ -291,7 +291,7 @@ try{
   assert.ok(detail.querySelector(".qa-sparks-reward-detail-primary:disabled"), "buy stays disabled unless wallet and session are verified");
   await act(async () => detail.querySelector(".qa-sparks-reward-detail-close").dispatchEvent(new MouseEvent("click", {bubbles:true})));
   assert.equal(document.querySelector(".qa-sparks-reward-detail-modal"), null, "detail modal closes without any purchase");
-  assert.ok(main.textContent.includes("ยังไม่มีประวัติการได้รับหรือใช้ Sparks"));
+  assert.ok(!main.textContent.includes("ยังไม่มีประวัติการได้รับหรือใช้ Sparks"),"History empty state must not appear on Overview");
   for (const mockupOnly of ["หมายเหตุการใช้งาน", "Setup in progress", "History ready", "No rewards yet", "จะกำหนดภายหลัง", "เตรียมโครงสร้างไว้แล้ว"]) {
     assert.ok(!main.textContent.includes(mockupOnly), "mockup-only status must not appear: " + mockupOnly);
   }
@@ -353,6 +353,8 @@ try{
   assert.equal(main.querySelector('[data-sparks-game-card="snakes"]'),null,"Snakes remains hidden on return");
   await click("#qa-sparks-tab-history");
   assert.ok(main.querySelector("#qa-sparks-panel-history"),"history tab changes content");
+  assert.ok(main.querySelector("#qa-sparks-panel-history .qa-sparks-history-wrap"),"dedicated History renders its original component");
+  assert.ok(main.textContent.includes("ยังไม่มีประวัติการได้รับหรือใช้ Sparks"),"empty History state remains accessible in History tab");
   await click("#qa-sparks-tab-overview");
   assert.ok(main.querySelector("#qa-sparks-panel-overview"),"overview tab returns");
 
