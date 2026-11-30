@@ -18,6 +18,7 @@ import ProfileMakeoverQuest from "./ProfileMakeoverQuest";
 import TrueMoneyReward from "./TrueMoneyReward";
 import AnnouncementShieldItem from "./AnnouncementShieldItem";
 import FruitMatchGame from "./FruitMatchGame";
+import { MATCH_THEMES, matchThemeAt } from "./fruitMatchRules.js";
 import FifteenPuzzleGame from "./FifteenPuzzleGame";
 import AngelNumberGame from "./AngelNumberGame";
 import SnakesLaddersGame from "./SnakesLaddersGame";
@@ -286,7 +287,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
             : <>
                 <div className="qa-sparks-game-backbar">
                   <button type="button" data-sparks-back-to-games="true" onClick={()=>setGameMode(null)}>‹ กลับไปเลือกเกม</button>
-                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":"Fruit Match"}</span>
+                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":MATCH_THEMES[matchThemeAt()].title}</span>
                 </div>
                 {gameMode==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon" ? <SnakesLaddersGame privateTest key={username+":"+sparksSessionId+":snakes"} username={username} sessionId={sparksSessionId}/> : gameMode==="fruit" ? <FruitMatchGame key={username+":"+sparksSessionId+":fruit"} username={username} sessionId={sparksSessionId}/> : gameMode==="fifteen" ? <FifteenPuzzleGame key={username+":"+sparksSessionId+":fifteen"} username={username} sessionId={sparksSessionId}/> : gameMode==="angel" ? <AngelNumberGame key={username+":"+sparksSessionId+":angel"} username={username} sessionId={sparksSessionId} adminAccess={adminAccess} balance={account.balance}/> : null}
               </>}
