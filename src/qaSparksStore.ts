@@ -68,6 +68,7 @@ export type SparksAccount = {
   memberYearEarned: number;
   dailyCheckinClaimedDays: number[];
   dailyCheckinPhase2ClaimedDays: number[];
+  dailyCheckinDecemberClaimedDays?: number[];
   profileMakeoverClaimedAt: string;
   birthdayMMDD: string;
   birthdayDate: string;
@@ -80,7 +81,7 @@ export type SparksAccount = {
 };
 
 export const EMPTY_SPARKS_ACCOUNT: SparksAccount = {
-  balance: 0, rewardOrders: 0, typingReliefOwned: 0, autoPassOwned: 0, autoPassFreeClaimedAt: "", memberYear: sparksCalendarYear(), memberYearEarned: 0, dailyCheckinClaimedDays: [], dailyCheckinPhase2ClaimedDays: [], profileMakeoverClaimedAt: "", birthdayMMDD: "", birthdayDate: "", birthdayClaimed2026At: "", firstLogin: null, sparkJourney2026: null, history: [],
+  balance: 0, rewardOrders: 0, typingReliefOwned: 0, autoPassOwned: 0, autoPassFreeClaimedAt: "", memberYear: sparksCalendarYear(), memberYearEarned: 0, dailyCheckinClaimedDays: [], dailyCheckinPhase2ClaimedDays: [], dailyCheckinDecemberClaimedDays: [], profileMakeoverClaimedAt: "", birthdayMMDD: "", birthdayDate: "", birthdayClaimed2026At: "", firstLogin: null, sparkJourney2026: null, history: [],
 };
 
 export function sparksAccountKey(username: string): string {
@@ -193,7 +194,8 @@ export async function getSparksAccount(username: string, options: { historyLimit
         ?[...new Set(data.dailyCheckin202611Days.map(Number)
           .filter((day:number)=>Number.isInteger(day)&&day>=9&&day<=22))]
           .sort((a:number,b:number)=>a-b) as number[] :[],
-      dailyCheckinPhase2ClaimedDays:Array.isArray(data.dailyCheckin202611Phase2Days)
+      dailyCheckinDecemberClaimedDays: Array.isArray(data.dailyCheckin202612Days) ? [...new Set(data.dailyCheckin202612Days.map(Number).filter((day:number)=>Number.isInteger(day)&&day>=1&&day<=31))].sort((a:number,b:number)=>a-b) as number[] : [],
+      dailyCheckinPhase2ClaimedDays: Array.isArray(data.dailyCheckin202611Phase2Days)
         ? [...new Set(data.dailyCheckin202611Phase2Days.map(Number)
           .filter((day:number)=>Number.isInteger(day)&&day>=23&&day<=30))]
           .sort((a:number,b:number)=>a-b) as number[] : [],
@@ -268,7 +270,8 @@ export async function getSparksAccount(username: string, options: { historyLimit
     dailyCheckinClaimedDays: Array.isArray(data.dailyCheckin202611Days)
       ? [...new Set(data.dailyCheckin202611Days.map(Number).filter((day: number) => Number.isInteger(day) && day >= 9 && day <= 22))].sort((a: number, b: number) => a - b) as number[]
       : [],
-    dailyCheckinPhase2ClaimedDays: Array.isArray(data.dailyCheckin202611Phase2Days)
+    dailyCheckinDecemberClaimedDays: Array.isArray(data.dailyCheckin202612Days) ? [...new Set(data.dailyCheckin202612Days.map(Number).filter((day:number)=>Number.isInteger(day)&&day>=1&&day<=31))].sort((a:number,b:number)=>a-b) as number[] : [],
+      dailyCheckinPhase2ClaimedDays: Array.isArray(data.dailyCheckin202611Phase2Days)
       ? [...new Set(data.dailyCheckin202611Phase2Days.map(Number).filter((day: number) => Number.isInteger(day) && day >= 23 && day <= 30))].sort((a: number, b: number) => a - b) as number[]
       : [],
     balance: spendableSparksFromWallet(data,memberYear),

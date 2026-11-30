@@ -229,6 +229,33 @@ try {
   assert.equal(wallet().balance,1275);
   console.log("PASS Daily Check-in Phase 2: 7×50 + Nov 24×200 = 550 base; +25 tier bonus = 1275 total, isolated wallet and history, no double claim or backdate");
 
+  // December preserves the November ledger and adds its own wallet field.
+  docs.get(key("qa_user_sessions",session)).expiresAt="2027-01-02T00:00:00.000Z";
+  docs.set(walletPath,{username:"Agent",balance:0,totalEarned:0,memberYear:2026,memberYearEarned:0,dailyCheckin202611Days:[9],dailyCheckin202611Phase2Days:[23]});
+  let decBase=0;
+  for(let day=1;day<=31;day++){
+    const date="2026-12-"+String(day).padStart(2,"0");
+    setDate(date+"T05:00:00.000Z");
+    const before=wallet().balance;
+    const result=await invoke(date);
+    assert.equal(result.status,200,JSON.stringify(result.body));
+    assert.equal(result.body.questId,"daily-checkin-dec-2026");
+    const expected=[25,31].includes(day)?250:20;
+    decBase+=expected;
+    assert.equal(result.body.amount,expected+(before>=1000?5:0));
+    assert.equal(wallet().balance,before+result.body.amount);
+    const duplicate=await invoke(date);
+    assert.equal(duplicate.body.alreadyClaimed,true);
+    assert.equal(duplicate.body.amount,0);
+    if(day<31)assert.equal((await invoke("2026-12-"+String(day+1).padStart(2,"0"))).status,400);
+  }
+  assert.equal(decBase,1080);
+  assert.equal(wallet().dailyCheckin202612Days.length,31);
+  assert.deepEqual(wallet().dailyCheckin202611Days,[9]);
+  assert.deepEqual(wallet().dailyCheckin202611Phase2Days,[23]);
+  setDate("2026-12-31T17:00:00.000Z");
+  assert.equal((await invoke("2026-12-31")).status,400);
+  console.log("PASS December Daily Check-in: 29x20 + 2x250 = 1080 base; duplicate, future, expiry, history");
   // No session impersonation, and database quota errors never touch wallet.
   setDate("2026-11-20T05:00:00.000Z");
   assert.equal((await invoke(claimDate(20),"claim-daily-checkin","Other",session)).status,403);

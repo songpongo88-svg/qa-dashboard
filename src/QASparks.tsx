@@ -12,7 +12,8 @@ import SparksQaCredentialMigration from "./SparksQaCredentialMigration";
 import TypingReliefRewardCard from "./TypingReliefRewardCard";
 import MiningBoostCard from "./MiningBoostCard";
 import QaAutoPassRewardCard from "./QaAutoPassRewardCard";
-import DailyCheckinQuest from "./DailyCheckinQuest";
+import DailyCheckinQuest, {bangkokQuestToday} from "./DailyCheckinQuest";
+import DecemberCheckinQuest from "./DecemberCheckinQuest";
 import ProfileMakeoverQuest from "./ProfileMakeoverQuest";
 import TrueMoneyReward from "./TrueMoneyReward";
 import AnnouncementShieldItem from "./AnnouncementShieldItem";
@@ -139,7 +140,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
   const historyLimit = view === "history" ? 100 : view === "overview" ? 5 : 0;
   // Expiry transitions update locally while My Items is open; no extra API reads.
   useEffect(()=>{
-    if(view!=="items"||!active)return;
+    if(!["items","overview","quests"].includes(view)||!active)return;
     const interval=window.setInterval(()=>setItemClock(value=>value+1),60_000);
     return()=>window.clearInterval(interval);
   },[view,active]);
@@ -207,6 +208,10 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
     ...(adminAccess && (!emailAuthEnabled || (verifiedActor?.role === "Quality Assurance" && verifiedActor?.username === "songpon")) && import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? [{ key: "admin" as SparksView, label: "Sparks Admin", icon: "crown" as SparksIconName }] : []),
   ];
   const walletLoaded = Boolean(lastAccountLoadAt && lastAccountUsername.toLowerCase() === username.toLowerCase());
+  const questToday = bangkokQuestToday();
+  const dailyQuestVisible = questToday <= "2026-12-31";
+  const profileQuestVisible = questToday <= "2026-12-15";
+  const christmasQuestVisible = questToday <= "2026-12-25";
   const welcomePending = walletLoaded && isWelcomeQuestOpen()
     ? Number(!account.firstLogin) + Number(!account.sparkJourney2026) : 0;
   // Do not flash a login form while a valid server session is being checked.
@@ -290,19 +295,19 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
         {view === "overview" && walletLoaded ? <SparksBirthdayGift username={username} sessionId={sparksSessionId} earned={account.memberYearEarned} birthdayDate={account.birthdayDate} birthdayMMDD={account.birthdayMMDD} birthdayClaimed2026At={account.birthdayClaimed2026At}/> : null}
         {view !== "overview" && view !== "admin" && view !== "games" && walletLoaded ? <section className="qa-sparks-membership qa-sparks-wallet-strip" aria-label="ยอด Sparks ของคุณ"><SparksWalletSummary balance={account.balance} rewardOrders={account.rewardOrders} compact/></section> : null}
         {(view === "overview" || view === "quests") ? <section className="qa-sparks-compact-section qa-sparks-quest-center" aria-label="Quest Center">
-          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={19}/> Quest Center</h2><span>{4 + welcomePending} Quests{view==="overview"?" · Spark Transfer":""}</span></div>
+          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={19}/> Quest Center</h2><span>{1 + Number(dailyQuestVisible) + Number(profileQuestVisible) + Number(christmasQuestVisible) + welcomePending} Quests{view==="overview"?" · Spark Transfer":""}</span></div>
           <div className="qa-sparks-mini-grid qa-sparks-quest-grid">
-            <DailyCheckinQuest username={username} sessionId={sparksSessionId}
+            {dailyQuestVisible ? (questToday >= "2026-12-01" ? <DecemberCheckinQuest key={username+":"+sparksSessionId} username={username} sessionId={sparksSessionId} claimedDays={account.dailyCheckinDecemberClaimedDays || []} loaded={walletLoaded}/> : <DailyCheckinQuest username={username} sessionId={sparksSessionId}
               claimedDays={account.dailyCheckinClaimedDays || []} claimedDaysPhase2={account.dailyCheckinPhase2ClaimedDays || []}
-              loaded={walletLoaded}/>
-            <ProfileMakeoverQuest username={username} claimedAt={account.profileMakeoverClaimedAt} loaded={walletLoaded}/>
+              loaded={walletLoaded}/>) : null}
+            {profileQuestVisible ? <ProfileMakeoverQuest username={username} claimedAt={account.profileMakeoverClaimedAt} loaded={walletLoaded}/> : null}
             <QALottery username={username} sessionId={sparksSessionId} balance={account.balance} loaded={walletLoaded}/>
             {view==="overview"?<SparksTransfer username={username} sessionId={sparksSessionId} active={active&&sparksAllowed}/>:null}
             {/* Christmas event uses the authenticated full-page game. */}
-            <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-christmas-event-item" style={{display:"inline-flex",flexDirection:"column",alignItems:"center",textAlign:"center",width:"112px",maxWidth:"100%",textDecoration:"none",gap:"4px",color:"inherit"}}>
+            {christmasQuestVisible ? <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-christmas-event-item" style={{display:"inline-flex",flexDirection:"column",alignItems:"center",textAlign:"center",width:"112px",maxWidth:"100%",textDecoration:"none",gap:"4px",color:"inherit"}}>
               <span style={{position:"relative",display:"grid",placeItems:"center",width:"90px",height:"90px",maxWidth:"100%",borderRadius:"12px",background:"linear-gradient(145deg,#9c263e,#39101d)",border:"1px solid #d8b266",boxShadow:"0 4px 14px #69322929"}}><img alt="" src="/games/christmas-lucky-draw/gift.svg" style={{width:"72px",height:"72px"}}/><small style={{position:"absolute",bottom:"4px",right:"4px",borderRadius:"12px",padding:"2px 7px",background:"#f9df99",color:"#663613",fontWeight:800}}>2</small></span>
               <strong style={{fontSize:"11px",lineHeight:1.25}}>Christmas Lucky Draw</strong><span style={{fontSize:"10px"}}>2 Sparks/ใบ · 1–25 ธ.ค.</span><small style={{fontSize:"9px",color:"#a26020"}}>รับ 100 Sparks</small>
-            </a>
+            </a> : null}
             {walletLoaded && isWelcomeQuestOpen() && !account.firstLogin ? <article className="qa-sparks-welcome-quest">
               <span className="label">SPECIAL QUEST · UNTIL 25 DEC</span>
               <strong>Welcome Fruit Reward</strong>

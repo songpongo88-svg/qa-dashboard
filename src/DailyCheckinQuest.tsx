@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getSparksAccount } from "./qaSparksStore";
+import DecemberCheckinQuest from "./DecemberCheckinQuest";
 
 export const DAILY_CHECKIN_EVENT = Object.freeze({
   id: "daily-checkin-nov-2026", start: "2026-11-09", end: "2026-11-22",
@@ -291,17 +292,17 @@ export default function DailyCheckinQuest({ username, sessionId, claimedDays, cl
 // Mounted once after a successful QA Dashboard login, independently of the QA Sparks tab.
 // Wallet eligibility is read through the existing shared/cached store; no polling reads.
 export function DailyCheckinLoginPrompt({ username, sessionId }: { username: string; sessionId: string }) {
-  const [account, setAccount] = useState<{ username: string; days: number[]; daysPhase2: number[] } | null>(null);
+  const [account, setAccount] = useState<{ username: string; days: number[]; daysPhase2: number[]; decemberDays: number[] } | null>(null);
   useEffect(() => {
     let active = true;
     setAccount(null);
     if (!username || !sessionId) return () => { active = false; };
     const today = bangkokQuestToday();
-    if (today < DAILY_CHECKIN_EVENT.start || today > DAILY_CHECKIN_PHASE_2.end)
+    if (today < DAILY_CHECKIN_EVENT.start || today > "2026-12-31")
       return () => { active = false; };
     void getSparksAccount(username, { historyLimit: 0, sessionId }).then((wallet) => {
       if (active) setAccount({ username, days: wallet.dailyCheckinClaimedDays || [],
-        daysPhase2: wallet.dailyCheckinPhase2ClaimedDays || [] });
+        daysPhase2: wallet.dailyCheckinPhase2ClaimedDays || [], decemberDays: wallet.dailyCheckinDecemberClaimedDays || [] });
     }).catch((error) => {
       // Never present a reward claim without verified eligibility.
       console.warn("Unable to verify daily check-in eligibility", error);
@@ -309,6 +310,7 @@ export function DailyCheckinLoginPrompt({ username, sessionId }: { username: str
     return () => { active = false; };
   }, [username, sessionId]);
   if (!account || account.username !== username) return null;
+  if (bangkokQuestToday() >= "2026-12-01") return bangkokQuestToday() <= "2026-12-31" ? <DecemberCheckinQuest key={username+":"+sessionId} username={username} sessionId={sessionId} claimedDays={account.decemberDays} loaded autoOpen hideTrigger/> : null;
   return <DailyCheckinQuest username={username} sessionId={sessionId} claimedDays={account.days}
     claimedDaysPhase2={account.daysPhase2} loaded autoOpen hideTrigger />;
 }

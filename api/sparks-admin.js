@@ -69,6 +69,11 @@ const DAILY_CHECKIN_PHASE_2 = Object.freeze({
   walletField: "dailyCheckin202611Phase2Days",
   firstDay: 23, lastDay: 30,
 });
+const DAILY_CHECKIN_DECEMBER = Object.freeze({
+  id: "daily-checkin-dec-2026", start: "2026-12-01", end: "2026-12-31",
+  reward: 20, specialReward: 250, walletField: "dailyCheckin202612Days",
+  firstDay: 1, lastDay: 31,
+});
 let accessToken = "";
 let tokenExpiry = 0;
 const adminReadCache = new Map();
@@ -1196,10 +1201,12 @@ async function claimDailyCheckin(body, actor) {
   // This must be checked on the server, never inferred from user device time.
   const today = bangkokQuestDate();
   if (today < DAILY_CHECKIN_QUEST.start) fail("Daily Check-in เปิดให้รับรางวัลตั้งแต่วันที่ 9 พฤศจิกายน 2026", 400);
-  if (today > DAILY_CHECKIN_PHASE_2.end) fail("Daily Check-in สิ้นสุดแล้ว ไม่สามารถรับรางวัลย้อนหลังได้", 400);
-  const quest = today >= DAILY_CHECKIN_PHASE_2.start ? DAILY_CHECKIN_PHASE_2 : DAILY_CHECKIN_QUEST;
+  if (today > DAILY_CHECKIN_DECEMBER.end) fail("Daily Check-in สิ้นสุดแล้ว ไม่สามารถรับรางวัลย้อนหลังได้", 400);
+  const quest = today >= DAILY_CHECKIN_DECEMBER.start ? DAILY_CHECKIN_DECEMBER : today >= DAILY_CHECKIN_PHASE_2.start ? DAILY_CHECKIN_PHASE_2 : DAILY_CHECKIN_QUEST;
   const isLoyKrathong = quest === DAILY_CHECKIN_PHASE_2 && today === quest.specialDate;
-  const baseReward = isLoyKrathong ? quest.specialReward : quest.reward;
+  const isDecember = quest === DAILY_CHECKIN_DECEMBER;
+  const isDecemberSpecial = isDecember && ["2026-12-25","2026-12-31"].includes(today);
+  const baseReward = isLoyKrathong || isDecemberSpecial ? quest.specialReward : quest.reward;
   const selected = String(body.questDate || "");
   if (selected !== today) fail("รับรางวัลได้เฉพาะวันที่ปัจจุบัน (เวลาไทย) ไม่สามารถรับย้อนหลังหรือล่วงหน้าได้", 400);
   const dayNumber = Number(today.slice(-2));
@@ -1243,9 +1250,9 @@ async function claimDailyCheckin(body, actor) {
         createdAt: now, type: "earn", source: "quest-daily-checkin",
         questId: quest.id, questDate: today,
         title: isLoyKrathong ? "Loy Krathong Special Reward"
-          : quest === DAILY_CHECKIN_PHASE_2 ? "Daily Check-in Phase 2 Reward" : "Daily Check-in Reward",
+          : isDecember ? (isDecemberSpecial ? "December Special Check-in Reward" : "December Daily Check-in Reward") : quest === DAILY_CHECKIN_PHASE_2 ? "Daily Check-in Phase 2 Reward" : "Daily Check-in Reward",
         detail: isLoyKrathong ? "วันลอยกระทง 24 พฤศจิกายน 2026 · Daily Check-in Phase 2 · 200 Sparks"
-          : (quest === DAILY_CHECKIN_PHASE_2 ? "Phase 2 · " : "") + "เช็กอินวันที่ " + dayNumber + " พฤศจิกายน 2026",
+          : isDecember ? "เช็กอินวันที่ " + dayNumber + " ธันวาคม 2026 · รางวัลพื้นฐาน " + baseReward + " Sparks" : (quest === DAILY_CHECKIN_PHASE_2 ? "Phase 2 · " : "") + "เช็กอินวันที่ " + dayNumber + " พฤศจิกายน 2026",
         amount: reward, balanceAfter: nextBalance,
         performedBy: actor.username, status: "Completed",
       };
