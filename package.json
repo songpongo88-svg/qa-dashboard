@@ -108,7 +108,7 @@
     "test:firestore-quota": "node ./scripts/test-firestore-quota-controls.mjs && node ./scripts/test-sparks-admin-session.mjs",
     "test:fruit-match": "node ./scripts/test-mini-game-audio.mjs && node ./scripts/test-fruit-weekly.mjs && node ./scripts/test-fruit-match.mjs && node ./scripts/test-fruit-match-ui.mjs",
     "test:sparks-transfers": "node ./scripts/test-sparks-transfers.mjs",
-    "test:fifteen-puzzle-weekly": "node ./scripts/test-fifteen-puzzle-weekly.mjs",
+    "test:fifteen-puzzle-weekly": "node ./scripts/test-fifteen-puzzle-weekly.mjs && node ./scripts/test-crab-color-memory.mjs && node ./scripts/test-crab-color-memory-ui.mjs",
     "test:spark-journey": "node ./scripts/test-spark-journey.mjs",
     "test:spark-quest-announcement": "node ./scripts/test-spark-quest-announcement.mjs && node ./scripts/test-spark-quest-popup.mjs",
     "test:qa-lottery": "node ./scripts/test-qa-lottery.mjs && node ./scripts/test-qa-lottery-popup.mjs && node ./scripts/test-qa-lottery-items.mjs",

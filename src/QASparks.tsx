@@ -19,6 +19,7 @@ import TrueMoneyReward from "./TrueMoneyReward";
 import AnnouncementShieldItem from "./AnnouncementShieldItem";
 import FruitMatchGame from "./FruitMatchGame";
 import FifteenPuzzleGame from "./FifteenPuzzleGame";
+import CrabColorMemoryGame from "./CrabColorMemoryGame";
 import AngelNumberGame from "./AngelNumberGame";
 import SnakesLaddersGame from "./SnakesLaddersGame";
 import SparksMiniGamesGallery, {type SparksGameChoice} from "./SparksMiniGamesGallery";
@@ -284,13 +285,13 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
       <div role="tabpanel" id={"qa-sparks-panel-" + view} aria-labelledby={"qa-sparks-tab-" + view} className="qa-sparks-content">
         {gamesOpened && view==="games" ? <section className="qa-sparks-games-container" aria-label="Mini Games">
           {gameMode===null
-            ? <SparksMiniGamesGallery privateSnakes={adminAccess&&username.trim().toLowerCase()==="songpon"} adminAngel={adminAccess&&username.trim().toLowerCase()==="songpon"} onSelect={choice=>{if(choice==="fruit"||choice==="angel"||choice==="fifteen"||(choice==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon"))setGameMode(choice);}}/>
+            ? <SparksMiniGamesGallery privateSnakes={adminAccess&&username.trim().toLowerCase()==="songpon"} adminAngel={adminAccess&&username.trim().toLowerCase()==="songpon"} onSelect={choice=>{if(choice==="fruit"||choice==="angel"||choice==="fifteen"||choice==="crab"||(choice==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon"))setGameMode(choice);}}/>
             : <>
                 <div className="qa-sparks-game-backbar">
                   <button type="button" data-sparks-back-to-games="true" onClick={()=>setGameMode(null)}>‹ กลับไปเลือกเกม</button>
-                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":MATCH_THEMES[matchThemeAt()].title}</span>
+                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":gameMode==="crab"?"ปูน้อยระบายสี":MATCH_THEMES[matchThemeAt()].title}</span>
                 </div>
-                {gameMode==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon" ? <SnakesLaddersGame privateTest key={username+":"+sparksSessionId+":snakes"} username={username} sessionId={sparksSessionId}/> : gameMode==="fruit" ? <FruitMatchGame key={username+":"+sparksSessionId+":fruit"} username={username} sessionId={sparksSessionId}/> : gameMode==="fifteen" ? <FifteenPuzzleGame key={username+":"+sparksSessionId+":fifteen"} username={username} sessionId={sparksSessionId}/> : gameMode==="angel" ? <AngelNumberGame key={username+":"+sparksSessionId+":angel"} username={username} sessionId={sparksSessionId} adminAccess={adminAccess} balance={account.balance}/> : null}
+                {gameMode==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon" ? <SnakesLaddersGame privateTest key={username+":"+sparksSessionId+":snakes"} username={username} sessionId={sparksSessionId}/> : gameMode==="fruit" ? <FruitMatchGame key={username+":"+sparksSessionId+":fruit"} username={username} sessionId={sparksSessionId}/> : gameMode==="fifteen" ? <FifteenPuzzleGame key={username+":"+sparksSessionId+":fifteen"} username={username} sessionId={sparksSessionId}/> : gameMode==="crab" ? <CrabColorMemoryGame key={username+":"+sparksSessionId+":crab"} username={username} sessionId={sparksSessionId}/> : gameMode==="angel" ? <AngelNumberGame key={username+":"+sparksSessionId+":angel"} username={username} sessionId={sparksSessionId} adminAccess={adminAccess} balance={account.balance}/> : null}
               </>}
         </section> : null}
         {view === "overview" && walletLoaded ? <MemberJourney key={username + ":" + sparksSessionId + ":" + account.memberYear} earned={account.memberYearEarned} year={account.memberYear} displayName={displayName || username} balance={account.balance} rewardOrders={account.rewardOrders} username={username} sessionId={sparksSessionId} birthdayDate={account.birthdayDate} birthdayMMDD={account.birthdayMMDD} birthdayClaimed2026At={account.birthdayClaimed2026At}/> : null}

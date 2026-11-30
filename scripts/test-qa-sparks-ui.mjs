@@ -13,6 +13,7 @@ import { getTypingReliefPricing } from "../src/typingReliefPricing.mjs";
 import { historyArtworkKey } from "../src/sparksItemHistory.mjs";
 for(const [entry,expected] of [
  [{source:"mini-game-mining",amount:128},"mining"],
+ [{source:"mini-game-crab-color",amount:28},"game"],
  [{source:"daily-checkin-phase2",title:"Daily Check-in Reward",amount:50},"check"],
  [{source:"christmas-lucky-draw",amount:-2},"christmas"],
  [{source:"christmas-lucky-draw",amount:100},"christmas"],
@@ -332,13 +333,14 @@ try{
   await click("#qa-sparks-tab-games");
   const gameGallery=main.querySelector(".qa-games-gallery");
   assert.ok(gameGallery,"Mini Games must open to image gallery instead of opening a lobby");
-  assert.equal(main.querySelectorAll("[data-sparks-game-card]").length,3,"Fruit Match, Angel Number and 15-Puzzle are available in Mini Games while Snakes remains unpublished");
+  assert.equal(main.querySelectorAll("[data-sparks-game-card]").length,4,"Matching, Angel Number, 15-Puzzle and Crab Color Memory are available while Snakes remains unpublished");
   assert.ok(main.querySelector('[data-sparks-game-card="angel"] svg'),"Angel Number illustrated game is available directly from Mini Games");
   assert.equal(main.querySelector('[data-sparks-game-card="snakes"]'),null,"Snakes art/card is fully hidden");
   const fruitCover=main.querySelector('[data-sparks-game-card="fruit"]');
   assert.ok(fruitCover?.querySelector("svg"),"Fruit Match illustrated game remains available");
   assert.equal(main.querySelector(".qa-sparks-wallet-strip"),null,"wallet summary must not appear on Games");
   assert.equal(main.querySelector("[data-sparks-snakes]"),null,"Snakes must not mount");
+  assert.ok(main.querySelector('[data-sparks-game-card="crab"] img'),"Crab game must retain approved illustrated cover");
   const puzzleCover=main.querySelector('[data-sparks-game-card="fifteen"]');
   assert.ok(puzzleCover,"15-Puzzle must be discoverable in Mini Games");
   await click('[data-sparks-game-card="fifteen"]');
