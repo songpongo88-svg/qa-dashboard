@@ -341,6 +341,8 @@ try{
   assert.equal(main.querySelector(".qa-sparks-wallet-strip"),null,"wallet summary must not appear on Games");
   assert.equal(main.querySelector("[data-sparks-snakes]"),null,"Snakes must not mount");
   assert.ok(main.querySelector('[data-sparks-game-card="crab"] img'),"Crab game must retain approved illustrated cover");
+  assert.equal(main.querySelector('[data-sparks-game-card="crab"] .cg-name').textContent,"ปูน้อยระบายสี");
+  assert.equal(main.querySelector('[data-sparks-game-card="crab"] .cg-name-en').textContent,"(Poonoi Color Memory)");
   const puzzleCover=main.querySelector('[data-sparks-game-card="fifteen"]');
   assert.ok(puzzleCover,"15-Puzzle must be discoverable in Mini Games");
   await click('[data-sparks-game-card="fifteen"]');

@@ -24,5 +24,5 @@ export default function CrabColorMemoryGame({username,sessionId}:Props){
   window.addEventListener("message",listener);
   return()=>{active=false;window.removeEventListener("message",listener);};
  },[username,sessionId]);
- return <iframe ref={frame} srcDoc={crabMarkup} sandbox="allow-scripts" allow="autoplay" title="ปูน้อยระบายสี · Crab Color Memory" data-crab-color-game="true" style={{width:"100%",height,border:0,borderRadius:20,display:"block",background:"#100d24"}}/>;
+ return <iframe ref={frame} srcDoc={crabMarkup} sandbox="allow-scripts" allow="autoplay" title="ปูน้อยระบายสี (Poonoi Color Memory)" data-crab-color-game="true" style={{width:"100%",height,border:0,borderRadius:20,display:"block",background:"#100d24"}}/>;
 }

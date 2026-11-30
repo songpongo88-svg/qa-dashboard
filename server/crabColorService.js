@@ -74,7 +74,7 @@ export function createCrabColorService(db){
    const at=new Date(now).toISOString(),next={username:actor.username,displayName:String(actor.displayName||actor.username).slice(0,120),activeRound:round,playDay:day,dailyPlayCount:plays+1,played:num(p.played)+1,updatedAt:at};
    return {writes:[updateWrite(playerKey,next,pd),updateWrite(walletKey,{username:actor.username,balance:balance-R.fee,balanceYear:year,totalSpent:num(w.totalSpent)+R.fee,updatedAt:at},wd),
     createWrite(startKey,{username:actor.username,roundId:round.id,createdAt:at}),
-    createWrite(history(actor,"crab-entry-"+round.id),{createdAt:at,type:"spend",source:"mini-game-crab-color",title:"Crab Color Memory Entry",detail:"ค่าเข้าเกมปูน้อยระบายสี 2 Sparks",amount:-R.fee,balanceAfter:balance-R.fee,performedBy:actor.username,status:"Completed",roundId:round.id})],result:startResult(round,{...p,...next},balance-R.fee)};
+    createWrite(history(actor,"crab-entry-"+round.id),{createdAt:at,type:"spend",source:"mini-game-crab-color",title:"Poonoi Color Memory Entry",detail:"ค่าเข้าเกมปูน้อยระบายสี 2 Sparks",amount:-R.fee,balanceAfter:balance-R.fee,performedBy:actor.username,status:"Completed",roundId:round.id})],result:startResult(round,{...p,...next},balance-R.fee)};
   });
  }
  async function finish(body,actor,receivedAt=Date.now()){
@@ -108,7 +108,7 @@ export function createCrabColorService(db){
    if(improve&&rows.some(x=>x.username===actor.username))writes.push(updateWrite(boardKey,{monthKey:period.key,rows,updatedAt:now},bd));
    if(scored.earned>0){
     writes.push(updateWrite(walletKey,{username:actor.username,balance,balanceYear:year,totalEarned:Math.max(num(w.totalEarned),num(w.firstLogin?.amount))+scored.earned,memberYear:year,memberYearEarned:annualEarnedFromWallet(w,year)+scored.earned,updatedAt:now},wd));
-    writes.push(createWrite(history(actor,"crab-reward-"+round.id),{createdAt:now,type:"earn",source:"mini-game-crab-color",title:"Crab Color Memory Reward",amount:scored.earned,detail:"ระบายถูก "+scored.correct+" / 14 จุด",balanceAfter:balance,performedBy:actor.username,status:"Completed",roundId:round.id}));
+    writes.push(createWrite(history(actor,"crab-reward-"+round.id),{createdAt:now,type:"earn",source:"mini-game-crab-color",title:"Poonoi Color Memory Reward",amount:scored.earned,detail:"ระบายถูก "+scored.correct+" / 14 จุด",balanceAfter:balance,performedBy:actor.username,status:"Completed",roundId:round.id}));
    }
    return {writes,result:{ok:true,result,stats:publicStats({...p,...next}),leaderboard:rows,month:monthMeta(period,recordValue(old))}};
   });
@@ -130,7 +130,7 @@ export function createCrabColorService(db){
     champions.push({...player,rank,amount,monthKey:period.key,awardedAt:now});
     writes.push(updateWrite(walletDocumentPath(player.username),{username:player.username,balance,balanceYear:year,totalEarned:Math.max(num(w.totalEarned),num(w.firstLogin?.amount))+amount,memberYear:year,memberYearEarned:annualEarnedFromWallet(w,year)+amount,updatedAt:now},walletDoc),
      updateWrite(pp(player),{totalMonthlyAwards:num(p.totalMonthlyAwards)+amount,updatedAt:now},playerDoc),
-     createWrite(history(player,"crab-monthly-"+period.key),{createdAt:now,type:"earn",source:"mini-game-crab-color-monthly",title:"Crab Color Memory Monthly Top 5",amount,detail:"อันดับ "+rank+" ประจำเดือน "+period.key,balanceAfter:balance,performedBy:"system",status:"Completed",monthKey:period.key,rank}));
+     createWrite(history(player,"crab-monthly-"+period.key),{createdAt:now,type:"earn",source:"mini-game-crab-color-monthly",title:"Poonoi Color Memory Monthly Top 5",amount,detail:"อันดับ "+rank+" ประจำเดือน "+period.key,balanceAfter:balance,performedBy:"system",status:"Completed",monthKey:period.key,rank}));
    }
    writes.push(updateWrite(key,{settledAt:now,champions,skippedInactive:checked.filter(e=>!e.eligible).map(e=>({username:e.player.username,rank:e.rank}))},bd));
    return {writes,result:{monthKey:period.key,status:champions.length?"awarded":"empty",champions}};
