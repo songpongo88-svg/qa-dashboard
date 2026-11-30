@@ -73,5 +73,22 @@ try {
  const repeated=await service.finish({roundId:id,sessionId,trace:[15]},{username:"b",displayName:"B"});
  assert.equal(repeated.result.elapsedMs,117000);
  assert.equal(store.get("qa_sparks_wallets/b").balance,before+80,"finish retry never pays twice");
- console.log("PASS 15-Puzzle weekly and finish timing: rank update, second daily win, no double credit");
+ // A suspended previous-week winner keeps the historical rank but receives no new award.
+ const inactiveBefore=store.get("qa_sparks_wallets/a").balance;
+ const activeBefore=store.get("qa_sparks_wallets/b").balance;
+ const weeklyBoard=store.get(bp);
+ const inactive=weeklyBoard.rows.find(r=>r.username==="a");
+ const eligible=weeklyBoard.rows.find(r=>r.username==="b");
+ store.set(bp,{rows:[{...inactive,elapsedMs:10000},{...eligible,elapsedMs:20000}]});
+ db.canReceiveScheduledAward=async username=>username!=="a";
+ clockNow=monday+7*24*60*60*1000+1000;
+ readDelay=0;
+ const guarded=await service.settleWeekly();
+ const guardedWeek=guarded.results.find(r=>r.weekKey==="2026-11-23");
+ assert.equal(guardedWeek.status,"awarded");
+ assert.deepEqual(guardedWeek.champions.map(x=>[x.username,x.rank,x.amount]),[["b",2,120]]);
+ assert.equal(store.get("qa_sparks_wallets/a").balance,inactiveBefore);
+ assert.equal(store.get("qa_sparks_wallets/b").balance,activeBefore+120);
+ assert.equal(store.has("qa_sparks_wallets/a/history/p15-weekly-2026-11-23"),false);
+ console.log("PASS 15-Puzzle weekly and finish timing: rank update, second daily win, no double credit, inactive award denied");
 } finally {globalThis.Date=OriginalDate;}
