@@ -139,6 +139,55 @@ try {
   await act(async () => window.dispatchEvent(new Event("qa:sparks-updated")));
   assert.match(memberTitle(), /LV.10 Spark Immortal/);
   assert.ok(main.textContent.includes("700,000 Sparks"));
+  // Exercise the real membership component with an intentionally delayed special-card API.
+  const memberCompiled=resolve(work,"MembershipDirect.mjs");
+  await build({entryPoints:["src/SparksMembership.tsx"],outfile:memberCompiled,bundle:true,platform:"node",format:"esm",packages:"external",loader:{".css":"empty"},logLevel:"silent"});
+  const {default:MemberJourney}=await import(pathToFileURL(memberCompiled).href);
+  const oldFetch=globalThis.fetch, requests=[], pending=[];
+  const special={ok:true,active:true,owned:true,monthlyClaimed:false,balance:1000,purchasedAt:"2026-11-25T00:00:00Z",expiresAt:"2027-11-25T00:00:00Z",forfeited:false,birthdayClaimedAt:""};
+  const response=data=>({ok:true,status:200,json:async()=>data});
+  globalThis.fetch=async (_url,opts)=>{
+    const payload=JSON.parse(opts.body);requests.push(payload);
+    if(payload.action==="butterbear-state")return new Promise(resolve=>pending.push(data=>resolve(response(data))));
+    if(payload.action==="member-card-state")return response({ok:true,cardActive:true,cardNumber:"123456789012"});
+    if(payload.action==="butterbear-monthly")return response({...special,monthlyClaimed:true});
+    throw Error("Unexpected test request "+payload.action);
+  };
+  const props={earned:610407,year:2026,displayName:"Test Member",balance:1000,rewardOrders:0,username:"member-flicker-fixture",sessionId:"test-session",birthdayDate:"1989-12-12"};
+  try{
+    await act(async()=>root.render(React.createElement(MemberJourney,props)));
+    assert.equal(document.querySelector(".qa-current-card .qa-member-card"),null,"no Default card while the verified card is unresolved");
+    assert.ok(document.querySelector(".qa-card-loading"));
+    await act(async()=>pending.shift()(special));
+    assert.ok(document.querySelector(".qa-current-card .bb-artwork-card"));
+    assert.equal(document.querySelector(".qa-current-card .qa-member-card"),null);
+    const originalArt=document.querySelector(".bb-full-artwork");
+    await act(async()=>root.render(React.createElement(MemberJourney,{...props,balance:1020})));
+    assert.equal(document.querySelector(".bb-full-artwork"),originalArt,"wallet refresh must preserve artwork element");
+    await act(async()=>window.dispatchEvent(new Event("focus")));
+    assert.equal(document.querySelector(".bb-full-artwork"),originalArt,"revalidation must not flash Default");
+    await act(async()=>pending.shift()(special));
+    assert.equal(document.querySelector(".bb-full-artwork"),originalArt);
+    await act(async()=>document.querySelector(".qa-benefits-open").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+    const dialog=document.querySelector('[aria-labelledby="qa-member-benefits-title"]');
+    assert.equal(dialog.querySelectorAll("[data-benefit-item]").length,6);
+    assert.match(dialog.textContent,/45 Sparks/);
+    assert.match(dialog.textContent,/1,500 Sparks/);
+    assert.match(dialog.textContent,/15%/);
+    await act(async()=>dialog.querySelector('[data-benefit-item="monthly"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+    await act(async()=>dialog.querySelector(".qa-perk-action").dispatchEvent(new MouseEvent("click",{bubbles:true})));
+    assert.equal(requests.filter(r=>r.action==="butterbear-monthly").length,1);
+    assert.equal(dialog.querySelector(".qa-perk-action").disabled,true,"confirmed monthly claim must not be repeated");
+    // Revalidate with authoritative already-claimed state.
+    while(pending.length)await act(async()=>pending.shift()({...special,monthlyClaimed:true}));
+    await act(async()=>dialog.querySelector('[aria-label="ปิดสิทธิพิเศษบัตร"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+    await act(async()=>root.render(React.createElement(MemberJourney,{...props,key:"different-user",username:"other-fixture"})));
+    assert.equal(document.querySelector(".qa-current-card .bb-artwork-card"),null,"cache must never flash another account's card");
+    assert.ok(document.querySelector(".qa-card-loading"));
+    await act(async()=>pending.shift()({...special,active:false,owned:false}));
+    assert.ok(document.querySelector(".qa-current-card .qa-member-card"));
+  }finally{globalThis.fetch=oldFetch;}
+  console.log("PASS delayed card state, identity isolation, stable refresh artwork, premium six-item popup and monthly claim lock");
   console.log("PASS Member Level UI: one Orbit Crest card, on-demand ten-card guide, no extra reads, keyboard/back navigation, annual progress and no demotion on spending");
 } finally {
   await act(async () => root.unmount());

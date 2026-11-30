@@ -130,15 +130,17 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
   }
 
   const [cardActive, setCardActive] = useState(false);
+  const [cardMetaReady,setCardMetaReady]=useState(!username||!sessionId);
   useEffect(() => {
-    if(!username)return;
-    let alive=true;
-    const load=()=>{void fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",
+    if(!username||!sessionId)return;
+    let alive=true,sequence=0;
+    setCardMetaReady(false);
+    const load=()=>{const seq=++sequence;void fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",
       headers:{"content-type":"application/json"},
       body:JSON.stringify({action:"member-card-state",actorUsername:username,sessionId})})
       .then(async response=>response.ok?response.json():null)
-      .then(data=>{if(alive){setCardActive(data?.cardActive===true);
-        setCardNumber(data?.cardActive?String(data.cardNumber||""):"");}})
+      .then(data=>{if(alive&&seq===sequence&&data&&typeof data.cardActive==="boolean"){setCardActive(data.cardActive);
+        setCardNumber(data.cardActive?String(data.cardNumber||""):"");setCardMetaReady(true);}})
       .catch(()=>{});};
     load();window.addEventListener("qa:sparks-card-updated",load);
     return()=>{alive=false;window.removeEventListener("qa:sparks-card-updated",load);};
@@ -189,17 +191,17 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
       <div className="qa-section-top"><div><p>ANNUAL MEMBERSHIP · {year}</p><h2>บัตรสมาชิกของคุณ</h2></div><button ref={openButton} type="button" className="qa-action" aria-expanded={false} onClick={() => setGuideOpen(true)}>ดูระดับสมาชิกทั้งหมด <span aria-hidden="true">↗</span></button></div>
       <div className="qa-member-hero">
         <div className="qa-current-card">{!cardReady?<div className="qa-card-loading" role="status" aria-busy={!butterbear.error}><span>{butterbear.error?"ยังยืนยันประเภทบัตรไม่ได้":"กำลังตรวจสอบบัตรสมาชิก"}</span>{butterbear.error?<button type="button" className="qa-action" onClick={butterbear.reload}>ลองใหม่</button>:null}</div>:bbActive?<ButterbearMemberCard tier={member.current} year={year} displayName={displayName} cardNumber={cardNumber} birthdayDate={storedDOB} expiresAt={butterbear.state?.expiresAt||""} onCopy={()=>void copyCardNumber()}/>:<MemberCard tier={member.current} year={year} displayName={displayName} cardNumber={cardNumber} birthdayDate={storedDOB} onCopyNumber={()=>void copyCardNumber()}/> }</div>
-        {cardReady&&<div className="qa-benefits-hint" role="status">{copyMessage||(cardActive?"คลิกหมายเลขบัตรเพื่อคัดลอก":"เปิดใช้งานบัตรเพื่อรับหมายเลขบัตร")}</div>}
+        {cardReady&&cardMetaReady&&<div className="qa-benefits-hint" role="status">{copyMessage||(cardActive?"คลิกหมายเลขบัตรเพื่อคัดลอก":"เปิดใช้งานบัตรเพื่อรับหมายเลขบัตร")}</div>}
         {cardReady&&bbActive&&<div className="bb-active-dates">SC-001 · วันที่ออกบัตร {bbDate(butterbear.state?.purchasedAt||"")} · วันหมดอายุ {bbDate(butterbear.state?.expiresAt||"")}</div>}
         {cardReady&&<div className="qa-active-card-strip" data-active-card={bbActive?"butterbear":"default"}><div><small>บัตรที่กำลังใช้งาน</small><strong>{activeName}</strong></div><button ref={benefitTrigger} type="button" aria-haspopup="dialog" aria-expanded={benefitsOpen} className="qa-benefits-open" onClick={()=>setBenefitsOpen(true)}>สิทธิ์พิเศษของบัตร <span aria-hidden="true">›</span></button></div>}
-        <div className="qa-member-card-controls">
+        {cardMetaReady?<div className="qa-member-card-controls">
           <span className={cardActive?"qa-card-status-active":"qa-card-status-inactive"}>
             {cardActive?"บัตรเปิดใช้งานแล้ว · PIN 6 หลัก":"บัตรยังไม่เปิดใช้งาน · กรุณาตั้ง PIN 6 หลัก"}
           </span>
           <button type="button" className="qa-action" onClick={()=>window.dispatchEvent(new Event("qa:sparks-card-open"))}>
             {cardActive?"จัดการบัตร / เปลี่ยน PIN":"เปิดใช้งานบัตรและตั้ง PIN"}
           </button>
-        </div>
+        </div>:<div className="qa-benefits-hint" role="status">กำลังตรวจสอบสถานะบัตรและ PIN</div>}
       </div>
       <div className="qa-member-summary">
         <SparksWalletSummary balance={balance} rewardOrders={rewardOrders}/>

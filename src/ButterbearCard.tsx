@@ -12,12 +12,16 @@ export function useButterbear(username?:string,sessionId?:string){
  const state=snapshot.identity===identity?snapshot.state:verifiedCardCache.get(identity)||null;
  async function request(action:string,extra:Record<string,unknown>={}){
   const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({action,actorUsername:username,sessionId,...extra})});
-  const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||"ไม่สามารถดำเนินการได้");
+  const result=await response.json();
+  // The legacy backend explicitly has no special cards. Other errors never imply Default.
+  if(action==="butterbear-state"&&response.status===423&&result.error==="บัตรพิเศษใช้ฐานข้อมูล Supabase เท่านั้น")
+    return {owned:false,active:false,monthlyClaimed:false,balance:0,purchasedAt:"",expiresAt:"",forfeited:false,birthdayClaimedAt:""};
+  if(!response.ok||!result.ok)throw Error(result.error||"ไม่สามารถดำเนินการได้");
   if(typeof result.active!=="boolean"||typeof result.owned!=="boolean")throw Error("ข้อมูลประเภทบัตรไม่สมบูรณ์");return result as State;
  }
  const accept=(value:State)=>{if(activeIdentity.current!==identity)return;verifiedCardCache.set(identity,value);if(verifiedCardCache.size>16)verifiedCardCache.delete(verifiedCardCache.keys().next().value!);setSnapshot({identity,state:value});setError("")};
  const reload=()=>{if(!identity||actionLock.current)return;const seq=++sequence.current;void request("butterbear-state").then(r=>{if(seq===sequence.current)accept(r)}).catch(e=>{if(seq===sequence.current&&activeIdentity.current===identity)setError(e instanceof Error?e.message:"ตรวจสอบข้อมูลบัตรไม่สำเร็จ")})};
- useEffect(()=>{setError("");setMessage("");setBusy(false);actionLock.current=false;reload();window.addEventListener("qa:butterbear-updated",reload);window.addEventListener("qa:sparks-card-updated",reload);window.addEventListener("focus",reload);const timer=window.setInterval(reload,60000);return()=>{sequence.current++;window.clearInterval(timer);window.removeEventListener("focus",reload);window.removeEventListener("qa:sparks-card-updated",reload);window.removeEventListener("qa:butterbear-updated",reload)};},[identity]);
+ useEffect(()=>{activeIdentity.current=identity;setError("");setMessage("");setBusy(false);actionLock.current=false;reload();window.addEventListener("qa:butterbear-updated",reload);window.addEventListener("qa:sparks-card-updated",reload);window.addEventListener("focus",reload);const timer=window.setInterval(reload,60000);return()=>{activeIdentity.current="";sequence.current++;window.clearInterval(timer);window.removeEventListener("focus",reload);window.removeEventListener("qa:sparks-card-updated",reload);window.removeEventListener("qa:butterbear-updated",reload)};},[identity]);
  async function run(action:string,extra:Record<string,unknown>={}){
   if(actionLock.current||!identity)return;actionLock.current=true;++sequence.current;setBusy(true);setMessage("");try{const r=await request(action,extra);if(activeIdentity.current!==identity)return;accept(r);setMessage("ดำเนินการสำเร็จ");actionLock.current=false;window.dispatchEvent(new Event("qa:butterbear-updated"));window.dispatchEvent(new Event("qa:sparks-updated"));}catch(e){if(activeIdentity.current===identity)setMessage(e instanceof Error?e.message:"ทำรายการไม่สำเร็จ");}finally{if(activeIdentity.current===identity){actionLock.current=false;setBusy(false)}}
  }
