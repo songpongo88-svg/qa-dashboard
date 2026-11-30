@@ -299,9 +299,11 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
             <QALottery username={username} sessionId={sparksSessionId} balance={account.balance} loaded={walletLoaded}/>
             {view==="overview"?<SparksTransfer username={username} sessionId={sparksSessionId} active={active&&sparksAllowed}/>:null}
             {/* Christmas event uses the authenticated full-page game. */}
-            <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-christmas-event-item" style={{display:"inline-flex",flexDirection:"column",alignItems:"center",textAlign:"center",width:"112px",maxWidth:"100%",textDecoration:"none",gap:"4px",color:"inherit"}}>
-              <span style={{position:"relative",display:"grid",placeItems:"center",width:"90px",height:"90px",maxWidth:"100%",borderRadius:"12px",background:"linear-gradient(145deg,#9c263e,#39101d)",border:"1px solid #d8b266",boxShadow:"0 4px 14px #69322929"}}><img alt="" src="/games/christmas-lucky-draw/gift.svg" style={{width:"72px",height:"72px"}}/><small style={{position:"absolute",bottom:"4px",right:"4px",borderRadius:"12px",padding:"2px 7px",background:"#f9df99",color:"#663613",fontWeight:800}}>2</small></span>
-              <strong style={{fontSize:"11px",lineHeight:1.25}}>Christmas Lucky Draw</strong><span style={{fontSize:"10px"}}>2 Sparks/ใบ · 1–25 ธ.ค.</span><small style={{fontSize:"9px",color:"#a26020"}}>รับ 100 Sparks</small>
+            <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-mini-item qa-sparks-christmas-event-item" data-quest-item="christmas-lucky-draw" aria-label="เปิด Christmas Lucky Draw · 2 Sparks ต่อใบ · รับ 100 Sparks" style={{textDecoration:"none"}}>
+              <span className="qa-sparks-mini-art" style={{background:"linear-gradient(145deg,#9c263e,#39101d)",borderColor:"#d8b266"}}><img alt="" src="/games/christmas-lucky-draw/gift.svg" style={{width:"80%",height:"80%",objectFit:"contain"}}/><span className="qa-sparks-mini-corner">2</span></span>
+              <strong className="qa-sparks-mini-name">Christmas Lucky Draw</strong>
+              <span className="qa-sparks-mini-value">2 Sparks/ใบ</span>
+              <span className="qa-sparks-mini-hint">1–25 ธ.ค. · รับ 100 Sparks</span>
             </a>
             {walletLoaded && isWelcomeQuestOpen() && !account.firstLogin ? <article className="qa-sparks-welcome-quest">
               <span className="label">SPECIAL QUEST · UNTIL 25 DEC</span>
