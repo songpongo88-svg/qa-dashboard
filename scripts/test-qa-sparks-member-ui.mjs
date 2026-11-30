@@ -90,25 +90,28 @@ try {
 
   const readsBeforeGuide = globalThis.__memberTestReads;
   await act(async () => openGuide().dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  assert.equal(main.querySelectorAll(".qa-member-card").length, 10, "the guide reveals all ten distinct cards on demand");
-  assert.equal(main.querySelectorAll('[data-member-emblem="orbit-crest"]').length, 10);
-  assert.equal(main.querySelectorAll('[data-member-state="current"]').length, 1);
-  assert.equal(main.querySelectorAll(".qa-mcard-showcase-bottom").length,10,"all ten tier cards show generic card type instead of personal details");
-  assert.equal(main.querySelectorAll(".qa-gallery-benefits").length,0,"tier perks are hidden until the card is clicked");
-  assert.equal(main.querySelectorAll(".qa-gallery-card-button").length,10,"all ten card designs are clickable");
-  assert.ok(!main.querySelector("#qa-sparks-member-guide").textContent.includes("Songpon Phothong"),"tier catalog must not expose card owner");
-  assert.ok(!main.querySelector("#qa-sparks-member-guide").textContent.includes("DATE OF BIRTH"),"catalog must not copy birth dates");
-  assert.ok(!main.querySelector("#qa-sparks-member-guide").textContent.includes("MEMBER CARD NO."),"catalog must not copy real card IDs");
-  assert.ok(!main.querySelector("#qa-sparks-member-guide").textContent.includes("ผู้เริ่มต้น"),"no Thai tier names are printed on gallery cards");
-  await act(async () => main.querySelectorAll(".qa-gallery-card-button")[0].dispatchEvent(new MouseEvent("click",{bubbles:true})));
-  assert.ok(document.querySelector('[aria-labelledby="qa-tier-perks-title"]'),"clicking a tier card opens its perks popup");
-  assert.ok(document.querySelector('[aria-labelledby="qa-tier-perks-title"]').textContent.includes("50 Sparks"),"Starter birthday perk is in popup");
-  await act(async () => document.querySelector('[aria-label="ปิดสิทธิพิเศษบัตร"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
-  assert.ok(!document.querySelector('[aria-labelledby="qa-tier-perks-title"]'),"popup can be closed");
-  await act(async () => main.querySelectorAll(".qa-gallery-card-button")[9].dispatchEvent(new MouseEvent("click",{bubbles:true})));
-  assert.ok(document.querySelector('[aria-labelledby="qa-tier-perks-title"]').textContent.includes("1,000 Sparks"),"top-level benefit is specific to selected tier");
-  await act(async () => document.querySelector('[aria-label="ปิดสิทธิพิเศษบัตร"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
-  assert.deepEqual([...main.querySelectorAll(".qa-member-card")].map(card => Number(card.dataset.tier)), [1,2,3,4,5,6,7,8,9,10]);
+  const catalog=main.querySelector("#qa-sparks-member-guide");
+  assert.ok(catalog);
+  const entries=[...catalog.querySelectorAll("[data-collection-id]")];
+  assert.equal(entries.length,11);
+  assert.deepEqual(entries.map(e=>e.dataset.collectionId),["SC-001",...Array.from({length:10},(_,i)=>"LV-"+(i+1))]);
+  assert.equal(catalog.querySelectorAll(".qa-collection-thumb .qa-member-card").length,10);
+  assert.equal(catalog.querySelectorAll(".qa-collection-thumb img").length,1);
+  assert.equal(catalog.querySelector('[data-collection-detail="SC-001"] img').getAttribute("src"),"/images/butterbear-golden-bakery-card.webp");
+  assert.equal(catalog.querySelectorAll("[data-collection-perk]").length,6);
+  assert.match(catalog.querySelector(".qa-collection-detail").textContent,/1,600 Sparks/);
+  assert.match(catalog.querySelector(".qa-collection-detail").textContent,/3,600 Sparks/);
+  assert.equal(catalog.querySelectorAll("[data-member-state]").length,0);
+  assert.equal(catalog.querySelector(".bb-collection-tabs"),null);
+  assert.doesNotMatch(catalog.textContent,/Songpon Phothong|DATE OF BIRTH|MEMBER CARD NO\.|กำลังใช้งาน|ยืนยันแลกซื้อบัตร|Special Cards \(1\)/);
+  await act(async()=>catalog.querySelector('[data-collection-id="LV-1"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(catalog.querySelectorAll("[data-collection-perk]").length,4);
+  assert.match(catalog.querySelector(".qa-collection-detail").textContent,/50 Sparks/);
+  await act(async()=>catalog.querySelector('[data-collection-perk="birthday"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.match(catalog.querySelector(".qa-collection-perk-description").textContent,/ปีละ 1 ครั้ง/);
+  await act(async()=>catalog.querySelector('[data-collection-id="LV-10"]').dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.match(catalog.querySelector(".qa-collection-detail").textContent,/1,000 Sparks/);
+  assert.equal(catalog.querySelector(".qa-collection-large-art .qa-member-card").dataset.tier,"10");
   assert.equal(globalThis.__memberTestReads, readsBeforeGuide, "opening the guide must not reload the wallet");
   await act(async () => document.activeElement.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   assert.equal(main.querySelectorAll(".qa-member-card").length, 1, "Escape returns to the current card");
@@ -126,7 +129,7 @@ try {
   assert.match(memberTitle(), /LV.5 Spark Elite/);
   assert.equal(main.querySelector(".qa-track")?.getAttribute("aria-valuenow"), "50000");
   await act(async () => openGuide().dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  assert.equal(main.querySelectorAll('[data-member-state="attained"]').length, 4);
+  assert.equal(main.querySelectorAll('[data-member-state]').length,0,"catalog never exposes personal attainment");
   const back = [...main.querySelectorAll("button")].find(button => button.textContent.includes("กลับหน้าสมาชิก"));
   await act(async () => back.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   assert.match(memberTitle(), /LV.5 Spark Elite/);
@@ -201,7 +204,7 @@ try {
     assert.ok(document.querySelector(".qa-current-card .qa-member-card"));
   }finally{globalThis.fetch=oldFetch;}
   console.log("PASS delayed card state, identity isolation, stable refresh artwork, premium six-item popup and monthly claim lock");
-  console.log("PASS Member Level UI: one Orbit Crest card, on-demand ten-card guide, no extra reads, keyboard/back navigation, annual progress and no demotion on spending");
+  console.log("PASS Member Level UI: one Orbit Crest card, unified eleven-type collection, no extra reads, keyboard/back navigation, annual progress and no demotion on spending");
 } finally {
   await act(async () => root.unmount());
   dom.window.close();

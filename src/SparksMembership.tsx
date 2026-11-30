@@ -1,10 +1,11 @@
-import ButterbearShop,{ButterbearMemberCard,useButterbear,bbDate} from "./ButterbearCard";
+import {ButterbearMemberCard,useButterbear,bbDate} from "./ButterbearCard";
 import React, { useEffect, useRef, useState } from "react";
 import { SPARKS_MEMBER_LEVELS, SPARKS_TOP_LEVEL_POINTS, getSparksMemberLevel, type MemberLevel } from "./qaSparksMemberLevels";
 import "./sparksMembership.css";
 import ActiveCardBenefits,{Art,type BenefitItem} from "./ActiveCardBenefits";
 import SparksBirthdayGift from "./SparksBirthdayGift";
 import "./memberOverviewV4.css";
+import "./membershipCollectionV2.css";
 
 const finishes = ["Silver Minimal", "Emerald Trail", "Sapphire Motion", "Amethyst Facet", "Champagne Art Deco", "Ruby Silk", "Midnight Gold", "Copper Trophy", "Celestial Orbit", "Obsidian Prism"];
 const number = (value: number) => value.toLocaleString("en-US");
@@ -60,6 +61,38 @@ function MemberCard({ tier, year, displayName, cardNumber = "", birthdayDate = "
   </div>;
 }
 
+type CollectionSpecial={kind:"special";id:string;name:string;launchedOn:string|null;image:string;price:number;refund:number;daily:number;birthday:number;monthly:number;discount:number};
+type CollectionEntry=CollectionSpecial|{kind:"default";id:string;name:string;tier:MemberLevel};
+// The catalog is informational, independent of the signed-in member and purchase state.
+// Unknown launch dates are deliberately not inferred from individual card issue dates.
+const SPECIAL_COLLECTION:CollectionSpecial[]=[{kind:"special",id:"SC-001",name:"Butterbear – Golden Bakery Edition",launchedOn:null,image:"/images/butterbear-golden-bakery-card.webp",price:1600,refund:3600,daily:20,birthday:500,monthly:300,discount:5}];
+const COLLECTION_ENTRIES:CollectionEntry[]=[...SPECIAL_COLLECTION.slice().sort((a,b)=>(b.launchedOn||"").localeCompare(a.launchedOn||"")||b.id.localeCompare(a.id)),...SPARKS_MEMBER_LEVELS.map(tier=>({kind:"default" as const,id:"LV-"+tier.level,name:tier.name,tier}))];
+function CollectionDetail({entry,year}:{entry:CollectionEntry;year:number}){
+ const special=entry.kind==="special";
+ const items:BenefitItem[]=entry.kind==="special"?[
+  {id:"checkin",title:"Daily Check-in",value:"+"+entry.daily+" Sparks / วัน",description:"โบนัสเพิ่มจากระดับสมาชิกเดิม เฉพาะวันที่มีกิจกรรม Check-in"},
+  {id:"birthday",title:"Birthday Gift",value:"+"+entry.birthday+" Sparks",description:"เพิ่มจากของขวัญวันเกิดตามระดับสมาชิก รับปีละ 1 ครั้ง"},
+  {id:"monthly",title:"Monthly Gift",value:number(entry.monthly)+" Sparks / เดือน",description:"รับได้เดือนละ 1 ครั้ง ขณะบัตรยังมีอายุ"},
+  {id:"discount",title:"Item Discount",value:"+"+entry.discount+"%",description:"ส่วนลดเพิ่มเติมจากระดับสมาชิกเดิม · รอเปิดใช้งาน"},
+  {id:"vip",title:"VIP Member",value:"ตามระดับสมาชิก",description:"สิทธิ์ VIP ขึ้นอยู่กับระดับสมาชิก · อยู่ระหว่างเตรียมเปิดใช้งาน"},
+  {id:"validity",title:"Card Validity",value:"1 ปี",description:"นับจากวันที่ออกบัตร ไม่ใช่วันเปิดวางขาย"}
+ ]:[
+  {id:"checkin",title:"Daily Check-in",value:checkinBonus[entry.tier.level-1]>0?"+"+checkinBonus[entry.tier.level-1]+" Sparks / วัน":"สิทธิ์พื้นฐาน",description:"โบนัสตามระดับเมื่อมีกิจกรรม Daily Check-in"},
+  {id:"birthday",title:"Birthday Gift",value:number(birthdayPoints[entry.tier.level-1])+" Sparks",description:"รับปีละ 1 ครั้ง ตามระดับสมาชิกในวันที่รับ"},
+  {id:"discount",title:"Item Discount",value:memberDiscount(entry.tier.level)>0?memberDiscount(entry.tier.level)+"%":"ไม่มีส่วนลด",description:memberDiscount(entry.tier.level)>0?"ระบบส่วนลดรอเปิดใช้งาน":"เริ่มตั้งแต่ LV.3 · ระบบส่วนลดรอเปิดใช้งาน"},
+  {id:"vip",title:"VIP Member",value:entry.tier.level>=6?"VIP Member":"เริ่ม LV.6",description:"สิทธิ์ VIP อยู่ระหว่างเตรียมเปิดใช้งาน"}
+ ];
+ const [selected,setSelected]=useState<BenefitItem["id"]|null>(null);
+ const detail=items.find(x=>x.id===selected);
+ return <section className="qa-collection-detail" aria-label="รายละเอียดประเภทบัตร" data-collection-detail={entry.id}>
+  <div className="qa-collection-card-hero"><div className="qa-collection-large-art">{entry.kind==="special"?<img src={entry.image} alt="ตัวอย่างดีไซน์บัตร Butterbear – Golden Bakery Edition" draggable={false}/>:<MemberCard tier={entry.tier} year={year} showcase/>}</div><div className="qa-collection-intro"><span className="qa-collection-code">{entry.kind==="special"?entry.id+" · SPECIAL EDITION":"LV."+entry.tier.level+" · ANNUAL MEMBER"}</span><h3>{entry.name}</h3><p>{entry.kind==="special"?"บัตรพิเศษที่ใช้แทนบัตรปกติ โดยได้รับสิทธิ์เพิ่มจากระดับสมาชิกเดิม":"บัตรสมาชิกปกติ ตามคะแนนสะสมประจำปี"}</p>{entry.kind==="special"?<><div className="qa-collection-metric"><small>ราคาแลกซื้อ</small><b>ϟ {number(entry.price)} Sparks</b></div><div className="qa-collection-metric"><small>รับคืนเมื่อแลกซื้อสำเร็จ</small><b>ϟ {number(entry.refund)} Sparks</b></div><p className="qa-collection-date">เปิดวางขาย: {entry.launchedOn?entry.launchedOn.split("-").reverse().join("/"):"ยังไม่มีวันที่ยืนยัน"}</p></>:<div className="qa-collection-metric"><small>คะแนนสะสมขั้นต่ำ / ปี</small><b>ϟ {number(entry.tier.min)} Sparks</b></div>}</div></div>
+  <div className="qa-collection-terms"><h4>เงื่อนไขของบัตร</h4><ul>{special?<><li>แลกซื้อได้ครั้งเดียว อายุบัตร 1 ปีนับจากวันที่ออกบัตร</li><li>ใช้แทนบัตรเดิมทันที ไม่สามารถสลับกลับได้ระหว่างอายุบัตร</li><li>กรณีทำบัตรใหม่แบบ Special Card มีค่าธรรมเนียม 250 Sparks และคงวันหมดอายุเดิม ไม่รับโบนัสซื้อซ้ำ</li></>:<><li>ได้รับระดับตามคะแนนสะสมประจำปี ตั้งแต่ {number(entry.tier.min)} Sparks</li><li>การแลกรางวัลไม่ทำให้ระดับลดลง</li><li>เริ่มนับคะแนนสะสมใหม่วันที่ 1 มกราคม ตามเวลาไทย</li></>}</ul></div>
+  <div className="qa-collection-perks-head"><h4>สิทธิ์พิเศษของบัตร</h4><span>กด Item เพื่ออ่านรายละเอียด</span></div>
+  <div className="qa-collection-perks">{items.map(item=><button type="button" key={item.id} data-collection-perk={item.id} aria-pressed={selected===item.id} onClick={()=>setSelected(selected===item.id?null:item.id)}><Art id={item.id}/><strong>{item.title}</strong><span>{item.value}</span></button>)}</div>
+  {detail?<div className="qa-collection-perk-description" role="status"><strong>{detail.title}</strong><p>{detail.description}</p></div>:null}
+ </section>;
+}
+
 export function SparksWalletSummary({ balance, rewardOrders, compact = false }: { balance: number; rewardOrders: number; compact?: boolean }) {
   return <div className={"qa-member-wallet" + (compact ? " qa-member-wallet--compact" : "")} aria-label="ยอด Sparks และรายการแลกรางวัล">
     <div className="qa-wallet-balance" data-sparks-metric="Current Sparks">
@@ -80,7 +113,7 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
   const [benefitsOpen,setBenefitsOpen]=useState(false);
   const [initialPerk,setInitialPerk]=useState<BenefitItem["id"]>("checkin");
   const benefitTrigger=useRef<HTMLButtonElement>(null);
-  const [collectionTab,setCollectionTab]=useState<"default"|"special">("default");
+  const [collectionSelected,setCollectionSelected]=useState<string>("SC-001");
   const [cardNumber, setCardNumber] = useState("");
   const [storedDOB, setStoredDOB] = useState(birthdayDate);
   useEffect(()=>setStoredDOB(birthdayDate),[birthdayDate]);
@@ -103,7 +136,7 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
     }catch{setCopyMessage("ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาเลือกหมายเลขบัตรเพื่อคัดลอก");}
   }
   useEffect(()=>setCopyMessage(""),[cardNumber]);
-  const [selectedCollectionTier,setSelectedCollectionTier]=useState<MemberLevel|null>(null);
+
   const [giftClaimed,setGiftClaimed]=useState(Boolean(birthdayClaimed2026At));
   const [giftBusy,setGiftBusy]=useState(false);
   const [giftMessage,setGiftMessage]=useState("");
@@ -173,24 +206,23 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
   }, [guideOpen]);
 
   return <section className="qa-sparks-membership" data-member-tier={member.current.level} style={{ "--member-accent": member.current.color } as React.CSSProperties} aria-label="ระดับสมาชิก QA Sparks" onKeyDown={event => {
-    if (event.key === "Escape" && guideOpen) { event.preventDefault(); event.stopPropagation(); if(selectedCollectionTier)setSelectedCollectionTier(null); else setGuideOpen(false); }
+    if (event.key === "Escape" && guideOpen) { event.preventDefault(); event.stopPropagation(); setGuideOpen(false); }
   }}>
-    {guideOpen ? <div className="qa-guide" id="qa-sparks-member-guide">
-      <header className="qa-gallery-top"><div><p className="qa-member-collection">MEMBERSHIP COLLECTION · {year}</p><h2>ระดับสมาชิก QA Sparks</h2><p>แคตตาล็อกประเภทบัตร 10 ระดับ · ดูเกณฑ์สะสมและสิทธิพิเศษของแต่ละระดับ (ไม่ใช่บัตรส่วนตัว)</p></div><button ref={closeButton} type="button" className="qa-action" onClick={() => setGuideOpen(false)}>← กลับหน้าสมาชิก</button></header>
-      <div className="bb-collection-tabs" role="tablist"><button type="button" role="tab" aria-selected={collectionTab==="default"} onClick={()=>setCollectionTab("default")}>Default Cards (10)</button><button type="button" role="tab" aria-selected={collectionTab==="special"} onClick={()=>setCollectionTab("special")}>Special Cards (1)</button></div>
-      {collectionTab==="special"?<ButterbearShop username={username||""} sessionId={sessionId} balance={balance} tier={member.current} year={year}/>:<div className="qa-gallery-grid">
-        {SPARKS_MEMBER_LEVELS.map(tier => <article key={tier.level} className="qa-gallery-entry" data-member-state={tier.level === member.current.level ? "current" : tier.level < member.current.level ? "attained" : "upcoming"}>
-          <button type="button" className="qa-gallery-card-button" onClick={()=>setSelectedCollectionTier(tier)}
-            aria-haspopup="dialog" aria-label={`ดูสิทธิพิเศษบัตร ${tier.name} ระดับ ${tier.level}`}>
-            <MemberCard tier={tier} year={year} showcase/>
-          </button>
-          <div className="qa-gallery-meta"><div><h3>LV.{tier.level} {tier.name}</h3><p>สะสมตั้งแต่ {number(tier.min)} Sparks / ปี</p><p className="qa-gallery-tap-hint">กดบัตรเพื่อดูสิทธิพิเศษ ↗</p></div><span className={"qa-tier-state" + (tier.level === member.current.level ? " qa-tier-state-current" : "")}>{tier.level === member.current.level ? "ระดับปัจจุบัน" : tier.level < member.current.level ? "ผ่านแล้ว" : "ยังไม่ถึงระดับ"}</span></div>
-        </article>)}
-      </div>}
-      <p className="qa-guide-note">ภาพบัตรด้านบนเป็นตัวอย่างประเภทบัตร ไม่แสดงข้อมูลส่วนตัว · ส่วนลด Item และสิทธิ์ VIP ยังรอเปิดใช้งาน · การแลกของรางวัลไม่ทำให้ระดับลดลง และเริ่มนับคะแนนสะสมใหม่วันที่ 1 มกราคม</p>
-      <div className="qa-gallery-bottom"><button type="button" className="qa-action" onClick={() => setGuideOpen(false)}>← กลับหน้าสมาชิก</button></div>
+    {guideOpen ? <div className="qa-guide qa-collection-v2" id="qa-sparks-member-guide">
+      <header className="qa-collection-header"><div><p className="qa-member-collection">QA SPARKS · MEMBERSHIP COLLECTION</p><h2>ประเภทบัตรสมาชิก</h2><p>สำรวจรูปแบบบัตร เงื่อนไข และสิทธิ์พิเศษของแต่ละประเภท</p></div><button ref={closeButton} type="button" className="qa-collection-back" onClick={()=>setGuideOpen(false)}>← กลับหน้าสมาชิก</button></header>
+      <div className="qa-collection-layout">
+        <div className="qa-collection-list" aria-label="ประเภทบัตรสมาชิกทั้งหมด">
+          <div className="qa-collection-list-head"><strong>Membership Collection</strong><span>{COLLECTION_ENTRIES.length} ประเภท</span></div>
+          {COLLECTION_ENTRIES.map(entry=><button type="button" key={entry.id} data-collection-id={entry.id} className="qa-collection-row" aria-pressed={collectionSelected===entry.id} onClick={()=>setCollectionSelected(entry.id)}>
+            <div className="qa-collection-thumb" aria-hidden="true"><div className="qa-collection-thumb-inner">{entry.kind==="special"?<img src={entry.image} alt="" draggable={false}/>:<MemberCard tier={entry.tier} year={year} showcase/>}</div></div>
+            <div className="qa-collection-row-text"><small>{entry.kind==="special"?entry.id+" · SPECIAL EDITION":"LV."+entry.tier.level+" · ANNUAL MEMBER"}</small><strong>{entry.name}</strong><span>{entry.kind==="special"?"บัตรพิเศษ · อายุ 1 ปี":number(entry.tier.min)+" Sparks / ปี"}</span></div><span className="qa-collection-arrow" aria-hidden="true">›</span>
+          </button>)}
+        </div>
+        <CollectionDetail key={collectionSelected} entry={COLLECTION_ENTRIES.find(e=>e.id===collectionSelected)||COLLECTION_ENTRIES[0]} year={year}/>
+      </div>
+      <p className="qa-collection-foot">แคตตาล็อกนี้แสดงข้อมูลประเภทบัตรเท่านั้น · การแลกซื้อบัตรพิเศษอยู่ใน Reward Center · การแลกรางวัลไม่ทำให้ระดับสมาชิกลดลง</p>
     </div> : <div className="qa-v4-panel" data-member-wallet="integrated">
-      <div className="qa-v4-heading"><div><p className="qa-v4-overline">ANNUAL MEMBERSHIP · {year}</p><h2>บัตรสมาชิกของคุณ</h2></div><button ref={openButton} type="button" className="qa-v4-pill" onClick={()=>setGuideOpen(true)}><svg className="qa-v4-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7l5 4 4-7 4 7 5-4-3 13H6z"/></svg>ดูระดับสมาชิกทั้งหมด <span aria-hidden="true">›</span></button></div>
+      <div className="qa-v4-heading"><div><p className="qa-v4-overline">ANNUAL MEMBERSHIP · {year}</p><h2>บัตรสมาชิกของคุณ</h2></div><button ref={openButton} type="button" className="qa-v4-pill" onClick={()=>{setCollectionSelected(COLLECTION_ENTRIES[0].id);setGuideOpen(true)}}><svg className="qa-v4-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7l5 4 4-7 4 7 5-4-3 13H6z"/></svg>ดูระดับสมาชิกทั้งหมด <span aria-hidden="true">›</span></button></div>
       <div className="qa-v4-hero"><div className="qa-v4-cardbox"><div className="qa-current-card">{!cardReady?<div className="qa-card-loading qa-v4-card-skeleton" role="status" aria-busy={!butterbear.error}><span>{butterbear.error?"ยังยืนยันประเภทบัตรไม่ได้":"กำลังตรวจสอบบัตรสมาชิก"}</span>{butterbear.error?<button type="button" className="qa-action" onClick={butterbear.reload}>ลองใหม่</button>:null}</div>:bbActive?<ButterbearMemberCard tier={member.current} year={year} displayName={displayName} cardNumber={cardNumber} birthdayDate={storedDOB} expiresAt={butterbear.state?.expiresAt||""} onCopy={()=>void copyCardNumber()}/>:<MemberCard tier={member.current} year={year} displayName={displayName} cardNumber={cardNumber} birthdayDate={storedDOB} onCopyNumber={()=>void copyCardNumber()}/> }</div>
       <div className="qa-v4-card-caption" role="status">{cardReady&&cardMetaReady?(copyMessage||(cardActive?"คลิกหมายเลขบัตรเพื่อคัดลอก":"เปิดใช้งานบัตรเพื่อรับหมายเลขบัตร")):""}</div>
       {cardReady&&bbActive?<div className="qa-v4-card-caption">SC-001 · วันที่ออกบัตร {bbDate(butterbear.state?.purchasedAt||"")} · วันหมดอายุ {bbDate(butterbear.state?.expiresAt||"")}</div>:null}</div>
@@ -199,11 +231,5 @@ export default function MemberJourney({ earned, year, displayName, balance, rewa
       {cardReady?<><div className="qa-v4-actions"><div className="qa-v4-active-card"><span>บัตรที่ใช้งาน :</span><strong>{activeName}</strong></div><button ref={benefitTrigger} className="qa-v4-pill qa-v4-gold qa-benefits-open" type="button" aria-haspopup="dialog" aria-expanded={benefitsOpen} onClick={()=>{setInitialPerk("checkin");setBenefitsOpen(true)}}><Art id="birthday"/>สิทธิ์พิเศษของบัตร <span>›</span></button><div className="qa-v4-card-actions"><button className="qa-v4-pill" disabled={!cardMetaReady} type="button" onClick={()=>window.dispatchEvent(new Event("qa:sparks-card-open"))}><svg className="qa-v4-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 3 7v5c0 5 4 8 9 10 5-2 9-5 9-10V7zM8 12l3 3 5-5"/></svg>{cardActive?"จัดการบัตร":"เปิดใช้งานบัตร"}</button><button className="qa-v4-pill" data-member-action="spark-transfer" disabled={!cardMetaReady} type="button" onClick={()=>window.dispatchEvent(new Event("qa:sparks-transfer-open"))}><svg className="qa-v4-line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7h17m-5-4 5 4-5 4M21 17H4m5-4-5 4 5 4"/></svg>โอน Sparks</button></div></div><div className="qa-v4-items" style={{"--n":perkItems.length} as React.CSSProperties} aria-label="สิทธิ์พิเศษของบัตร">{perkItems.map(item=><button key={item.id} type="button" data-perk-shortcut={item.id} className="qa-v4-item" aria-haspopup="dialog" onClick={()=>{setInitialPerk(item.id);setBenefitsOpen(true)}}><Art id={item.id}/><strong>{item.title}</strong><span className="qa-v4-value">{item.value}</span></button>)}</div></>:null}
       <details className="qa-v4-rules"><summary>เงื่อนไขคะแนนและระดับสมาชิก</summary><p>สะสม Sparks ได้ไม่จำกัด · LV.10 เริ่มที่ {number(SPARKS_TOP_LEVEL_POINTS)} คะแนนสะสมประจำปี · ยอด Sparks ที่ยังไม่ได้ใช้หมดอายุวันที่ 31 ธันวาคม เวลา 23:59 น. (เวลาไทย) · เริ่มนับคะแนนสะสมและระดับสมาชิกใหม่วันที่ 1 มกราคม</p></details></div>}
     {benefitsOpen&&!guideOpen&&cardReady?<ActiveCardBenefits initialItem={initialPerk} title="สิทธิ์พิเศษของบัตร" cardName={activeName} subtitle={"สิทธิประโยชน์เฉพาะสมาชิก QA Sparks "+member.current.name} special={bbActive} accent={member.current.color} items={perkItems} onClose={()=>setBenefitsOpen(false)} returnFocus={benefitTrigger.current} busy={giftBusy||butterbear.busy}/>:null}
-    {guideOpen&&selectedCollectionTier?<ActiveCardBenefits catalog title={"LV."+selectedCollectionTier.level+" "+selectedCollectionTier.name} cardName="MEMBERSHIP COLLECTION" subtitle={"สะสมตั้งแต่ "+number(selectedCollectionTier.min)+" Sparks / ปี"} accent={selectedCollectionTier.color} items={[
-      {id:"checkin",title:"Daily Check-in",value:checkinBonus[selectedCollectionTier.level-1]>0?"+"+checkinBonus[selectedCollectionTier.level-1]+" Sparks / วัน":"สิทธิ์พื้นฐาน",description:"โบนัสประจำวันตามระดับ เมื่อมีกิจกรรม Daily Check-in"},
-      {id:"birthday",title:"Birthday Gift",value:number(birthdayPoints[selectedCollectionTier.level-1])+" Sparks",description:"ของขวัญวันเกิดปีละครั้ง ตามระดับสมาชิกในวันที่กดรับ"},
-      {id:"discount",title:"Item Discount",value:memberDiscount(selectedCollectionTier.level)>0?memberDiscount(selectedCollectionTier.level)+"%":"ยังไม่ปลดล็อก",description:"ระบบส่วนลดรอเปิดใช้งาน",status:"รอเปิดใช้งาน"},
-      {id:"vip",title:"VIP Member",value:selectedCollectionTier.level>=6?"VIP Member":"ยังไม่ปลดล็อก",description:"สิทธิ์พิเศษ VIP อยู่ระหว่างเตรียมเปิดใช้งาน",status:"รอเปิดใช้งาน"}
-    ]} onClose={()=>setSelectedCollectionTier(null)}/>:null}
   </section>;
 }
