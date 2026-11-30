@@ -1,9 +1,9 @@
-import React,{useEffect,useRef,useState} from "react";
+import React,{useLayoutEffect,useRef,useState} from "react";
 import crabMarkup from "./crabColorMemoryMarkup.js";
 type Props={username:string;sessionId:string};
 export default function CrabColorMemoryGame({username,sessionId}:Props){
  const frame=useRef<HTMLIFrameElement>(null),[height,setHeight]=useState(1050);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   let active=true;
   const listener=async(event:MessageEvent)=>{
    const win=frame.current?.contentWindow;if(!win||event.source!==win||event.origin!=="null")return;

@@ -1,126 +1,73 @@
-import React,{useCallback,useEffect,useState} from "react";
+import React,{useCallback,useEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
+import MiningBoostArt from "./MiningBoostArt";
 import "./sparksMining.css";
-
-type MineState={ok:boolean;day:string;open:boolean;claimedToday:boolean;
-  amount:number;available:boolean;opensAt:string;closesAt:string;timeZone:string;boostOwned:number;boostBoughtToday:number;boostPrice:number};
-type MineResult={ok:boolean;alreadyApplied:boolean;day:string;amount:number;balance:number;boostUsed?:boolean};
-const points=(value:number)=>new Intl.NumberFormat("th-TH").format(value);
-function bangkokHour(ms:number){
-  const parts=new Intl.DateTimeFormat("en-GB",{
-    timeZone:"Asia/Bangkok",hour:"2-digit",hourCycle:"h23",
-  }).formatToParts(new Date(ms));
-  return Number(parts.find(part=>part.type==="hour")?.value||0);
-}
+type MineState={day:string;open:boolean;available:boolean;claimedToday:boolean;dailyLimit:number;used:number;remaining:number;amount:number;balance:number;boostOwned:number;boostBoughtToday:number;boostPrice:number};
+type MineResult=MineState&{reward:number;alreadyApplied:boolean;boostUsed:boolean};
+const points=(n:number)=>new Intl.NumberFormat("th-TH").format(n);
 export function miningWindowOpen(ms:number){
-  const hour=bangkokHour(ms);
-  return hour>=14&&hour<16;
+ const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms)).find(p=>p.type==="hour")?.value);
+ return hour>=14&&hour<16;
 }
-function MineArt({opened=false}:{opened?:boolean}){
-  return <svg className="qa-mining-art" viewBox="0 0 350 180" role="img" aria-label="ภาพเหมืองแร่และคริสตัล Sparks">
-    <defs>
-      <linearGradient id="mine-rocks" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#4c3c68"/><stop offset="1" stopColor="#191a36"/></linearGradient>
-      <linearGradient id="mine-gem" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d8fffe"/><stop offset=".6" stopColor="#73d6ef"/><stop offset="1" stopColor="#5687f8"/></linearGradient>
-      <radialGradient id="mine-shine"><stop stopColor="#ffde82" stopOpacity=".5"/><stop offset="1" stopColor="#f8d680" stopOpacity="0"/></radialGradient>
-    </defs>
-    <rect width="350" height="180" rx="20" fill="#171630"/>
-    <circle cx="187" cy="105" r="100" fill="url(#mine-shine)"/>
-    <path d="M0 138L55 78 100 116 151 53 207 108 245 70 350 145V180H0Z" fill="#3e3557"/>
-    <path d="M0 158L67 118 107 145 161 89 236 153 287 106 350 139V180H0Z" fill="url(#mine-rocks)"/>
-    <path d="M146 158L174 99 210 91 231 125 201 163Z" fill="#6b547e" stroke="#9e83bb" strokeWidth="3"/>
-    <path d="M178 98L207 91 225 118 203 153 166 144Z" fill="url(#mine-gem)" stroke="#cbffff" strokeWidth="3"/>
-    <path d="M178 98L196 123 166 144M207 91L196 123 203 153M196 123L225 118" fill="none" stroke="#f2ffff" strokeWidth="2" opacity=".7"/>
-    <g className="qa-mining-pickaxe" transform="translate(72 29) rotate(-30 55 55)">
-      <rect x="51" y="30" width="12" height="103" rx="5" fill="#d8a66c" stroke="#7a493d" strokeWidth="3"/>
-      <path d="M9 50Q34 7 88 23Q111 29 126 51Q95 38 64 42Q35 36 9 50Z" fill="#d5d6e5" stroke="#69718d" strokeWidth="5"/>
-    </g>
-    {[48,129,262,309].map((x,i)=><path key={x} d={"M"+x+" "+(33+i*18)+"l5 11 11 4-11 4-5 11-5-11-11-4 11-4Z"} fill="#ffdc7e" opacity=".8"/>)}
-    {opened?<text x="175" y="34" textAnchor="middle" fontSize="18" fontWeight="900" fill="#fff0a2">ค้นพบ Sparks!</text>:null}
-  </svg>;
-}
+const image="/games/crystal-ice-cavern.webp";
+type Choice="all"|"one"|"skip"|null;
 export default function SparksMining({username,sessionId,active}:{username:string;sessionId:string;active:boolean}){
-  const [time,setTime]=useState(()=>Date.now());
-  const [isOpen,setIsOpen]=useState(false);
-  const [state,setState]=useState<MineState|null>(null);
-  const [result,setResult]=useState<MineResult|null>(null);
-  const [loading,setLoading]=useState(false);
-  const [working,setWorking]=useState(false);
-  const [useBoost,setUseBoost]=useState(false);
-  const [error,setError]=useState("");
-  const inside=active&&miningWindowOpen(time);
-  useEffect(()=>{
-    if(!active)return;
-    const tick=()=>setTime(Date.now());
-    const timer=window.setInterval(tick,5000);
-    window.addEventListener("focus",tick);
-    return()=>{window.clearInterval(timer);window.removeEventListener("focus",tick);};
-  },[active]);
-  useEffect(()=>{if(!inside)setIsOpen(false);},[inside]);
-  const request=useCallback(async(action:"mining-state"|"mining-dig",boost=false)=>{
-    const response=await fetch("/api/sparks-admin",{
-      method:"POST",cache:"no-store",credentials:"same-origin",
-      headers:{"content-type":"application/json"},
-      body:JSON.stringify({action,actorUsername:username,sessionId,useBoost:boost}),
-    });
-    const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw Error(String(data.error||"ไม่สามารถติดต่อเหมืองแร่ได้"));
-    return data;
-  },[username,sessionId]);
-  const openMine=async()=>{
-    setIsOpen(true);setError("");setResult(null);setState(null);setUseBoost(false);setLoading(true);
-    try{setState(await request("mining-state") as MineState);}
-    catch(e){setError(e instanceof Error?e.message:"โหลดข้อมูลไม่สำเร็จ");}
-    finally{setLoading(false);}
-  };
-  const dig=async()=>{
-    if(working||!state?.available)return;
-    setWorking(true);setError("");
-    try {
-      const prize=await request("mining-dig",useBoost) as MineResult;
-      setResult(prize);
-      setState(previous=>previous?{...previous,available:false,claimedToday:true,amount:prize.amount,boostOwned:previous.boostOwned-(prize.boostUsed?1:0)}:previous);
-      if(!prize.alreadyApplied)window.dispatchEvent(new Event("qa:sparks-updated"));
-    }catch(e){
-      setError(e instanceof Error?e.message:"ขุดเหมืองไม่สำเร็จ");
-      try{setState(await request("mining-state") as MineState);}catch{/* Preserve the original error. */}
-    }finally{setWorking(false);}
-  };
-  if(!inside)return null;
-  return <>
-    <button type="button" className="qa-mining-float" aria-label="กิจกรรมขุดเหมือง QA Sparks เปิดถึง 16:00 น." title="เหมืองแร่ · 14:00–16:00" onClick={()=>void openMine()}>
-      <span className="qa-mining-glow" aria-hidden="true"/>
-      <svg viewBox="0 0 48 48" width="29" height="29" aria-hidden="true" fill="none">
-        <path d="M26 14l4 4-17 22-6-5 19-21Z" fill="#dcaa6a" stroke="#ffe3b3" strokeWidth="2"/>
-        <path d="M8 19Q22 0 40 16L31 13 23 18 14 17Z" fill="#d7ebff" stroke="#6586b9" strokeWidth="2"/>
-        <path d="M35 29l5-9 5 9-5 9Z" fill="#82e9ff" stroke="#cbffff" strokeWidth="2"/>
-      </svg>
-      <span className="qa-mining-float-label">ขุดแร่</span>
-    </button>
-    {isOpen?<div className="qa-mining-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setIsOpen(false);}}>
-      <section className="qa-mining-dialog" role="dialog" aria-modal="true" aria-labelledby="qa-mining-title">
-        <button type="button" className="qa-mining-close" aria-label="ปิดเหมืองแร่" onClick={()=>setIsOpen(false)}>×</button>
-        <div className="qa-mining-eyebrow">QA SPARKS · DAILY MINING</div>
-        <h2 id="qa-mining-title">เหมืองแร่ Sparks</h2>
-        <p className="qa-mining-intro">ขุดได้ 1 ครั้งต่อวัน · เปิดทุกวัน 14:00–16:00 น. (เวลาไทย)</p>
-        <MineArt opened={Boolean(result||state?.claimedToday)}/>
-        <div className="qa-mining-maximum">สุ่มรับ 1–1,500 Sparks · ยิ่งรางวัลสูง ยิ่งมีโอกาสพบน้อย</div>
-        {loading?<p role="status" className="qa-mining-notice">กำลังตรวจสอบสิทธิ์ขุดเหมือง...</p>:
-          state?.claimedToday?<div className="qa-mining-won" role="status">
-            <small>{result?.alreadyApplied?"รายการนี้ได้รับรางวัลแล้ว":"ขุดเหมืองวันนี้สำเร็จ"}</small>
-            <strong>+{points(result?.amount??state.amount)} Sparks</strong>
-            <span>กลับมาขุดใหม่ได้ในวันถัดไป เวลา 14:00 น.</span>
-          </div>:
-          <div className="qa-mining-available">เหลือสิทธิ์ขุดเหมืองวันนี้ 1 ครั้ง</div>}
-        {!loading&&!state?.claimedToday?<label style={{display:"flex",gap:10,alignItems:"center",padding:"10px 12px",border:"1px solid #bda6da",borderRadius:12,margin:"12px 0"}}>
-          <input type="checkbox" checked={useBoost} disabled={working||!state?.boostOwned} onChange={event=>setUseBoost(event.target.checked)}/>
-          <span><strong>ใช้ Mining Lucky Boost +40%</strong><small style={{display:"block"}}>คงเหลือ {state?.boostOwned??0} ชิ้น · เพิ่มโอกาสรางวัลระดับสูง 40%</small></span>
-        </label>:null}
-        {result?.boostUsed?<p role="status">ใช้ Mining Lucky Boost 1 ชิ้นแล้ว</p>:null}
-        {error?<p role="alert" className="qa-mining-error">{error}</p>:null}
-        <button type="button" className="qa-mining-action"
-          disabled={loading||working||!state?.available}
-          onClick={()=>void dig()}>{working?"กำลังขุดเหมือง...":state?.claimedToday?"รับรางวัลวันนี้แล้ว":"ขุดเหมืองรับ Sparks"}</button>
-        <p className="qa-mining-footnote">รางวัลจะเข้ากระเป๋า QA Sparks โดยอัตโนมัติ พร้อมบันทึกประวัติรายการ</p>
-      </section>
-    </div>:null}
-  </>;
+ const [time,setTime]=useState(Date.now),[open,setOpen]=useState(false),[state,setState]=useState<MineState|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[choice,setChoice]=useState<Choice>(null),[panel,setPanel]=useState<"choose"|"inventory"|null>(null),[sound,setSound]=useState(true),[reward,setReward]=useState<number|null>(null),[aim,setAim]=useState({x:50,y:70}),[impact,setImpact]=useState(false);
+ const lock=useRef(false),generation=useRef(0),latest=useRef<MineState|null>(null),icon=useRef<HTMLButtonElement>(null),frame=useRef<HTMLDivElement>(null),audio=useRef<AudioContext|null>(null),img=useRef<HTMLDivElement>(null),soundRef=useRef(true);
+ const inside=active&&miningWindowOpen(time);
+ const put=(next:MineState)=>{latest.current=next;setState(next)};
+ const request=useCallback(async(action:string,fields:Record<string,unknown>={})=>{
+ const response=await fetch("/api/sparks-admin",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action,actorUsername:username,sessionId,...fields})});
+ const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(String(data.error||"ไม่สามารถติดต่อเหมืองได้"));return data;
+ },[username,sessionId]);
+ const refresh=useCallback(async()=>{const next=await request("mining-state") as MineState;put(next);return next;},[request]);
+ useEffect(()=>{if(!active)return;const tick=()=>setTime(Date.now());const id=window.setInterval(tick,5000);window.addEventListener("focus",tick);return()=>{clearInterval(id);window.removeEventListener("focus",tick)}},[active]);
+ useEffect(()=>{if(!inside){setOpen(false);setPanel(null);setChoice(null);return;}if(username&&sessionId)void refresh().catch(()=>{});},[inside,refresh,username,sessionId]);
+ useEffect(()=>{if(!inside)return;const listener=()=>{if(!lock.current)void refresh().catch(()=>{})};window.addEventListener("focus",listener);window.addEventListener("qa:sparks-updated",listener);return()=>{window.removeEventListener("focus",listener);window.removeEventListener("qa:sparks-updated",listener)}},[inside,refresh]);
+ const tone=(f:number,d:number,delay=0,type:OscillatorType="sine",vol=.05)=>{
+ if(!soundRef.current)return;try{const ctx=audio.current||(audio.current=new AudioContext());void ctx.resume().catch(()=>{});const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+d+.01)}catch{}
+ };
+ const hitSound=()=>{tone(180,.12,0,"triangle",.09);tone(1120,.12,.04,"triangle",.035);tone(1780,.18,.07,"sine",.025);if(!soundRef.current)return;try{const ctx=audio.current;if(!ctx)return;const length=Math.floor(ctx.sampleRate*.16),buf=ctx.createBuffer(1,length,ctx.sampleRate),data=buf.getChannelData(0);for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/length,2);const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();src.buffer=buf;filter.type="bandpass";filter.frequency.value=1400;gain.gain.value=.12;src.connect(filter).connect(gain).connect(ctx.destination);src.start()}catch{}};
+ const winSound=(high:boolean)=>{tone(high?880:620,.15);tone(high?1170:810,.2,.12,"triangle");tone(high?1560:980,.28,.24)};
+ const showMine=async()=>{setOpen(true);setError("");setReward(null);setChoice(null);setPanel(null);setLoading(true);try{const next=await refresh();if(next.available&&next.boostOwned>0)setPanel("choose")}catch(e){setError(e instanceof Error?e.message:"โหลดข้อมูลไม่สำเร็จ")}finally{setLoading(false)}};
+ const close=()=>{if(lock.current)return;generation.current++;setOpen(false);setPanel(null);setChoice(null);setReward(null)};
+ useEffect(()=>{if(!open)return;const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!lock.current){if(panel)setPanel(null);else close()}};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[open,panel]);
+ const fly=()=>{const from=frame.current?.getBoundingClientRect(),to=icon.current?.getBoundingClientRect();if(!from||!to)return;const node=document.createElement("span");node.className="qa-ice-fly";node.textContent="ϟ";node.style.left=from.left+from.width/2+"px";node.style.top=from.top+from.height/2+"px";document.body.appendChild(node);const anim=node.animate([{opacity:1,transform:"translate(-50%,-50%) scale(1.2)"},{opacity:1,transform:"translate("+ (to.left+to.width/2-from.left-from.width/2)+"px,"+(to.top+to.height/2-from.top-from.height/2)+"px) scale(.28)"}],{duration:800,easing:"cubic-bezier(.2,.6,.2,1)"});anim.onfinish=()=>node.remove();anim.oncancel=()=>node.remove()};
+ const dig=async()=>{
+ const current=latest.current;if(lock.current||!current?.available||!inside||panel||loading)return;
+ if(current.boostOwned>0&&choice===null){setPanel("choose");return}
+ lock.current=true;setBusy(true);setError("");setReward(null);setImpact(true);hitSound();
+ const boosted=current.boostOwned>0&&(choice==="all"||choice==="one"),token=generation.current;
+ try{const result=await request("mining-dig",{useBoost:boosted,day:current.day,round:current.used+1}) as MineResult;
+ put(result);if(!result.alreadyApplied){setReward(result.reward);winSound(result.reward>=750);fly();window.dispatchEvent(new Event("qa:sparks-updated"))}
+ await new Promise(resolve=>setTimeout(resolve,result.alreadyApplied?0:950));if(token!==generation.current)return;
+ const next=await refresh().catch(()=>result);
+ if(choice!=="all"||!next.boostOwned)setChoice(null);
+ if(next.available&&next.boostOwned>0&&choice!=="all")setPanel("choose");
+ }catch(e){setError(e instanceof Error?e.message:"ขุดไม่สำเร็จ");await refresh().catch(()=>{});setChoice(null)}
+ finally{lock.current=false;setBusy(false);setImpact(false)}
+ };
+ const buy=async()=>{if(lock.current||!latest.current||latest.current.boostBoughtToday>=3)return;if(!window.confirm("ซื้อ Mining Lucky Boost 1 ชิ้น ราคา 25 Sparks?"))return;lock.current=true;setBusy(true);setError("");try{await request("mining-boost-buy");const next=await refresh();setChoice(null);if(next.available&&next.boostOwned>0)setPanel("choose");window.dispatchEvent(new Event("qa:sparks-updated"))}catch(e){setError(e instanceof Error?e.message:"ซื้อ Item ไม่สำเร็จ");await refresh().catch(()=>{})}finally{lock.current=false;setBusy(false)}};
+ const choose=(v:Choice)=>{setChoice(v);setPanel(null)};
+ const move=(e:React.MouseEvent<HTMLDivElement>)=>{const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;setAim({x:x*100,y:y*100});if(img.current&&!busy)img.current.style.transform="translate("+((.5-x)*6)+"px,"+((.5-y)*4)+"px) scale(1.008)"};
+ if(!inside)return null;
+ return createPortal(<><button type="button" ref={icon} className={"qa-mining-float qa-ice-float"+(open?" qa-ice-float-playing":"")} aria-label="ขุดเหมืองคริสตัล" title="ขุดเหมือง · 14:00–16:00" disabled={open} onClick={()=>void showMine()}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>ขุดเหมือง {state?.remaining??"…"}</span></button>
+ {open&&<div className="qa-mining-overlay qa-ice-overlay"><section className="qa-mining-dialog qa-ice-dialog" role="dialog" aria-modal="true" aria-label="Crystal Ice Cavern">
+ <header className="qa-ice-top"><strong>ϟ QA Sparks · Crystal Ice Cavern</strong><div><button type="button" onClick={()=>{soundRef.current=!sound;setSound(!sound)}}>เสียง: {sound?"เปิด":"ปิด"}</button><button type="button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frame.current?.requestFullscreen?.().catch(()=>{})}}>เต็มจอ</button><button type="button" disabled={busy} onClick={close}>ปิด ×</button></div></header>
+ <div className="qa-ice-frame" ref={frame}><div className="qa-ice-scene" onMouseMove={move} onMouseLeave={()=>{if(img.current)img.current.style.transform="none"}} onDoubleClick={e=>{if(!(e.target as HTMLElement).closest("button"))void dig()}}>
+ <div className={"qa-ice-bg"+(impact?" qa-ice-hit":"")} ref={img} style={{backgroundImage:"url("+image+")"}}/>
+ <div className="qa-ice-aim" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true">⌖</div>
+ {impact&&<div className="qa-ice-debris" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true"><span className="qa-ice-pick">⛏</span>{Array.from({length:12},(_,i)=><i key={i} style={{"--dx":Math.cos(i*Math.PI/6)*(36+(i%3)*17)+"px","--dy":Math.sin(i*Math.PI/6)*(36+(i%3)*17)+"px","--rotation":i*41+"deg"} as React.CSSProperties}/>)}</div>}
+ </div>
+ <div className="qa-ice-hud qa-ice-rights"><span>สิทธิ์ขุดวันนี้</span><strong>{loading?"…":state?.remaining??"—"} / {state?.dailyLimit||"—"} ครั้ง</strong><div className="qa-ice-crystals">{Array.from({length:state?.dailyLimit||3},(_,i)=><span key={i} style={{opacity:i<(state?.remaining||0)?1:.25}}>◆</span>)}</div><small>14:00–16:00 น.</small></div>
+ <div className="qa-ice-hud qa-ice-wallet"><span>ϟ SPARKS WALLET</span><strong>{state?points(state.balance):"—"}</strong><small>ได้รับวันนี้ +{points(state?.amount||0)}</small></div>
+ <div className="qa-ice-hud qa-ice-controls"><b>การควบคุม</b><span>ดับเบิลคลิก · ขุดคริสตัล</span><span>เลื่อนเมาส์ · ขยับมุมภาพ</span><small>คลิกครั้งเดียวไม่เสียสิทธิ์</small></div>
+ <button type="button" className="qa-ice-hud qa-ice-inventory" onClick={()=>setPanel("inventory")} disabled={busy||loading}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>Mining Lucky Boost<strong>+40%</strong><small>มีอยู่ {state?.boostOwned??0} ชิ้น</small><small>กดรูปเพื่อซื้อ / จัดการ</small></span></button>
+ <div className="qa-ice-hud qa-ice-corner"><button onClick={()=>{soundRef.current=!sound;setSound(!sound)}}>{sound?"เสียงเปิด":"เสียงปิด"}</button><button onClick={close} disabled={busy}>ปิด</button></div>
+ <div className="qa-ice-bottom"><button type="button" className="qa-mining-action" disabled={busy||loading||!state?.available||!!panel} onClick={()=>void dig()}>ขุดคริสตัลใกล้สุด</button><span role="status">{loading?"กำลังตรวจสอบสิทธิ์…":busy?"กำลังขุด…":state?.claimedToday?"ขุดครบแล้ว · +"+points(state.amount)+" Sparks":choice==="all"?"ใช้ Lucky Boost ต่อเนื่อง":choice==="one"?"ใช้ Lucky Boost 1 ชิ้น":choice==="skip"?"ขุดโดยไม่ใช้ Item":"พร้อมขุด · ดับเบิลคลิก"}</span></div>
+ {reward!==null&&<div className="qa-ice-reward" key={(state?.used||0)+":"+reward}>ϟ +{points(reward)} Sparks</div>}
+ {error&&<div className="qa-ice-error" role="alert">{error}</div>}
+ {panel&&<div className="qa-ice-panel"><section className="qa-ice-card" role="dialog" aria-label="Mining Lucky Boost"><button className="qa-ice-close" onClick={()=>setPanel(null)} disabled={busy}>×</button><h2>Mining Lucky Boost +40%</h2><p>{panel==="choose"?"ต้องการใช้ Item ทั้งหมดที่มีสำหรับการขุดวันนี้ไหม?":"กดรูป Item เพื่อซื้อเพิ่ม"}</p><p>คงเหลือ {state?.boostOwned??0} ชิ้น · ซื้อวันนี้ {state?.boostBoughtToday??0}/3</p><div className="qa-ice-slots">{Array.from({length:Math.max(3,state?.boostOwned||0)},(_,i)=>{const owned=i<(state?.boostOwned||0);return <button type="button" key={i} className={owned?"owned":"empty"} disabled={busy||(!owned&&(state?.boostBoughtToday??3)>=3)||(owned&&panel==="inventory"&&!state?.available)} onClick={()=>owned?choose("one"):void buy()}><MiningBoostArt/><small>{owned?"พร้อมใช้":"ϟ 25 Sparks"}</small></button>})}</div>
+ {state?.available&&!!state.boostOwned&&<div className="qa-ice-choices"><button type="button" onClick={()=>choose("all")} disabled={busy}>ใช้ทั้งหมด ({Math.min(state.boostOwned,state.remaining)} ครั้ง)</button><button type="button" onClick={()=>choose("one")} disabled={busy}>ใช้ 1 ชิ้น</button><button type="button" onClick={()=>choose("skip")} disabled={busy}>ไม่ใช้ Item</button></div>}<small>หัก 1 ชิ้นเมื่อขุดสำเร็จเท่านั้น · Item ที่ไม่ได้ใช้จะเก็บไว้</small>{error&&<p role="alert">{error}</p>}</section></div>}
+ </div></section></div>}</>,document.body);
 }

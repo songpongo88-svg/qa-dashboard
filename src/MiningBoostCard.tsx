@@ -20,7 +20,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
   const owned=state?.boostOwned||0;
   if(mode==="inventory"&&(!state||owned<1))return null;
   const buy=async()=>{
-    if(busy||!state||state.boostBoughtToday>=2)return;
+    if(busy||!state||state.boostBoughtToday>=3)return;
     setBusy(true);setError("");setNotice("");
     try{
       const data=await request("mining-boost-buy");
@@ -36,7 +36,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
       <span className="qa-sparks-mini-art"><MiningBoostArt/>{mode==="inventory"?<span className="qa-sparks-mini-quantity">×{owned}</span>:owned>0?<span className="qa-sparks-owned-chip">มี {owned} ชิ้น</span>:null}</span>
       <strong className="qa-sparks-mini-name">Mining Lucky Boost +40%</strong>
       <span className="qa-sparks-mini-value">{mode==="inventory"?owned+" ชิ้น":
-        <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 2 ครั้ง/วัน</small></span>}</span>
+        <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 3 ครั้ง/วัน</small></span>}</span>
     </button>
     {open&&typeof document!=="undefined"?createPortal(
       <div className="qa-mb-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setOpen(false);}}>
@@ -65,7 +65,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
               <section className="qa-mb-section">
                 <h3>✦ วิธีใช้งาน</h3>
                 <div className="qa-mb-steps">
-                  <div><b>1</b><span>ซื้อไอเทมจาก Reward Center และเก็บไว้ใน My Items</span></div>
+                  <div><b>1</b><span>ซื้อไอเทมจาก Reward Center หรือหน้าเหมือง และเก็บไว้ใน My Items</span></div>
                   <div><b>2</b><span>เข้าเหมืองแร่ช่วงเวลา 14:00–16:00 น.</span></div>
                   <div><b>3</b><span>เลือก “ใช้ Mining Lucky Boost” ก่อนกดขุด</span></div>
                   <div><b>4</b><span>ขุดสำเร็จจึงหักไอเทม 1 ชิ้น</span></div>
@@ -74,14 +74,14 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
             </div>
             <div className="qa-mb-stats">
               <div className="qa-mb-stat"><span>ราคาไอเทม</span><strong>25 Sparks / ชิ้น</strong></div>
-              <div className="qa-mb-stat"><span>ซื้อได้สูงสุด</span><strong>2 ครั้ง / วัน</strong></div>
+              <div className="qa-mb-stat"><span>ซื้อได้สูงสุด</span><strong>3 ครั้ง / วัน</strong></div>
               <div className="qa-mb-stat"><span>เวลาเปิดเหมือง</span><strong>14:00–16:00 น.</strong></div>
             </div>
             <ul className="qa-mb-rules">
               <li>ซื้อครั้งละ 1 ชิ้น รีเซ็ตสิทธิ์ซื้อเวลา 00:00 น. (เวลาไทย)</li>
               <li>สะสมไอเทมได้ไม่จำกัด และไม่มีวันหมดอายุ</li>
               <li>ใช้ได้ 1 ชิ้นต่อการขุด 1 ครั้ง ห้ามใช้ซ้อน</li>
-              <li>ขุดได้วันละ 1 ครั้ง รางวัลปกติยังอยู่ที่ 1–1,500 Sparks</li>
+              <li>สุ่มสิทธิ์ขุดวันละ 1–3 ครั้ง รางวัลปกติยังอยู่ที่ 1–1,500 Sparks</li>
               <li>Admin คืน 25 Sparks ได้เฉพาะไอเทมที่ยังไม่ได้ใช้</li>
             </ul>
             {notice?<div className="qa-mb-alert" role="status">{notice}</div>:null}
@@ -90,10 +90,10 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
           <footer className="qa-mb-footer">
             <div className="qa-mb-owned">
               <span>My Items <strong>{owned} ชิ้น</strong></span>
-              <span>ซื้อวันนี้ <strong>{state?.boostBoughtToday??"—"}/2 ครั้ง</strong></span>
+              <span>ซื้อวันนี้ <strong>{state?.boostBoughtToday??"—"}/3 ครั้ง</strong></span>
             </div>
-            {mode==="reward"?<button type="button" className="qa-mb-buy" disabled={busy||!state||state.boostBoughtToday>=2} onClick={()=>void buy()}>
-              {busy?"กำลังซื้อ...":state&&state.boostBoughtToday>=2?"ซื้อครบ 2 ครั้งแล้ว":"ซื้อไอเทม 25 Sparks"}
+            {mode==="reward"?<button type="button" className="qa-mb-buy" disabled={busy||!state||state.boostBoughtToday>=3} onClick={()=>void buy()}>
+              {busy?"กำลังซื้อ...":state&&state.boostBoughtToday>=3?"ซื้อครบ 3 ครั้งแล้ว":"ซื้อไอเทม 25 Sparks"}
             </button>:<button className="qa-mb-buy" type="button" onClick={()=>setOpen(false)}>ปิดรายละเอียด</button>}
           </footer>
         </section>

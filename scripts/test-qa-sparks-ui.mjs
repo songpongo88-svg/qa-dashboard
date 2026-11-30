@@ -13,6 +13,7 @@ import { getTypingReliefPricing } from "../src/typingReliefPricing.mjs";
 import { historyArtworkKey } from "../src/sparksItemHistory.mjs";
 for(const [entry,expected] of [
  [{source:"mini-game-mining",amount:128},"mining"],
+ [{source:"mini-game-crab-color",amount:28},"game"],
  [{source:"daily-checkin-phase2",title:"Daily Check-in Reward",amount:50},"check"],
  [{source:"christmas-lucky-draw",amount:-2},"christmas"],
  [{source:"christmas-lucky-draw",amount:100},"christmas"],
