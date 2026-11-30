@@ -360,7 +360,7 @@ async function findProfileByUsername(username, {qaSessionOnly=false}={}) {
 async function canReceiveScheduledAward(username) {
   try {
     const profile=await findProfileByUsername(username,{qaSessionOnly:true});
-    return normalize(profile.username)===normalize(username) && !isSuspendedProfile(profile);
+    return normalize(profile.username)===normalize(username) && normalize(profile.status)==="active" && !isSuspendedProfile(profile);
   } catch(error) {
     if(Number(error?.status)===404)return false;
     throw error; // Never settle a prize from a stale or unavailable source.
@@ -1418,7 +1418,8 @@ function toHistory(doc) {
   };
 }
 function listUsers(forceRefresh = false) {
-  return cachedAdminRead("list", loadUsers, forceRefresh);
+  // Status is authorization data, not a cached directory snapshot.
+  return loadUsers();
 }
 async function loadUsers() {
   const [profilePages, walletPages] = await Promise.all([
@@ -1856,7 +1857,7 @@ const snakes=createSnakesService({firestoreRequest,readDoc,recordValue,path,upda
   findProfileByUsername,isSuspendedProfile});
 const hiddenTreasure=createHiddenTreasureService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
-const announcementShield=createAnnouncementShieldService({firestoreRequest,readDoc,recordValue,path,
+const announcementShield=createAnnouncementShieldService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,
   updateWrite,createWrite,listCollection,walletDocumentPath,spendableBalance,currentMemberYear});
 const typingReliefCloud=createTypingReliefCloudService({firestoreRequest,readDoc,recordValue,path,
   updateWrite,createWrite,listCollection,walletDocumentPath,walletKey,
@@ -1977,11 +1978,8 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       return res.status(200).json(await takeThankYouSupportPopup(body));
     }
     if (["auto-pass-state","auto-pass-claim-free","auto-pass-buy","auto-pass-use"].includes(body.action)) {
-      let actor,quotaReadFallback=false;
-      try{actor=await authorizeRewardUser(body,{qaAccess:body.action==="auto-pass-state"||body.action==="auto-pass-use"});}catch(error){
-        if(body.action!=="auto-pass-state"||process.env.SPARKS_DATA_BACKEND!=="supabase"||Number(error?.status)!==429||!verifySparksReadGrant(body.readGrant,body.actorUsername,body.sessionId))throw error;
-        actor={username:safeUsername(body.actorUsername),displayName:safeUsername(body.actorUsername)};quotaReadFallback=true;
-      }
+      const actor=await authorizeRewardUser(body,{qaAccess:body.action==="auto-pass-state"||body.action==="auto-pass-use"});
+      const quotaReadFallback=false;
       const result=body.action==="auto-pass-state"?await autoPass.state(actor)
         :body.action==="auto-pass-claim-free"?await autoPass.claimFree(actor)
         :body.action==="auto-pass-buy"?await autoPass.purchase(body,actor)
@@ -2033,16 +2031,9 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       // Only wallet READ may use a recent proof of a previously verified QA
       // session, and only when Firestore explicitly reports quota exhaustion.
       // No read grant is accepted for prizes, deductions, games or admin actions.
-      let actor;
-      let quotaReadFallback=false;
-      try {
-        actor=await authorizeRewardUser(body);
-      } catch (error) {
-        if (body.action!=="sparks-cloud-wallet" || Number(error?.status)!==429
-            || !verifySparksReadGrant(body.readGrant, body.actorUsername, body.sessionId)) throw error;
-        actor={username:safeUsername(body.actorUsername),displayName:safeUsername(body.actorUsername)};
-        quotaReadFallback=true;
-      }
+      // Never read a wallet from an old grant when current account status cannot be checked.
+      const actor=await authorizeRewardUser(body);
+      const quotaReadFallback=false;
       const result=body.action==="sparks-cloud-wallet"
         ?await readSparksWalletForCloud(actor,body)
         :await claimSparksFirstLoginCloud(actor,body);
@@ -2195,11 +2186,12 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       const origin=String(req.headers?.origin||"");
       if(origin){let parsed;try{parsed=new URL(origin);}catch{fail("Invalid request origin",403);}
         if(parsed.protocol!=="https:"||parsed.host!==req.headers.host)fail("Profile sync origin mismatch",403);}
-      await authorizeAdmin(body,{qaSessionOnly:true});
+      await authorizeAdmin(body,{qaSessionOnly:body.sessionId!=="supabase-email-auth"});
       // Never accept account status or identity from the browser. Import only
       // the complete trusted Firebase profile snapshot, without credentials.
       const result=await runSparksProfileReconciliation();
       if(result?.ok!==true)fail("QA Sparks profile sync unavailable",503);
+      adminReadCache.clear();
       return res.status(200).json(result);
     }
     if (body.action === "qa-password-migrate-server") {
@@ -2270,17 +2262,8 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
     if (body.action === "timeline") {
       // Owner-only cross-user history: reuse the validated active roster and never
       // query Firebase for ledger records. A read grant is only a quota fallback.
-      const grant = process.env.SPARKS_DATA_BACKEND === "supabase"
-        ? verifySparksAdminReadGrant(body.adminReadGrant, body.actorUsername, body.sessionId)
-        : null;
-      let roster;
-      try {
-        await authorizeAdmin(body);
-        roster = grant?.users || (await listUsers()).users;
-      } catch (error) {
-        if (!grant || Number(error?.status) !== 429 || process.env.SPARKS_DATA_BACKEND !== "supabase") throw error;
-        roster = grant.users;
-      }
+      await authorizeAdmin(body);
+      const roster=(await listUsers(true)).users;
       const active = [...new Set((roster || [])
         .filter(u => !isSuspendedProfile(u))
         .map(u => normalize(u.username)).filter(Boolean))];
@@ -2306,10 +2289,7 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
     }
     if (body.action === "list" || body.action === "history") {
       const target = body.action === "history" ? safeUsername(body.targetUsername) : "";
-      const grant = process.env.SPARKS_DATA_BACKEND === "supabase"
-        ? verifySparksAdminReadGrant(body.adminReadGrant, body.actorUsername, body.sessionId)
-        : null;
-      try {
+      {
         const verifiedAdmin = await authorizeAdmin(body);
         const data = body.action === "list"
           ? await listUsers(body.forceRefresh === true)
@@ -2318,14 +2298,6 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
           ? issueSparksAdminReadGrant(data.users, verifiedAdmin.username, body.sessionId)
           : "";
         return res.status(200).json({ ...data, ...(newGrant ? { adminReadGrant: newGrant } : {}) });
-      } catch (error) {
-        // Never use a previous grant after a 403, invalid policy, or arbitrary
-        // backend failure. Only a confirmed Firebase quota interruption qualifies.
-        if (!grant || Number(error?.status) !== 429 || process.env.SPARKS_DATA_BACKEND !== "supabase") throw error;
-        const data = body.action === "list"
-          ? await loadUsersFromReadGrant(grant)
-          : await loadHistoryFromReadGrant(target, grant);
-        return res.status(200).json(data);
       }
     }
     const admin = await authorizeAdmin(body);

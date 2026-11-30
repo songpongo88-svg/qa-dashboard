@@ -191,7 +191,10 @@ export function createAnnouncementShieldService({
   let renewed=0,grace=0,expired=0,errors=0;
   for(const row of targets){
    try{
-    const res=await settleOne(String(row.username||"").trim().toLowerCase());
+    const username=String(row.username||"").trim().toLowerCase();
+    if(typeof db.canReceiveScheduledAward!=="function")err("Scheduled renewal eligibility unavailable",503);
+    if(!await db.canReceiveScheduledAward(username))continue;
+    const res=await settleOne(username);
     if(res.renewed)renewed++;if(res.grace)grace++;if(res.expired)expired++;
    }catch(e){errors++;console.error("Shield recurring payment failed",String(e?.message||e));}
   }

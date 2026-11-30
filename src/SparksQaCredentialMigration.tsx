@@ -20,7 +20,7 @@ export default function SparksQaCredentialMigration({actorUsername,sessionId}:{
  const [result,setResult]=useState<ImportResult|null>(null);
  const [error,setError]=useState("");
  const [message,setMessage]=useState("");
- const call=async(action:"qa-password-preflight"|"qa-password-migrate-server")=>{
+ const call=async(action:"qa-password-preflight"|"qa-password-migrate-server"|"sync-qa-sparks-profile-status")=>{
    if(busy)return;
    setBusy(true);setError("");setMessage("");
    if(action==="qa-password-preflight")setAudit(null);
@@ -60,7 +60,8 @@ export default function SparksQaCredentialMigration({actorUsername,sessionId}:{
          :String(body.error||body.code||"ตรวจสอบข้อมูลบัญชีไม่สำเร็จ");
        throw Error(detail+(typeof body.code==="string"?" (รหัส: "+body.code+")":""));
      }
-     if(action==="qa-password-preflight")
+     if(action==="sync-qa-sparks-profile-status")setMessage("ซิงก์สถานะบัญชี QA Sparks สำเร็จ · ตรวจสอบทั้งหมด "+Number(body.sourceCount||0)+" บัญชี");
+     else if(action==="qa-password-preflight")
        setMessage("ตรวจข้อมูล QA สดแล้ว: พร้อมย้าย "+body.ready+" บัญชี รอตั้งรหัสผ่าน "+body.pending.length+" บัญชี");
      else setMessage("Supabase Auth รับบัญชีเดิมสำเร็จ "+
        (Number(body.created||0)+Number(body.updated||0))+" บัญชี · "+
@@ -88,6 +89,8 @@ export default function SparksQaCredentialMigration({actorUsername,sessionId}:{
        {busy?"กำลังย้ายบัญชี...":"ตรวจและย้ายบัญชีที่พร้อมไป Supabase"}
      </button>
    </div>
+   <div className="sa-control-actions"><button type="button" className="sa-control-secondary" disabled={busy||!sessionId} onClick={()=>void call("sync-qa-sparks-profile-status")}>ซิงก์สถานะ Active / Suspended</button></div>
+   <p className="sa-control-description">ซิงก์เฉพาะสถานะบัญชีล่าสุด ไม่ย้ายรหัสผ่านหรือเปลี่ยนยอด Sparks</p>
    <details className="sa-control-details"><summary>รายละเอียดการย้ายบัญชี</summary><p>สำหรับเจ้าของระบบเท่านั้น · ส่งรหัสผ่านจาก Firebase ไปยัง Supabase ผ่านเซิร์ฟเวอร์ที่ยืนยันสิทธิ์เท่านั้น · ไม่เปลี่ยนคะแนน Sparks, Item หรือ History</p></details>
    {!sessionId ? <p role="alert" style={{fontSize:12,lineHeight:1.6,color:"#9e233d"}}>ไม่พบ QA Session สำหรับย้ายบัญชี ปุ่มจึงยังใช้ไม่ได้ กรุณา Login QA Dashboard ใหม่ด้วยบัญชีเจ้าของระบบ</p> : null}
    {audit?<p role="status" style={{fontSize:12,lineHeight:1.6}}>

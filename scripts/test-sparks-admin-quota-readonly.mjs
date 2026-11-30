@@ -72,21 +72,17 @@ try{
   firebaseExhausted=true;
   const withGrant={adminReadGrant:first.value.adminReadGrant};
   const fallback=await call("list",withGrant);
-  assert.equal(fallback.code,200,JSON.stringify(fallback.value));
-  assert.equal(fallback.value.readOnlyFallback,true);
-  assert.equal(fallback.value.users.find(x=>x.username==="activeuser").balance,420);
+  assert.equal(fallback.code,429,"an old admin read grant must not bypass current account checks");
   const history=await call("history",{...withGrant,targetUsername:"ActiveUser"});
-  assert.equal(history.code,200,JSON.stringify(history.value));
-  assert.equal(history.value.readOnlyFallback,true);
-  assert.ok(Array.isArray(history.value.history));
-  assert.equal((await call("history",{...withGrant,targetUsername:"Suspended"})).code,403);
+  assert.equal(history.code,429);
+  assert.equal((await call("history",{...withGrant,targetUsername:"Suspended"})).code,429);
   assert.equal((await call("list",{adminReadGrant:"forged"})).code,429);
   assert.equal((await call("list",{...withGrant,sessionId:"different-session-id"})).code,429);
   assert.equal((await call("adjust",{...withGrant,targetUsername:"ActiveUser",operation:"add",amount:1,
     reason:"Not allowed during quota",requestId:"quota-test-adjust-123456"})).code,429);
   assert.equal(bridgeWrites,0,"grace grant must not bypass QA checks for mutations");
-  assert.ok(bridgeReads>=3);
-  console.log("PASS Sparks Admin: verified roster keeps Supabase wallet/history readable during Firebase quota; grants cannot authorize writes or suspended targets");
+  assert.ok(bridgeReads>=1);
+  console.log("PASS Sparks Admin: stale grants cannot authorize wallet/history reads or writes during quota");
 }finally{
   globalThis.fetch=oldFetch;
   for(const [k,v] of Object.entries(saved))if(v===undefined)delete process.env[k];else process.env[k]=v;

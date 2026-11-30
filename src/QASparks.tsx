@@ -108,8 +108,23 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
         }
       }).catch(()=>{if(current)setVerifiedActor(null);})
       .finally(()=>{if(current)setAuthBootstrap("done");});
-    return()=>{current=false};
-  },[active,normalizedSparksUser]);
+    // Supabase-only revalidation, never a Firestore polling loop. Close an
+    // already-open view after the server revokes the account entitlement.
+    const revalidate=async()=>{
+      if(document.visibilityState==="hidden")return;
+      try{
+        const response=await fetch("/api/sparks-auth",{credentials:"same-origin",cache:"no-store"});
+        if(!current)return;
+        if(response.status===401||response.status===403){
+          setVerifiedActor(null);invalidateSparksAccount(username);
+          try{sessionStorage.removeItem("qa:sparks:verified-read-grant:v1");}catch{}
+        }else if(response.ok){const data=await response.json();if(current&&data?.actor?.username?.toLowerCase()===normalizedSparksUser&&data.actor.status==="Active")setVerifiedActor(data.actor);}
+      }catch{/* Temporary network failure is not proof of suspension; APIs still check each request. */}
+    };
+    const timer=emailAuthEnabled&&!verifiedSparksActor?window.setInterval(()=>void revalidate(),60_000):undefined;
+    if(timer!==undefined)window.addEventListener("focus",revalidate);
+    return()=>{current=false;if(timer!==undefined){window.clearInterval(timer);window.removeEventListener("focus",revalidate);}};
+  },[active,normalizedSparksUser,emailAuthEnabled,Boolean(verifiedSparksActor)]);
   const [itemShelf,setItemShelf] = useState<"available"|"processing"|"history">("available");
   const [itemClock,setItemClock] = useState(0);
   const [gamesOpened, setGamesOpened] = useState(false);
@@ -146,6 +161,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
       }).catch((failure) => {
         if(alive && sequence===requestSequence.current){
           const code=String(failure?.code||"").toLowerCase();
+          if(code==="permission-denied"){setVerifiedActor(null);setAccount(EMPTY_SPARKS_ACCOUNT);setLastAccountUsername("");setLastAccountLoadAt("");invalidateSparksAccount(username);}
           const details=String(failure?.message||"");
           const message=code==="firebase-auth-quota"
             ?"Firebase จำกัดการตรวจสอบสิทธิ์ QA ชั่วคราว ไม่ใช่โควตาของกระเป๋า Sparks บน Supabase คะแนนเดิมไม่ได้ถูกลบ"

@@ -228,6 +228,10 @@ export default function SparksAdminPanel({ actorUsername, sessionId, ownAccount,
         : policyMismatch
           ? "กรุณายืนยันรหัสผ่าน QA อีกครั้ง เพื่อเปิดสิทธิ์จัดการ Sparks (ไม่ต้อง Logout)"
           : "ระบบจัดการคะแนนยังไม่พร้อม: " + message + " — แสดงรายชื่อจาก QA User Management แบบอ่านอย่างเดียว");
+      if(import.meta.env?.VITE_SPARKS_DATA_BACKEND==="supabase"){
+        adminReadGrantRef.current="";setUsers([]);setChosen("");setDetail(null);
+        setError(message+" — ต้องยืนยันสถานะล่าสุดก่อนแสดงข้อมูล Sparks");return;
+      }
       try {
         const profiles = quotaLimited ? readCachedUserProfiles() : await fetchStoredUserProfiles();
         // Reuse past wallet snapshots and Firestore's local cache, without

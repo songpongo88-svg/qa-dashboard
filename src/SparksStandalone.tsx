@@ -89,8 +89,10 @@ export default function SparksStandalone() {
         ))setActor(null);
       }catch{/* An outage does not clear the session; server authorization remains mandatory. */}
     };
-    window.addEventListener("focus",validate);
-    return()=>{current=false;window.removeEventListener("focus",validate)};
+    const tick=()=>{if(document.visibilityState!=="hidden")void validate();};
+    const timer=window.setInterval(tick,60_000);
+    window.addEventListener("focus",tick);
+    return()=>{current=false;window.clearInterval(timer);window.removeEventListener("focus",tick)};
   },[actor?.username]);
   if (!enabled) return <main style={{maxWidth:600,margin:"70px auto",padding:24}}>
     <h2>QA Sparks</h2>
