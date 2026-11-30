@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/fruit-match-weekly",
       "schedule": "0 4 * * 1"
+    },
+    {
+      "path": "/api/cron/fruit-match-weekly?monthly=1",
+      "schedule": "0 4 1 * *"
     }
   ],
   "rewrites": [
