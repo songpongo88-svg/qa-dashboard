@@ -1,11 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-30T17:49:45.146Z",
-  "reason": "Add correct-region green check circles and result legend to Poonoi Color Memory; preserve original illustration, wrong/blank states, game scoring and wallet logic. Add UI regression assertions and guide note.",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "qa-sparks"
-  ],
+  "reviewedAt": "2026-11-30T17:57:51.524Z",
+  "reason": "Normalize the three legacy Crab Color Memory receipt titles to approved Poonoi naming in shared History display and search, without modifying stored transactions. Existing guide already uses Poonoi name.",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -342,7 +340,7 @@
     "scripts/sync-v13-excel-data-only.mjs": "d3b1eb63b3cce5ad0ebc83c47fec6f8b426e5bae3db073dc6c53abb606628b47",
     "scripts/sync-v13-rowdata.mjs": "a777f7348ca4bf130904421f22b029d7e61ceecb9b3b41f193eef2a050859567",
     "scripts/test-agent-ranking-chat-badge.mjs": "e92a7f736c3bcbad2b4e041c51cb90ba47e5ba3fc39f22d6a698588430c56108",
-    "scripts/test-all-item-history.mjs": "492bb0192f72002f99bf806eefa18112e95e2f8eb102a0ed29a6d7b3dc52bb34",
+    "scripts/test-all-item-history.mjs": "86e805afd850d2919ea1bc83a001f0602de077005717b9fb9c22d28fd3df937b",
     "scripts/test-analytics-tag-rates.mjs": "d4d25244c2bfcefdf6de6b276c3bd2a1d8f7418af501d3eba8e8eb5198d764ce",
     "scripts/test-analytics-tag-ui.mjs": "34dcbe4dccebc9211af34443e56e1669eadf48d2edc1eab251ceb7ce8a1805a5",
     "scripts/test-announcement-detail.mjs": "ed946c13c4df19cf6d07aac17633b7687fc5ca600c8f11dd63e8f558a247e4df",
@@ -828,6 +826,7 @@
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
     "vercel.json": "0bc9b607f575bae5c480c1987d8c437ec23bb92078e350d0d48cb09ac59d8f44",
-    "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37"
+    "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37",
+    "src/sparksTransactionText.mjs": "99bc478084f9704eb991010d35937fecc9749e05dbfedcc34714dacfabb136bb"
   }
 }

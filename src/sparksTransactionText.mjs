@@ -4,6 +4,8 @@ export const REFUND_REASONS=[
 ];
 export function transactionText(entry){
  let title=String(entry.title||""),detail=String(entry.detail||"");
+ // Legacy and current Poonoi titles share the same display name without changing stored receipts.
+ if(/^Crab Color Memory (Entry|Reward|Monthly Top 5)$/.test(title))title=title.replace(/^Crab Color Memory /,"Poonoi Color Memory ");
  if(entry.voided)return {title,detail};
  if(entry.source==="reward-refund")return {title:"Sparks Refund",detail:entry.reason||detail};
  if(title==="Weekly Matching Entry"){

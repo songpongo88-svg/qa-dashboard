@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText,appendKnownItemExpirations} from "../src/sparksItemHistory.mjs";
+import {transactionText} from "../src/sparksTransactionText.mjs";
 const row=(source,title,rewardId="",extra={})=>({source,title,rewardId,...extra});
+for(const [suffix,source,amount] of [["Entry","mini-game-crab-color",-2],["Reward","mini-game-crab-color",10],["Monthly Top 5","mini-game-crab-color-monthly",150]]){
+ const legacy=Object.freeze({id:"old-"+suffix,source,title:"Crab Color Memory "+suffix,detail:"รายละเอียดเดิม",amount,balanceAfter:538853,createdAt:"2026-12-01T00:46:00+07:00"});
+ const before=JSON.stringify(legacy),expected={title:"Poonoi Color Memory "+suffix,detail:legacy.detail};
+ assert.deepEqual(transactionText(legacy),expected);
+ assert.deepEqual(transactionText({...legacy,title:expected.title}),expected);
+ assert.deepEqual(transactionText({...legacy,voided:true}),expected);
+ assert.equal(JSON.stringify(legacy),before,"legacy receipt unchanged");
+ assert.equal(isItemHistoryEntry(legacy),false,"game receipts remain normal transactions");
+}
+assert.equal(transactionText({title:"Crab Color Memory unrelated note",detail:"original"}).title,"Crab Color Memory unrelated note");
+assert.equal(transactionText({title:"15-Puzzle Entry",detail:"original"}).title,"15-Puzzle Entry");
 assert.equal(itemHistoryDeltaText(row("qa-auto-pass-free","QA Access Auto-Pass · Free 5","qa-access-auto-pass")),"+5 สิทธิ์");
 assert.equal(itemHistoryDeltaText(row("reward-activation","QA Access Auto-Pass Used","qa-access-auto-pass")),"-1 สิทธิ์");
 assert.equal(itemHistoryDeltaText(row("reward-activation","Typing Relief Activated","typing-relief")),"-1 สิทธิ์");
