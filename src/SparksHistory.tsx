@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useId } from "react";
+import MiningBoostArt from "./MiningBoostArt";
 import {transactionText} from "./sparksTransactionText.mjs";
 import type { SparksHistoryItem } from "./qaSparksStore";
-import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText} from "./sparksItemHistory.mjs";
+import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText,historyArtworkKey} from "./sparksItemHistory.mjs";
 
 const REQUEST_RESULTS: Record<string, string> = {
   approved: "คำขอได้รับอนุมัติ",
@@ -44,6 +45,20 @@ export function memberHistoryText(item: SparksHistoryItem, reversedTestIds: Read
     note: item.detail === "Admin ยืนยันโอน TrueMoney 20 บาทสำเร็จ" ? "" : item.detail,
   };
   return { ...transactionText(item), note: "" };
+}
+
+// Reuse catalog artwork wherever possible. Vector illustrations remain sharp at small sizes.
+function HistoryArtwork({kind}:{kind:string}){
+ const uid=useId().replace(/:/g,"");
+ const g=(s:string)=>"url(#"+uid+s+")";
+ const sources:Record<string,string>={christmas:"/games/christmas-lucky-draw/gift.svg",money:"/rewards/truemoney-20.webp",bear:"/images/butterbear-golden-bakery-card.webp",netflix:"https://cdn.jsdelivr.net/npm/simple-icons@14.15.0/icons/netflix.svg",seven:"https://mpics.mgronline.com/pics/Images/567000007860201.JPEG"};
+ const [failed,setFailed]=useState(false);
+ if(kind==="boost")return <MiningBoostArt/>;
+ if(Object.hasOwn(sources,kind)&&!failed)return <img src={sources[kind]} alt="" onError={()=>setFailed(true)}/>;
+ if(["check","profile","lottery","transfer","amazon","punthai","pass","typing"].includes(kind))return <span className={"qa-history-artwork qa-history-artwork--"+kind}/>;
+ return <svg viewBox="0 0 64 64" aria-hidden="true">
+ <defs><linearGradient id={uid+"gold"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff8bd"/><stop offset=".42" stopColor="#ffcf51"/><stop offset=".78" stopColor="#c7831b"/><stop offset="1" stopColor="#ffdc75"/></linearGradient><linearGradient id={uid+"purple"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#d7a9ff"/><stop offset=".5" stopColor="#8b4ce7"/><stop offset="1" stopColor="#402178"/></linearGradient><linearGradient id={uid+"wood"} x1="0" y1="0" x2="1" y2="0"><stop stopColor="#6d361a"/><stop offset=".5" stopColor="#e8ad69"/><stop offset="1" stopColor="#9b5124"/></linearGradient><filter id={uid+"shadow"} x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="1.4" floodColor="#392257" floodOpacity=".4"/></filter></defs>
+ <g filter={g("shadow")}>{kind==="mining"?<><path d="M18 55 45 14" stroke={g("wood")} strokeWidth="10" strokeLinecap="round"/><path d="M7 14Q29-2 51 14Q60 23 57 40Q46 23 34 21Q20 17 7 22Z" fill={g("gold")} stroke="#ad701d" strokeWidth="1.4"/><path d="m39 43 7-9 8 9-8 15Z" fill={g("purple")} stroke="#e3c8ff" strokeWidth="1.2"/><path d="m43 40 3-6 3 10-3 14Z" fill="#e6bcff"/></>:kind==="shield"?<><path d="M32 4 55 13V29Q55 46 32 59Q9 46 9 29V13Z" fill={g("gold")}/><path d="M32 10 49 17V29Q49 42 32 52Q15 42 15 29V17Z" fill={g("purple")}/><path d="M32 19Q24 19 24 29V35L20 39H44L40 35V29Q40 19 32 19ZM28 42Q32 49 36 42" fill={g("gold")}/></>:kind==="game"?<><path d="M16 17Q32 13 48 17Q57 20 61 46Q60 56 51 51L42 41H22L13 51Q4 56 3 46Q7 20 16 17Z" fill={g("purple")} stroke="#d8b6ff" strokeWidth="1.5"/><path d="M18 24V38M11 31H25" stroke="#fff2b6" strokeWidth="5" strokeLinecap="round"/><circle cx="44" cy="25" r="4" fill="#ffdb58"/><circle cx="51" cy="33" r="4" fill="#fbb4f0"/></>:<path d="M36 3 10 37H29L23 61 55 24H36L42 3Z" fill={g("gold")} stroke="#d79d30" strokeWidth="1.5"/>}</g></svg>;
 }
 
 function formatDate(date: string) {
@@ -143,8 +158,8 @@ export default function SparksHistory({ history, large = false }: {
           ? "ไม่มีข้อมูลยอดคงเหลือ" : item.balanceAfter.toLocaleString("en-US") + " Sparks";
         return <li key={item.id} className="qa-sparks-history-entry" data-history-source={item.source}>
           <div className="qa-sparks-history-entry-row">
-            <span className={"qa-sparks-history-entry-symbol " + tone} aria-hidden="true">
-              {tone === "positive" ? "+" : tone === "negative" ? "−" : "•"}
+            <span className={"qa-sparks-history-entry-symbol qa-history-art-tile " + tone} data-history-art={historyArtworkKey(item)} aria-hidden="true">
+              <HistoryArtwork key={historyArtworkKey(item)} kind={historyArtworkKey(item)}/>
             </span>
             <div className="qa-sparks-history-entry-main">
               <strong className="qa-sparks-history-entry-title">{itemAudit?.name || text.title}</strong>

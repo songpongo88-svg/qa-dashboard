@@ -85,3 +85,42 @@ export function appendKnownItemExpirations(history,wallet,now=Date.now()){
  }
  return out.sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
 }
+
+/** Pure display mapping: explicit reward id first, then known activity source,
+ * then recognizable legacy titles. Unknown records retain a generic Sparks icon. */
+export function historyArtworkKey(e){
+ const id=String(e?.rewardId||"").toLowerCase(),s=String(e?.source||"").toLowerCase(),t=String(e?.title||"").toLowerCase();
+ const rewards={"qa-access-auto-pass":"pass","typing-relief":"typing","announcement-shield":"shield","truemoney-20-thb":"money","truemoney-20":"money","punthai-65":"punthai","amazon-55":"amazon","seven-100":"seven","netflix-1m":"netflix","qa-lottery-ticket":"lottery","mining-lucky-boost":"boost","butterbear-special-card":"bear"};
+ if(Object.hasOwn(rewards,id))return rewards[id];
+ if(/mining-boost/.test(s))return "boost";
+ if(/mini-game-mining|sparks-mining/.test(s))return "mining";
+ if(/daily-check.?in/.test(s))return "check";
+ if(/profile-makeover/.test(s))return "profile";
+ if(/christmas.*draw/.test(s))return "christmas";
+ if(/qa-lottery/.test(s))return "lottery";
+ if(/peer-transfer/.test(s))return "transfer";
+ if(/announcement-shield/.test(s))return "shield";
+ if(/qa-auto-pass/.test(s))return "pass";
+ if(/typing-relief/.test(s))return "typing";
+ if(/butterbear/.test(s))return "bear";
+ if(/birthday|first-login|welcome/.test(s))return "christmas";
+ if(/mining lucky boost/.test(t))return "boost";
+ if(/sparks mining|ขุดเหมือง/.test(t))return "mining";
+ if(/daily check.in|เช็กอิน|เช็คอิน/.test(t))return "check";
+ if(/profile makeover/.test(t))return "profile";
+ if(/christmas lucky draw/.test(t))return "christmas";
+ if(/qa lottery/.test(t))return "lottery";
+ if(/spark[s]? transfer|โอน sparks/.test(t))return "transfer";
+ if(/qa access auto.pass/.test(t))return "pass";
+ if(/typing relief/.test(t))return "typing";
+ if(/announcement shield/.test(t))return "shield";
+ if(/truemoney/.test(t))return "money";
+ if(/punthai|พันธุ์ไทย/.test(t))return "punthai";
+ if(/amazon/.test(t))return "amazon";
+ if(/7.eleven/.test(t))return "seven";
+ if(/netflix/.test(t))return "netflix";
+ if(/butterbear/.test(t))return "bear";
+ if(/15.puzzle|match(?:ing)? (?:game|reward|entry)|fruit match|cat match|snake[s]?|angel number|mini.game/.test(s+" "+t))return "game";
+ if(/birthday|welcome|first login/.test(t))return "christmas";
+ return "sparks";
+}

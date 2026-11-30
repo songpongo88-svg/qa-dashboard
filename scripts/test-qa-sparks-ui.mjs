@@ -10,6 +10,21 @@ import { build } from "esbuild";
 import React, { act } from "react";
 import { JSDOM } from "jsdom";
 import { getTypingReliefPricing } from "../src/typingReliefPricing.mjs";
+import { historyArtworkKey } from "../src/sparksItemHistory.mjs";
+for(const [entry,expected] of [
+ [{source:"mini-game-mining",amount:128},"mining"],
+ [{source:"daily-checkin-phase2",title:"Daily Check-in Reward",amount:50},"check"],
+ [{source:"christmas-lucky-draw",amount:-2},"christmas"],
+ [{source:"christmas-lucky-draw",amount:100},"christmas"],
+ [{source:"reward-redemption",rewardId:"netflix-1m",amount:-15000},"netflix"],
+ [{source:"reward-refund",rewardId:"announcement-shield",amount:50},"shield"],
+ [{source:"mining-boost-purchase",amount:-25},"boost"],
+ [{source:"sparks-peer-transfer",amount:-20},"transfer"],
+ [{source:"qa-lottery",amount:100},"lottery"],
+ [{source:"old-entry",title:"15-Puzzle Reward"},"game"],
+ [{source:"unknown",amount:0},"sparks"]
+])assert.equal(historyArtworkKey(entry),expected,"History icon reflects actual reward or activity, not transaction sign");
+
 
 await mkdir(resolve("node_modules/.cache"), {recursive:true});
 const folder=await mkdtemp(resolve("node_modules/.cache/qa-sparks-ui-"));
