@@ -1941,7 +1941,8 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
     if (!expected || req.headers.authorization !== "Bearer "+expected) return res.status(401).json({error:"Unauthorized cron request"});
     if(String(req.url||"").split("?")[0]==="/api/cron/fruit-match-weekly")
       {
-        const [fruit,puzzle]=await Promise.allSettled([fruitMatch.settleWeekly(),fifteenPuzzle.settleWeekly()]);
+        const monthlyOnly=String(req.url||"").includes("monthly=1");
+        const [fruit,puzzle]=await Promise.allSettled([fruitMatch.settleWeekly(),monthlyOnly?Promise.resolve({status:"monthly-match-only"}):fifteenPuzzle.settleWeekly()]);
         if(fruit.status==="rejected"||puzzle.status==="rejected"){
           console.error("Weekly mini-games settlement failure",{fruit:fruit.status,puzzle:puzzle.status});
           return res.status(503).json({error:"การจ่ายรางวัลรายสัปดาห์บางเกมไม่สำเร็จ กรุณารัน Cron ซ้ำ",fruit:fruit.status,puzzle:puzzle.status});

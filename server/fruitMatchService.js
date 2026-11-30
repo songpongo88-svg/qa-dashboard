@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import { FRUIT_MATCH, FRUIT_WEEKLY, MATCH_THEMES, matchThemeAt, fruitWeekPeriod, compareFruitRecords, replayFruitRound } from "../src/fruitMatchRules.js";
+import { FRUIT_MATCH, FRUIT_WEEKLY, MATCH_MONTHLY, MATCH_THEMES, matchThemeAt, matchRankingPeriod, matchMonthPeriod, fruitWeekPeriod, compareFruitRecords, replayFruitRound } from "../src/fruitMatchRules.js";
 
 const COLLECTION = "qa_sparks_fruit_players_v1";
 const BOARD_COLLECTION = "qa_sparks_fruit_boards";
@@ -41,6 +41,9 @@ function verifiedRewards(stats,date=today()) {
 }
 function effectivePlays(stats,date=today()) {
   if(stats.playDay!==date)return verifiedRewards(stats,date);
+  // In monthly rounds, each paid start counts even if the player abandons it.
+  // Keep the pre-cutover recovery behavior untouched.
+  if(matchRankingPeriod().kind==="monthly")return Math.max(number(stats.dailyPlayCount),verifiedRewards(stats,date));
   const completedToday=(Array.isArray(stats.history)?stats.history:[])
     .filter(row=>row?.createdAt&&dayFor(row.createdAt)===date).length;
   const active=stats.activeRound&&dayFor(stats.activeRound.startedAt)===date?1:0;
@@ -84,9 +87,9 @@ export function createFruitMatchService(db) {
   const { firestoreRequest, readDoc, recordValue, path, updateWrite, createWrite, walletDocumentPath,
     currentMemberYear, annualEarnedFromWallet, spendableBalance } = db;
   const playerPath = actor => path(COLLECTION, actor.username);
-  const boardPath=(p,theme="fruit")=>path(BOARD_COLLECTION,(p.index<0?FRUIT_MATCH.version:FRUIT_MATCH.version+"-week-"+p.key)+(theme==="fruit"?"":"-"+theme));
-  const previousPeriod=p=>p.index>0?fruitWeekPeriod(FRUIT_WEEKLY.firstResetAt+(p.index-1)*FRUIT_WEEKLY.weekMs):null;
-  const meta=(p,prev,theme)=>({theme,weekKey:p.key,startAt:p.startAt,nextResetAt:p.nextResetAt,
+  const boardPath=(p,theme="fruit")=>path(BOARD_COLLECTION,(p.index<0?FRUIT_MATCH.version:FRUIT_MATCH.version+(p.kind==="monthly"?"-month-":"-week-")+p.key)+(theme==="fruit"?"":"-"+theme));
+  const previousPeriod=p=>p.kind==="monthly"?matchRankingPeriod(Date.parse(p.startAt)-1):p.index>0?matchRankingPeriod(FRUIT_WEEKLY.firstResetAt+(p.index-1)*FRUIT_WEEKLY.weekMs):null;
+  const meta=(p,prev,theme)=>({theme,kind:p.kind,activeTheme:matchThemeAt(),weekKey:p.key,startAt:p.startAt,nextResetAt:p.nextResetAt,
     previousChampion:prev?.weeklyChampion||null,previousPending:Boolean(prev?.rows?.length&&!prev?.settledAt),
     championSparks:FRUIT_WEEKLY.championSparks});
   async function transact(work) {
@@ -108,7 +111,7 @@ export function createFruitMatchService(db) {
     reject("มีการบันทึกพร้อมกัน กรุณาลองใหม่", 409);
   }
   async function data(actor,requestedTheme) {
-    const theme=validTheme(requestedTheme),period=fruitWeekPeriod(),previous=previousPeriod(period);
+    const theme=validTheme(requestedTheme),period=matchRankingPeriod(),previous=previousPeriod(period);
     const [statsDoc,boardDoc,lastDoc]=await Promise.all([readDoc(playerPath(actor)),readDoc(boardPath(period,theme)),
       previous?readDoc(boardPath(previous,theme)):Promise.resolve(null)]);
     return {theme,stats:publicStats(recordValue(statsDoc),theme),leaderboard:rows(recordValue(boardDoc)),
@@ -132,6 +135,8 @@ export function createFruitMatchService(db) {
       if (dailyPlayCount>=FRUIT_MATCH.dailyPlayLimit) reject("ครบสิทธิ์เล่นเกมจับคู่ 2 ครั้งวันนี้แล้ว กรุณาเล่นอีกครั้งวันถัดไป",409);
       const year=currentMemberYear(),balance=spendableBalance(wallet,year);
       if (!walletDoc || balance<FRUIT_MATCH.entryFee) reject("Sparks ไม่เพียงพอ ต้องมีอย่างน้อย 1 Spark เพื่อเริ่มเล่น",409);
+      const period=matchRankingPeriod(now);
+      if((period.kind==="monthly"||Date.parse(period.nextResetAt)===MATCH_MONTHLY.firstResetAt)&&now+FRUIT_MATCH.durationMs+5000>=Date.parse(period.nextResetAt)) reject("กำลังปิดรอบการแข่งขัน กรุณาเริ่มเกมหลัง 11:00 น.",409);
       const theme=matchThemeAt(now);
       const numbers=[];
       if(theme==="number"){const pool=Array.from({length:90},(_,i)=>i+10);
@@ -151,7 +156,7 @@ export function createFruitMatchService(db) {
         updateWrite(docPath,updates,snap),
         updateWrite(walletKey,{username:actor.username,balance:nextBalance,balanceYear:year,updatedAt:new Date(now).toISOString()},walletDoc),
         createWrite(path("qa_sparks_wallets",encodeURIComponent(actor.username),"history","fruit-match-entry-"+round.id),{
-          createdAt:new Date(now).toISOString(),type:"spend",source:"mini-game-fruit-match",title:"Weekly Matching Entry",
+          createdAt:new Date(now).toISOString(),type:"spend",source:"mini-game-fruit-match",title:period.kind==="monthly"?"Monthly Matching Entry":"Weekly Matching Entry",
           amount:-FRUIT_MATCH.entryFee,detail:"ค่าเข้าเล่น "+theme+" 1 Spark",balanceAfter:nextBalance,
           performedBy:actor.username,status:"Completed",roundId:round.id,
         }),
@@ -164,7 +169,7 @@ export function createFruitMatchService(db) {
     const replay = replayFruitRound(round.deck,body.trace);
     const receiptPath = path(RECEIPTS,round.id), docPath = playerPath(actor);
     return transact(async transaction => {
-      const theme=validTheme(round.theme||"fruit"),period=fruitWeekPeriod(round.startedAt),previous=previousPeriod(period);
+      const theme=validTheme(round.theme||"fruit"),period=matchRankingPeriod(round.startedAt),previous=previousPeriod(period);
       const [receiptDoc,statsDoc,boardDoc,walletDoc,lastDoc]=await Promise.all([
         readDoc(receiptPath,transaction),readDoc(docPath,transaction),readDoc(boardPath(period,theme),transaction),
         readDoc(walletDocumentPath(actor.username),transaction),
@@ -201,10 +206,10 @@ export function createFruitMatchService(db) {
         best:improved?candidate:stats.best||null,history:[...(Array.isArray(stats.history)?stats.history:[]),result].slice(-10),
         activeRound:null,rewardDay:date,dailyRewardCount:claimed+(earned?1:0),updatedAt:now};
       const writes=[updateWrite(docPath,nextStats,statsDoc),createWrite(receiptPath,result)];
-      if (improvedThisWeek) {
+      if (improvedThisWeek && !board.settledAt && (period.kind!=="monthly" && Date.parse(period.nextResetAt)!==MATCH_MONTHLY.firstResetAt || Date.now()<Date.parse(period.nextResetAt))) {
         leaderboard=[...leaderboard.filter(row=>row.username!==actor.username),candidate].sort(compareFruitRecords).slice(0,100);
         writes.push(updateWrite(boardPath(period,theme),{
-          version:FRUIT_MATCH.version,weekKey:period.key,weekStartAt:period.startAt,rows:leaderboard,updatedAt:now,
+          version:FRUIT_MATCH.version,periodKind:period.kind,weekKey:period.key,weekStartAt:period.startAt,rows:leaderboard,updatedAt:now,
         },boardDoc));
       }
       if (earned) {
@@ -254,10 +259,9 @@ export function createFruitMatchService(db) {
       return {writes,result:{refunded:FRUIT_MATCH.entryFee,roundId:round.id}};
     });
   }
-  // Atomic weekly payout; settledAt and deterministic wallet ledger prevent duplicates.
-  async function settleOne(index,theme="fruit") {
-    const period=fruitWeekPeriod(FRUIT_WEEKLY.firstResetAt+index*FRUIT_WEEKLY.weekMs);
-    if(index<0||Date.now()<Date.parse(period.nextResetAt))return {weekKey:period.key,status:"not-due"};
+  // Atomic payout; legacy weekly ledger IDs remain unchanged.
+  async function settleOne(period,theme="fruit") {
+    if(period.index<0||Date.now()<Date.parse(period.nextResetAt))return {weekKey:period.key,status:"not-due"};
     return transact(async transaction=>{
       const key=boardPath(period,theme),boardDoc=await readDoc(key,transaction),board=recordValue(boardDoc);
       if(!boardDoc)return {writes:[],result:{weekKey:period.key,status:"no-players"}};
@@ -271,7 +275,7 @@ export function createFruitMatchService(db) {
       const [walletDoc,playerDoc]=await Promise.all([readDoc(walletKey,transaction),readDoc(playerKey,transaction)]);
       if(!walletDoc)reject("ไม่พบกระเป๋า Sparks ของแชมป์ประจำสัปดาห์",503);
       const wallet=recordValue(walletDoc),stats=recordValue(playerDoc),year=currentMemberYear(),
-        award=FRUIT_WEEKLY.championSparks,balance=spendableBalance(wallet,year)+award,
+        award=period.kind==="monthly"?MATCH_MONTHLY.championSparks:FRUIT_WEEKLY.championSparks,balance=spendableBalance(wallet,year)+award,
         annual=annualEarnedFromWallet(wallet,year),
         lifetime=Math.max(number(wallet.totalEarned),number(wallet.firstLogin?.amount));
       const winner={...champion,weekKey:period.key,amount:award,awardedAt:now};
@@ -283,20 +287,31 @@ export function createFruitMatchService(db) {
           byTheme:{...(stats.byTheme||{}),[theme]:{...themeStats(stats,theme),
             totalSparks:number(themeStats(stats,theme).totalSparks)+award}},updatedAt:now},playerDoc),
         createWrite(path("qa_sparks_wallets",encodeURIComponent(champion.username),"history",
-          "fruit-match-weekly-"+period.key+(theme==="fruit"?"":"-"+theme)),{createdAt:now,type:"earn",source:"mini-game-fruit-match-weekly",
-          title:MATCH_THEMES[theme].title+" Weekly Champion",amount:award,
-          detail:"อันดับ 1 "+MATCH_THEMES[theme].title+" สัปดาห์ "+period.key+" ถึง "+period.nextResetAt,
+          "fruit-match-"+(period.kind==="monthly"?"monthly":"weekly")+"-"+period.key+(theme==="fruit"?"":"-"+theme)),{createdAt:now,type:"earn",source:"mini-game-fruit-match-"+(period.kind==="monthly"?"monthly":"weekly"),
+          title:MATCH_THEMES[theme].title+(period.kind==="monthly"?" Monthly Champion":" Weekly Champion"),amount:award,
+          detail:"อันดับ 1 "+MATCH_THEMES[theme].title+(period.kind==="monthly"?" เดือน ":" สัปดาห์ ")+period.key+" ถึง "+period.nextResetAt,
           balanceAfter:balance,performedBy:"system",status:"Completed",weekKey:period.key}),
       ];
       return {writes,result:{weekKey:period.key,status:"awarded",champion:winner}};
     });
   }
   async function settleWeekly() {
-    const current=fruitWeekPeriod();
-    if(current.index<=0)return {status:"not-due",nextResetAt:current.nextResetAt,results:[]};
-    const results=[];
-    for(let i=Math.max(0,current.index-8);i<current.index;i++)for(const theme of themes)results.push({...await settleOne(i,theme),theme});
-    return {status:"checked",results};
+    const now=Date.now(),current=fruitWeekPeriod(now),results=[];
+    const lastLegacy=fruitWeekPeriod(MATCH_MONTHLY.firstResetAt-1).index;
+    for(let i=Math.max(0,current.index-8);i<=Math.min(current.index,lastLegacy);i++){
+      const period=matchRankingPeriod(FRUIT_WEEKLY.firstResetAt+i*FRUIT_WEEKLY.weekMs);
+      if(now<Date.parse(period.nextResetAt))continue;
+      for(const theme of themes)results.push({...await settleOne(period,theme),theme});
+    }
+    if(now>=MATCH_MONTHLY.firstResetAt){
+      const active=matchMonthPeriod(now);
+      // Retry recent completed months with the original deterministic ledger key.
+      for(let i=Math.max(0,active.index-8);i<active.index;i++){
+        const period=matchMonthPeriod(Date.UTC(2026,11+i,1,4));
+        results.push({...await settleOne(period,period.theme),theme:period.theme});
+      }
+    }
+    return {status:results.length?"checked":"not-due",results};
   }
   return {data,start,finish,recover,settleWeekly};
 }

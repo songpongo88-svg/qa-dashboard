@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FRUIT_MATCH as RULES, FRUIT_MATCH_FRUITS as FRUITS, MATCH_THEMES, MATCH_COLORS, MATCH_CATS, matchThemeAt, formatFruitTime } from "./fruitMatchRules.js";
+import { FRUIT_MATCH as RULES, FRUIT_MATCH_FRUITS as FRUITS, MATCH_THEMES, MATCH_COLORS, MATCH_CATS, matchThemeAt, matchRankingPeriod, formatFruitTime } from "./fruitMatchRules.js";
 import "./fruitMatchGame.css";
 
 type FruitRecord = {username:string;displayName:string;elapsedMs:number;moves:number;achievedAt:string};
 type GameResult = {roundId:string;won:boolean;pairs:number;moves:number;elapsedMs:number;earned:number;reason:string;createdAt:string};
 type Stats = {played:number;wins:number;completed:number;best:FruitRecord|null;history:GameResult[];dailyRewardCount:number;dailyPlayCount:number;playDay:string;totalSparks:number;rewardDay:string;recoveryAvailable?:boolean};
-type FruitWeek={weekKey:string;startAt:string|null;nextResetAt:string;previousPending:boolean;
+type FruitWeek={kind?:"weekly"|"monthly";activeTheme?:string;weekKey:string;startAt:string|null;nextResetAt:string;previousPending:boolean;
   championSparks:number;previousChampion:(FruitRecord&{amount:number;weekKey:string;awardedAt:string})|null};
 type GameData = {stats:Stats;leaderboard:FruitRecord[];week?:FruitWeek};
 type Round = {token:string;deck:number[];theme:string;numbers:number[];began:number;trace:{card:number;at:number}[];first:number|null;
@@ -31,6 +31,8 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
   const dataRequest=useRef(0);
   const theme=round.current?.phase==="playing"||round.current?.phase==="saving"||round.current?.phase==="error"?round.current.theme:todayTheme;
   const themeInfo=MATCH_THEMES[theme as keyof typeof MATCH_THEMES]||MATCH_THEMES.fruit;
+  const monthly=matchRankingPeriod().kind==="monthly";
+  useEffect(()=>{if(monthly&&tab==="rank")setViewTheme(todayTheme);},[monthly,tab,todayTheme]);
   const numbers=round.current?.numbers?.length?round.current.numbers:[49,80,32,64,17,90,25,91,58,43,76,12];
 
   const request=useCallback(async(action:string,extra:object={})=>{
@@ -153,7 +155,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
   ].join(":"):"--:--:--";
   return <section className="qfm-root" aria-label={themeInfo.title+" มินิเกมจับคู่"}>
     <header className="qfm-brand"><span>✦ QA SPARKS · MINI GAMES</span><span>12 คู่ / 24 ใบ</span></header>
-    <div className="qfm-heading"><div><p>{themeInfo.days} · {themeInfo.label} แล้วทำเวลาให้ดีที่สุด</p><h2>{themeInfo.title}</h2><small>12 คู่ · 24 ใบ · 2 นาที 30 วินาที · ค่าเข้า 1 Spark</small></div><div className="qfm-reward">✦ +{RULES.reward}<small>Sparks / รอบที่ผ่าน</small></div></div>
+    <div className="qfm-heading"><div><p>{monthly?"เกมประจำเดือน":themeInfo.days} · {themeInfo.label} แล้วทำเวลาให้ดีที่สุด</p><h2>{themeInfo.title}</h2><small>12 คู่ · 24 ใบ · 2 นาที 30 วินาที · ค่าเข้า 1 Spark</small></div><div className="qfm-reward">✦ +{RULES.reward}<small>Sparks / รอบที่ผ่าน</small></div></div>
     <div className={"qfm-hero qfm-hero--"+theme} aria-label={themeInfo.label}>
       {theme==="fruit"?["strawberry","orange","watermelon","lychee","banana","apple"].map(id=>
         <img key={id} src={"/games/fruit-match/cute/"+id+".svg"} alt="" draggable={false}/>):
@@ -162,7 +164,7 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
         MATCH_CATS.slice(0,4).map((cat,i)=><img key={i} src={cat.image} alt={cat.name} loading="lazy"/>)}
       <span className="qfm-spark" aria-hidden="true">✦</span>
     </div>
-    <nav className="qfm-tabs" role="tablist" aria-label="Weekly Matching">
+    <nav className="qfm-tabs" role="tablist" aria-label={monthly?"Monthly Matching":"Weekly Matching"}>
       {([["play","เล่นเกม"],["rank","อันดับผู้เล่น"],["stats","สถิติของฉัน"]] as const).map(([key,label])=><button key={key} id={"qfm-tab-"+key} type="button" role="tab" aria-selected={tab===key} aria-controls={"qfm-"+key} onClick={()=>setTab(key)}>{label}</button>)}
     </nav>
     <section id="qfm-play" role="tabpanel" aria-labelledby="qfm-tab-play" hidden={tab!=="play"}>
@@ -198,20 +200,20 @@ export default function FruitMatchGame({username,sessionId}:{username:string;ses
     </section>
     <section id="qfm-rank" role="tabpanel" aria-labelledby="qfm-tab-rank" hidden={tab!=="rank"}>
       <div className="qfm-theme-tabs" role="group" aria-label="เลือกเกมสำหรับอันดับและสถิติ">
-        {(Object.keys(MATCH_THEMES) as Array<keyof typeof MATCH_THEMES>).map(key=>
+        {(monthly?[todayTheme]:(Object.keys(MATCH_THEMES) as Array<keyof typeof MATCH_THEMES>)).map(key=>
           <button key={key} type="button" aria-pressed={viewTheme===key} className={viewTheme===key?"is-active":""} onClick={()=>setViewTheme(key)}>
             {MATCH_THEMES[key].title}
           </button>)}
       </div>
       <div className="qfm-section-head"><h3>ใครจับคู่ครบเร็วที่สุด?</h3><button type="button" className="qfm-text-button" disabled={loading} onClick={()=>void refreshData()}>{loading?"กำลังโหลด…":"อัปเดตอันดับ"}</button></div>
       <p className="qfm-caption">อันดับเฉพาะ {MATCH_THEMES[viewTheme].title} · ใช้เวลาที่ดีที่สุดต่อคน เฉพาะรอบที่จับคู่ครบ 12 คู่</p>
-      <div className="qfm-weekly-panel" aria-label="รางวัลแชมป์ประจำสัปดาห์">
-        <div><strong>🏆 Weekly Champion</strong><small>อันดับ 1 เมื่อปิดรอบ รับเพิ่ม 100 Sparks</small></div>
-        <div><strong>{countdown}</strong><small>{data.week?.weekKey==="legacy"?"เริ่มรอบแรก 23 พ.ย. 11:00 น.":"รีเซ็ตทุกจันทร์ 11:00 น."}</small></div>
+      <div className="qfm-weekly-panel" aria-label={monthly?"รางวัลแชมป์ประจำเดือน":"รางวัลแชมป์ประจำสัปดาห์"}>
+        <div><strong>🏆 {monthly?"Monthly Champion":"Weekly Champion"}</strong><small>อันดับ 1 เมื่อปิดรอบ รับเพิ่ม 100 Sparks</small></div>
+        <div><strong>{countdown}</strong><small>{data.week?.weekKey==="legacy"?"เริ่มรอบแรก 23 พ.ย. 11:00 น.":monthly?"รีเซ็ตวันที่ 1 ของเดือนถัดไป 11:00 น.":"รีเซ็ตทุกจันทร์ 11:00 น."}</small></div>
       </div>
-      {data.week?.previousChampion?<p className="qfm-champion-last">🏅 แชมป์สัปดาห์ก่อน: <b>{data.week.previousChampion.displayName||data.week.previousChampion.username}</b> · +100 Sparks</p>:
-        data.week?.previousPending?<p className="qfm-champion-last">กำลังสรุปรางวัลแชมป์สัปดาห์ที่ผ่านมา</p>:null}
-      <p className="qfm-week-label">{data.week?.weekKey==="legacy"?"อันดับเดิมก่อนเริ่มรอบรายสัปดาห์":"อันดับประจำสัปดาห์นี้"}</p>
+      {data.week?.previousChampion?<p className="qfm-champion-last">🏅 {monthly?"แชมป์รอบก่อน":"แชมป์สัปดาห์ก่อน"}: <b>{data.week.previousChampion.displayName||data.week.previousChampion.username}</b> · +100 Sparks</p>:
+        data.week?.previousPending?<p className="qfm-champion-last">กำลังสรุปรางวัลแชมป์รอบที่ผ่านมา</p>:null}
+      <p className="qfm-week-label">{data.week?.weekKey==="legacy"?"อันดับเดิมก่อนเริ่มรอบรายสัปดาห์":monthly?"อันดับประจำเดือนนี้":"อันดับประจำสัปดาห์นี้"}</p>
       <table className="qfm-table"><thead><tr><th>อันดับ / ผู้เล่น</th><th>เวลา</th><th>เปิดจับคู่</th></tr></thead><tbody>{data.leaderboard.map((row,index)=><tr key={row.username} className={row.username.toLowerCase()===username.toLowerCase()?"is-you":""}><td><span className="qfm-rank-num">{index<3?["🥇","🥈","🥉"][index]:index+1}</span>{viewTheme==="fruit"?<img className="qfm-player-fruit" src={FRUITS[index%FRUITS.length].image} alt="" draggable={false}/>:
           viewTheme==="cat"?<img className="qfm-player-fruit qfm-rank-cat" src={MATCH_CATS[index%MATCH_CATS.length].image} alt="" loading="lazy"/>:
           viewTheme==="number"?<span className="qfm-rank-icon qfm-rank-number">49</span>:

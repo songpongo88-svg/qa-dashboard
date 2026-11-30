@@ -8,3 +8,8 @@ export const MATCH_THEMES: Readonly<Record<"fruit"|"number"|"color"|"cat",{title
 export const MATCH_COLORS: readonly string[];
 export const MATCH_CATS: readonly Readonly<{name:string;image:string}>[];
 export function matchThemeAt(ms?:number):"fruit"|"number"|"color"|"cat";
+
+export const MATCH_MONTHLY: Readonly<{firstResetAt:number;rotation:readonly ("fruit"|"number"|"color"|"cat")[];championSparks:number}>;
+export type MatchRankingPeriod={kind:"weekly"|"monthly";index:number;key:string;startAt:string|null;nextResetAt:string;theme?:"fruit"|"number"|"color"|"cat"};
+export function matchMonthPeriod(ms?:number):MatchRankingPeriod;
+export function matchRankingPeriod(ms?:number):MatchRankingPeriod;
