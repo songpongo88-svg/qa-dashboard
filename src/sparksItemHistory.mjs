@@ -94,6 +94,7 @@ export function historyArtworkKey(e){
  if(Object.hasOwn(rewards,id))return rewards[id];
  if(/mining-boost/.test(s))return "boost";
  if(/mini-game-mining|sparks-mining/.test(s))return "mining";
+ if(s==="membership-card-checkin-bonus")return "sparks";
  if(/daily-check.?in/.test(s))return "check";
  if(/profile-makeover/.test(s))return "profile";
  if(/christmas.*draw/.test(s))return "christmas";

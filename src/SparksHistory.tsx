@@ -1,6 +1,7 @@
 import React, { useState, useId } from "react";
 import MiningBoostArt from "./MiningBoostArt";
 import {transactionText} from "./sparksTransactionText.mjs";
+import {splitCheckinHistory} from "./sparksCheckinHistory.mjs";
 import type { SparksHistoryItem } from "./qaSparksStore";
 import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText,historyArtworkKey} from "./sparksItemHistory.mjs";
 
@@ -93,7 +94,8 @@ export default function SparksHistory({ history, large = false }: {
   const reversedTestIds = new Set(history.filter(item => item.source === "sparks-peer-transfer-test-reversal")
     .map(item => item.id.match(/^peer-transfer-test-(?:refund|reversal)-([a-f0-9-]{36})$/i)?.[1])
     .filter((id): id is string => Boolean(id)));
-  const visible = history.filter(item => {
+  const displayedHistory: SparksHistoryItem[] = splitCheckinHistory(history);
+  const visible = displayedHistory.filter(item => {
     if (filter === "items" && !isItemHistoryEntry(item)) return false;
     if (filter === "earn" && !(item.amount > 0)) return false;
     if (filter === "spend" && !(item.amount < 0)) return false;
@@ -188,7 +190,7 @@ export default function SparksHistory({ history, large = false }: {
             {item.derived && <p>แสดงตามวันหมดอายุใน Item · ไม่ได้สร้างธุรกรรมย้อนหลัง</p>}
           </div>}
           <div className="qa-sparks-history-entry-footer">
-            <span>ยอดคงเหลือหลังรายการ</span><strong>{balance}</strong>
+            <span>{item.checkinComponent==="base"?"ยอดหลังรางวัลพื้นฐาน (คำนวณ)": "ยอดคงเหลือหลังรายการ"}</span><strong>{balance}</strong>
           </div>
         </li>;
       })}

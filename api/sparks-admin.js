@@ -1254,6 +1254,7 @@ async function claimDailyCheckin(body, actor) {
         detail: isLoyKrathong ? "วันลอยกระทง 24 พฤศจิกายน 2026 · Daily Check-in Phase 2 · 200 Sparks"
           : isDecember ? "เช็กอินวันที่ " + dayNumber + " ธันวาคม 2026 · รางวัลพื้นฐาน " + baseReward + " Sparks" : (quest === DAILY_CHECKIN_PHASE_2 ? "Phase 2 · " : "") + "เช็กอินวันที่ " + dayNumber + " พฤศจิกายน 2026",
         amount: reward, balanceAfter: nextBalance,
+        checkinBaseReward:baseReward, checkinMemberBonus:reward-baseReward,
         performedBy: actor.username, status: "Completed",
       };
       await firestoreRequest(":commit", "POST", {

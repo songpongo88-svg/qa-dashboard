@@ -244,6 +244,9 @@ try {
     decBase+=expected;
     assert.equal(result.body.amount,expected+(before>=1000?5:0));
     assert.equal(wallet().balance,before+result.body.amount);
+    const receipt=getClaims().find(x=>x.questDate===date);
+    assert.equal(receipt.checkinBaseReward,expected);
+    assert.equal(receipt.checkinMemberBonus,result.body.amount-expected);
     const duplicate=await invoke(date);
     assert.equal(duplicate.body.alreadyClaimed,true);
     assert.equal(duplicate.body.amount,0);
@@ -272,3 +275,21 @@ try {
   if(oldCredentials===undefined)delete process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON;
   else process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON=oldCredentials;
 }
+
+// The historical receipt and wallet stay unchanged; only member-facing rows split.
+const {splitCheckinHistory}=await import("../src/sparksCheckinHistory.mjs");
+const legacy={id:"quest-daily-checkin-20261201",source:"quest-daily-checkin",type:"earn",title:"December Daily Check-in Reward",detail:"รางวัลพื้นฐาน 20 Sparks",amount:65,balanceAfter:1000,createdAt:"2026-11-30T17:02:00Z"};
+const separated=splitCheckinHistory([legacy]);
+assert.deepEqual(separated.map(x=>x.amount),[20,45]);
+assert.equal(separated[1].title,"Membership Card Bonus");
+assert.equal(separated[0].balanceAfter,955);
+assert.equal(separated[1].balanceAfter,1000);
+assert.equal(legacy.amount,65);
+assert.deepEqual(splitCheckinHistory(separated),separated);
+assert.deepEqual(splitCheckinHistory([{...legacy,id:"quest-daily-checkin-20261225",title:"December Special Check-in Reward",amount:295}]).map(x=>x.amount),[250,45]);
+assert.deepEqual(splitCheckinHistory([{...legacy,id:"future",amount:75,checkinBaseReward:30,checkinMemberBonus:45}]).map(x=>x.amount),[30,45]);
+assert.equal(splitCheckinHistory([{...legacy,amount:20}]).length,1);
+assert.equal(splitCheckinHistory([{...legacy,amount:66}]).length,1);
+assert.equal(splitCheckinHistory([{...legacy,amount:0}]).length,1);
+assert.equal(splitCheckinHistory([{...legacy,source:"other"}])[0].amount,65);
+console.log("PASS Check-in History: base and card bonus, legacy receipt, explicit metadata, holiday, no duplicate credit");

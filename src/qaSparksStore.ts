@@ -55,6 +55,7 @@ export type SparksHistoryItem = {
   rewardId?: string; itemId?: string; quantity?: number; inventoryAfter?: number;
   challengeId?: string; originalWords?: number; remainingWords?: number;
   drawDate?: string; derived?: boolean;
+  checkinBaseReward?: number; checkinMemberBonus?: number; checkinComponent?: "base" | "bonus";
 };
 export type SparksAccount = {
   balance: number;
@@ -219,6 +220,7 @@ export async function getSparksAccount(username: string, options: { historyLimit
           rewardId:String(row.rewardId||""),itemId:String(row.itemId||""),
           quantity:row.quantity,inventoryAfter:row.inventoryAfter,challengeId:row.challengeId,
           originalWords:row.originalWords,remainingWords:row.remainingWords,drawDate:row.drawDate,
+          checkinBaseReward:row.checkinBaseReward,checkinMemberBonus:row.checkinMemberBonus,
           balanceAfter:row.balanceAfter===null||row.balanceAfter===undefined?null:safeBalance(row.balanceAfter)};
       }),data),
     };
@@ -299,6 +301,7 @@ export async function getSparksAccount(username: string, options: { historyLimit
         rewardId:String(value.rewardId||""),itemId:String(value.itemId||""),
         quantity:value.quantity,inventoryAfter:value.inventoryAfter,challengeId:value.challengeId,
         originalWords:value.originalWords,remainingWords:value.remainingWords,drawDate:value.drawDate,
+        checkinBaseReward:value.checkinBaseReward,checkinMemberBonus:value.checkinMemberBonus,
         amount,
         balanceAfter:value.balanceAfter===null||value.balanceAfter===undefined?null:safeBalance(value.balanceAfter),
       };
