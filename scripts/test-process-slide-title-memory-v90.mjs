@@ -37,7 +37,16 @@ const start=transformed.indexOf("const existingBySlide = new Map(parsedRefs.filt
 const end=transformed.indexOf("                  writeRefs(",start);
 assert.ok(start>=0&&end>start);
 const choose=Function("parsedRefs","active","pickerSlideNumbers","titleDraftsV90","slideTitleKey","fromVersion",transformed.slice(start,end)+"\nreturn selectedForActive;");
-const selected=choose(parsedRefs,active,[80,98],new Map(),slideTitleKey,(version,slideNumber,step)=>({versionId:version.id,slideNumber,slideTitle:version.slideTitles[slideNumber-1],step}));
+const fromVersion=(version,slideNumber,step)=>({versionId:version.id,slideNumber,slideTitle:version.slideTitles[slideNumber-1],step});
+const titleDraftsV90={current:new Map()}; // Mirror the production React useRef<Map> shape.
+const selected=choose(parsedRefs,active,[80,98],titleDraftsV90,slideTitleKey,fromVersion);
 assert.deepEqual(selected.map(r=>[r.slideNumber,r.slideTitle,r.step]),[[80,titles[79],titles[79]],[98,titles[97],titles[97]]]);
 assert.equal(parsedRefs[0].step,"ข้อ 14","saved input is not mutated");
+// An optimistic rename must take priority over the imported or stale case title.
+const renamed="ชื่อที่แก้ไขล่าสุด";
+titleDraftsV90.current.set(slideTitleKey(active.id,98),renamed);
+const renamedSelection=choose(parsedRefs,active,[80,98],titleDraftsV90,slideTitleKey,fromVersion);
+assert.deepEqual(renamedSelection.map(r=>[r.slideNumber,r.slideTitle,r.step]),[[80,titles[79],titles[79]],[98,renamed,renamed]]);
+assert.equal(parsedRefs[0].step,"ข้อ 14");
+assert.equal(active.slideTitles[97],titles[97]);
 console.log("PASS Process selected slides: full title for 80 and 98, stale Step repaired only on selection, original refs unchanged");
