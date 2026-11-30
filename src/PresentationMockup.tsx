@@ -31,7 +31,10 @@ const TOPIC_COLORS = [
   { background: "EEFAF6", accent: "009D80" },
   { background: "FFF8E9", accent: "DE920C" },
 ];
-const ERROR_TAG_LIMIT = 6;
+const TAG_ROW_HEIGHT = 20;
+const TAG_FONT_SIZE = 13;
+const TOPIC_BASE_HEIGHT = 110;
+const TOPIC_CONTINUED_HEIGHT = 16;
 const errorTagFootnote = (total: number, compare: boolean) => `สัดส่วนข้อผิดพลาด (%) = จำนวนเคสที่พบ QA Tag แต่ละประเภท ÷ เคสที่ประเมินทั้งหมด (${total} เคส) × 100 | 1 เคสพบได้หลายประเภท${compare ? " | % การเปลี่ยนแปลงเทียบช่วงที่เลือก" : ""}`;
 const KPI_TARGET = 85;
 const clean = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -183,11 +186,11 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
       pptx.title = title+" "+(comparison?comparison.label+" vs ":"")+main.label;
       pptx.theme = { headFontFace: "Kanit", bodyFontFace: "Kanit" };
 
-      const slide = pptx.addSlide();
-      slide.background = { color: COLORS.white };
-      const elements = buildWeeklySlide(model);
-      // Both the browser preview and the editable PowerPoint use the same 1280 × 720 design.
-      for (const e of elements) {
+      // Preview and native editable PPTX share every page of the balanced layout.
+      for (const elements of buildWeeklySlides(model)) {
+        const slide = pptx.addSlide();
+        slide.background = { color: COLORS.white };
+        for (const e of elements) {
         const box = { x: e.x / 96, y: e.y / 96, w: e.w / 96, h: e.h / 96 };
         if (e.kind === "logo") {
           slide.addImage({ ...box, data: QA_REPORT_LOGO });
@@ -195,6 +198,7 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
           slide.addShape(e.radius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect, { ...box, rectRadius: (e.radius || 0) / 96, fill: { color: e.fill || COLORS.white }, line: { color: e.stroke || e.fill || COLORS.white, width: e.stroke ? 0.65 : 0 } });
         } else {
           slide.addText(e.value || "", { ...box, fontFace: "Kanit", fontSize: (e.size || 12) * 0.75, color: e.color || COLORS.navy, bold: Boolean(e.bold), align: e.align || "left", lang: "th-TH", margin: 0, valign: "middle", fit: "shrink", breakLine: false });
+        }
         }
       }
 
@@ -218,20 +222,25 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
     <div className="flex flex-wrap items-end gap-3"><label className="flex h-12 items-center gap-2 rounded-xl border border-violet-200 px-4 text-sm font-bold"><input type="checkbox" checked={isCompare} disabled={!alternateOptions.length} onChange={e=>setCompare(e.target.checked)}/>Compare Periods</label>{isCompare?<label className="min-w-[260px] flex-1"><div className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600">Compare Period</div><select className={inputClass} value={activeCompare} onChange={e=>{setCompareKey(e.target.value);setStatusMessage("");}}>{periodOptions(activeKey)}</select></label>:null}</div>
     {isCompare&&!comparisonCases.length&&!loading?<p className="text-sm text-amber-700">ไม่พบเคสในช่วงเปรียบเทียบ กรุณาเลือกช่วงอื่นหรือปิด Compare</p>:null}
   </div>;
-  const preview=ready&&model?<WeeklyComparisonPreview {...model}/>:null;
+  const [previewPage,setPreviewPage]=useState(0);
+  useEffect(()=>{setPreviewPage(0);},[mode,activeKey,activeCompare,isCompare,team,agent]);
+  const pages=ready&&model?buildWeeklySlides(model):[];
+  const pageIndex=Math.min(previewPage,Math.max(0,pages.length-1));
+  const preview=pages.length?<WeeklyComparisonPreview elements={pages[pageIndex]}/>:null;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f7f2ff] via-white to-[#fbf7ff]">
       <PageHero eyebrow="Documents" title={title} subtitle="สร้างสไลด์ PowerPoint 16:9 · Weekly / Monthly / Yearly" />
       <div className="mx-auto max-w-[1500px] space-y-5 px-5 py-6 lg:px-8">
         <section className="rounded-[28px] border border-violet-100 bg-white p-5 shadow-[0_18px_50px_rgba(88,28,135,0.10)]">
-          <div className="mb-5 flex items-start justify-between gap-4"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">PowerPoint Builder</div><h2 className="mt-1 text-2xl font-black text-slate-950">กำหนดช่วงรายงาน</h2><p className="mt-1 text-sm font-medium text-slate-500">โครงสร้างสไลด์ตายตัวตามต้นแบบ ไม่มี Template หรือหัวข้อที่ต้องติ๊กเพิ่ม</p></div><div className="rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm text-violet-900"><div className="font-bold">ผู้ใช้งาน</div><div>{currentUser.displayName || currentUser.username}</div></div></div>
+          <div className="mb-5 flex items-start justify-between gap-4"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">PowerPoint Builder</div><h2 className="mt-1 text-2xl font-black text-slate-950">กำหนดช่วงรายงาน</h2><p className="mt-1 text-sm font-medium text-slate-500">รูปแบบตามต้นแบบ ปรับพื้นที่ Topic ตามจำนวน QA Tag และเพิ่มหน้ารายละเอียดอัตโนมัติเมื่อจำเป็น</p></div><div className="rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm text-violet-900"><div className="font-bold">ผู้ใช้งาน</div><div>{currentUser.displayName || currentUser.username}</div></div></div>
           {controls}
         </section>
         {errorMessage ? <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">{errorMessage}</div> : null}
         {evaluationHold ? <div className="mt-4"><EvaluationActivityUnavailable label={evaluationHold.label} /></div> : null}
         <section className="rounded-[28px] border border-violet-100 bg-white p-5 shadow-[0_18px_50px_rgba(88,28,135,0.10)]">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">4. Preview PowerPoint</div><div className="mt-1 text-sm font-medium text-slate-500">สไลด์หน้าเดียว สัดส่วน 16:9 ตามต้นแบบเดิม</div></div><button type="button" onClick={() => void handleExportPptx()} disabled={!ready || !canExport || exporting} className="rounded-2xl bg-violet-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300">{exporting ? "กำลังสร้าง PowerPoint..." : "5. Generate PowerPoint (.pptx)"}</button></div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">4. Preview PowerPoint</div><div className="mt-1 text-sm font-medium text-slate-500">สัดส่วน 16:9 · {pages.length || 1} สไลด์ · แสดง QA Tag ครบทุกประเภท</div></div><button type="button" onClick={() => void handleExportPptx()} disabled={!ready || !canExport || exporting} className="rounded-2xl bg-violet-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300">{exporting ? "กำลังสร้าง PowerPoint..." : "5. Generate PowerPoint (.pptx)"}</button></div>
+          {pages.length>1?<div className="mb-3 flex items-center justify-center gap-4"><button type="button" className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-bold disabled:opacity-40" disabled={pageIndex===0} onClick={()=>setPreviewPage(pageIndex-1)}>ก่อนหน้า</button><span className="text-sm font-semibold text-slate-700">สไลด์ {pageIndex+1} / {pages.length}</span><button type="button" className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-bold disabled:opacity-40" disabled={pageIndex===pages.length-1} onClick={()=>setPreviewPage(pageIndex+1)}>ถัดไป</button></div>:null}
           <div className="overflow-x-auto rounded-[24px] border border-violet-100 bg-slate-100 p-3"><div className="h-[648px] w-[1152px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_50px_rgba(15,23,42,0.14)]"><div style={{ transform: "scale(0.72)", transformOrigin: "top left", width: 1600, height: 900 }}>{preview || <div className="flex h-full items-center justify-center text-xl text-slate-500">{loading?"กำลังโหลดข้อมูล...":evaluationHold?evaluationHold.label:"เลือกช่วงเวลาที่มีข้อมูลเพื่อดู Preview"}</div>}</div></div></div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm font-medium text-slate-600">{loading ? "กำลังโหลดข้อมูล..." : currentCases.length ? `${currentCases.length} เคส · ${agentCount} Agents · ${topics.length} Topics` : "ไม่พบเคสในขอบเขตที่เลือก"}</div>{!canExport?<span className="text-sm text-amber-700">บัญชีนี้ไม่มีสิทธิ์ Export รายงาน</span>:null}{statusMessage ? <div role="status" className={`rounded-xl px-3 py-2 text-sm font-bold ${statusMessage.includes("ไม่สำเร็จ") ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{statusMessage}</div> : null}</div>
         </section>
@@ -244,7 +253,26 @@ type WeeklySlideModel = { mode: TimeView; compare: boolean; selectedWeek: Period
 type SlideElement = { kind: "rect" | "text" | "logo"; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; radius?: number; value?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right" };
 
 // Single presentation layout for both Preview and native editable PPTX.
-function buildWeeklySlide(model: WeeklySlideModel) {
+// Size each row from the larger Topic; keep each left/right pair aligned.
+function balancedTopicRows(remaining: number[], budget: number) {
+  const demand=[Math.max(1,remaining[0],remaining[1]),Math.max(1,remaining[2],remaining[3])];
+  const height=(row: number,cap: number)=>TOPIC_BASE_HEIGHT+cap*TAG_ROW_HEIGHT+(cap<demand[row]?TOPIC_CONTINUED_HEIGHT:0);
+  let best={caps:[1,1],heights:[height(0,1),height(1,1)],score:-1,imbalance:Infinity};
+  const maxCap=Math.max(1,Math.floor((budget-TOPIC_BASE_HEIGHT*2)/TAG_ROW_HEIGHT));
+  for(let a=1;a<=Math.min(demand[0],maxCap);a++)for(let b=1;b<=Math.min(demand[1],maxCap);b++){
+    const heights=[height(0,a),height(1,b)];
+    if(heights[0]+heights[1]>budget)continue;
+    const score=Math.min(remaining[0],a)+Math.min(remaining[1],a)+Math.min(remaining[2],b)+Math.min(remaining[3],b);
+    const imbalance=Math.abs(heights[0]-heights[1]);
+    if(score>best.score||(score===best.score&&imbalance<best.imbalance))best={caps:[a,b],heights,score,imbalance};
+  }
+  const spare=budget-best.heights[0]-best.heights[1];
+  best.heights[0]+=Math.floor(spare/2);
+  best.heights[1]+=Math.ceil(spare/2);
+  return best;
+}
+
+function buildWeeklySlide(model: WeeklySlideModel, offsets: number[], continuation: boolean) {
   const { mode, compare, selectedWeek, comparisonWeek, scopeLabel, currentCases, currentAverage, comparisonAverage, weekChange, overallGrade, agentCount, incentive, reviewCounts, grades, topics, selectedAgent } = model;
   const elements: SlideElement[] = [];
   const rect = (x: number,y: number,w: number,h: number,fill: string,stroke = "",radius = 0) => elements.push({kind:"rect",x,y,w,h,fill,stroke,radius});
@@ -297,9 +325,36 @@ function buildWeeklySlide(model: WeeklySlideModel) {
   text("TOPIC PERFORMANCE & ERROR ANALYSIS",43,289,780,25,17,true);
   text("QA Error Analysis | "+total+(total===1?" Evaluated Case":" Evaluated Cases"),825,291,412,21,11,false,COLORS.muted,"right");
 
+  const remaining=Array.from({length:4},(_,i)=>Math.max(0,(topics[i]?.tags.length||0)-offsets[i]));
+  const dense=Math.max(3,remaining[0],remaining[1])+Math.max(3,remaining[2],remaining[3])>6;
+  const top=continuation?100:dense?270:318;
+  const bottom=dense||continuation?681:673;
+  const gap=9;
+  const plan=balancedTopicRows(remaining,bottom-top-gap);
+  // Preserve the original top section for ordinary reports. In a dense report,
+  // reclaim only vertical space from the KPI/score section, not from the Tags.
+  if(continuation){
+    const keep=elements.filter(e=>e.y<82 || e.y===289 || e.y===291);
+    elements.splice(0,elements.length,...keep);
+    for(const e of elements){
+      if(e.value===reportTitle(mode,compare))e.value=reportTitle(mode,compare)+" · Error Analysis (ต่อ)";
+      if(e.y===289)e.y=77;
+      if(e.y===291)e.y=79;
+    }
+  }else if(dense){
+    for(const e of elements){
+      if(e.y>=89&&e.y<318){
+        const factor=181/229;
+        if(e.kind==="text")e.y=89+(e.y+e.h/2-89)*factor-e.h/2;
+        else{e.y=89+(e.y-89)*factor;e.h*=factor;}
+      }
+    }
+  }
+  const nextOffsets=[...offsets];
   Array.from({length:4}).forEach((_,index)=>{
     const topic=topics[index];
-    const x=index%2===0?43:648,y=index<2?318:500,w=589,h=173;
+    const row=index<2?0:1;
+    const x=index%2===0?43:648,y=row===0?top:top+plan.heights[0]+gap,w=589,h=plan.heights[row];
     const palette=TOPIC_COLORS[index];
     panel(x,y,w,h,palette.background);
     if(!topic){text("NO TOPIC DATA",x+12,y+65,w-24,40,13,true,COLORS.muted,"center");return;}
@@ -325,31 +380,49 @@ function buildWeeklySlide(model: WeeklySlideModel) {
     text("จำนวนเคส",x+409,y+79,75,18,11,false,COLORS.muted,"right");
     text("สัดส่วน (%)",x+489,y+79,86,18,11,false,COLORS.muted,"right");
     rect(x+13,y+101,w-26,1,COLORS.border);
-    const tags=topic.tags.slice(0,ERROR_TAG_LIMIT);
-    if(!tags.length){text("ไม่พบ QA Tag ข้อผิดพลาด",x+23,y+108,380,22,13,false,COLORS.muted);return;}
-    const hasMore=topic.tags.length>ERROR_TAG_LIMIT;
-    // Leave normal rows visibly spacious; compact only when more Tags must fit.
-    const rowH=tags.length<=2?26:tags.length===3?21:Math.floor((h-108-(hasMore?12:2))/tags.length);
+    const offset=offsets[index];
+    const tags=topic.tags.slice(offset,offset+plan.caps[row]);
+    nextOffsets[index]=offset+tags.length;
+    const left=topic.tags.length-nextOffsets[index];
+    if(!tags.length){
+      text(continuation&&topic.tags.length?"แสดงรายละเอียดครบแล้ว":"ไม่พบ QA Tag ข้อผิดพลาด",x+23,y+105,380,TAG_ROW_HEIGHT,TAG_FONT_SIZE,false,COLORS.muted);
+      return;
+    }
     tags.forEach((tag,j)=>{
-      const yy=y+105+j*rowH;
-      const font=tags.length<=3?13:Math.min(12,Math.max(8,rowH-1));
-      rect(x+16,yy+(rowH-5)/2,5,5,palette.accent,"",2);
-      text(tag.name,x+28,yy,377,rowH,font,false);
-      text(tag.count+" / "+total,x+409,yy,75,rowH,font,true,COLORS.navy,"right");
-      text(percent(tag.percent),x+497,yy,74,rowH,font+0.5,true,palette.accent,"right");
+      const yy=y+104+j*TAG_ROW_HEIGHT;
+      rect(x+16,yy+(TAG_ROW_HEIGHT-5)/2,5,5,palette.accent,"",2);
+      text(tag.name,x+28,yy,377,TAG_ROW_HEIGHT,TAG_FONT_SIZE,false);
+      text(tag.count+" / "+total,x+409,yy,75,TAG_ROW_HEIGHT,TAG_FONT_SIZE,true,COLORS.navy,"right");
+      text(percent(tag.percent),x+497,yy,74,TAG_ROW_HEIGHT,TAG_FONT_SIZE,true,palette.accent,"right");
     });
-    if(hasMore)text("แสดง "+ERROR_TAG_LIMIT+" อันดับแรก | อีก "+(topic.tags.length-ERROR_TAG_LIMIT)+" ประเภท",x+28,y+h-12,390,11,9,false,COLORS.muted);
+    if(left>0)text("ต่อหน้าถัดไปอีก "+left+" ประเภท",x+28,y+h-17,390,15,11,false,COLORS.muted);
   });
   rect(43,689,1194,1,COLORS.border);
   text(errorTagFootnote(total,compare),43,691,1012,20,9,false,COLORS.muted);
   text("Robinhood Quality Assurance",1057,691,180,20,9,true,"7044F0","right");
-  return elements;
+  return {elements,nextOffsets};
 }
 
-function WeeklyComparisonPreview(model: WeeklySlideModel) {
+function buildWeeklySlides(model: WeeklySlideModel): SlideElement[][] {
+  let offsets=[0,0,0,0];
+  const pages: SlideElement[][]=[];
+  do {
+    const page=buildWeeklySlide(model,offsets,pages.length>0);
+    pages.push(page.elements);
+    if(page.nextOffsets.every((value,i)=>value===offsets[i]))break;
+    offsets=page.nextOffsets;
+  }while(model.topics.some((topic,i)=>offsets[i]<topic.tags.length));
+  if(pages.length>1)pages.forEach((page,i)=>{
+    const label=page.find(e=>e.value?.startsWith("QA Error Analysis | "));
+    if(label)label.value+=" · "+(i+1)+"/"+pages.length;
+  });
+  return pages;
+}
+
+function WeeklyComparisonPreview({elements}:{elements: SlideElement[]}) {
   const scale=1.25;
   return <div className="relative overflow-hidden bg-white" style={{width:1600,height:900,fontFamily:"Kanit, sans-serif"}}>
-    {buildWeeklySlide(model).map((e,index)=>{
+    {elements.map((e,index)=>{
       const box: React.CSSProperties={position:"absolute",left:e.x*scale,top:e.y*scale,width:e.w*scale,height:e.h*scale,boxSizing:"border-box"};
       if(e.kind==="logo")return <img key={index} src={QA_REPORT_LOGO} alt="Robinhood" style={{...box,objectFit:"contain"}}/>;
       if(e.kind==="rect")return <div key={index} style={{...box,backgroundColor:"#"+(e.fill||COLORS.white),border:e.stroke?"1px solid #"+e.stroke:undefined,borderRadius:(e.radius||0)*scale}}/>;
