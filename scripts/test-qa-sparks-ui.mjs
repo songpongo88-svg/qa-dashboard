@@ -150,8 +150,8 @@ try{
   const christmasQuestArt=christmasQuest.querySelector(".qa-sparks-mini-art");
   assert.equal(christmasQuestArt.style.width,"","Christmas artwork inherits responsive shared width");
   assert.equal(christmasQuestArt.style.height,"","Christmas artwork inherits responsive shared height");
-  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,5,"four Quests plus Spark Transfer align in one grid");
-  assert.ok(main.querySelector('[data-quest-item="spark-transfer"]'),"Overview shows compact Spark Transfer Item");
+  assert.equal(main.querySelectorAll(".qa-sparks-quest-grid > .qa-sparks-mini-item").length,4,"only four Quests align in one grid");
+  assert.equal(main.querySelector('[data-quest-item="spark-transfer"]'),null,"transfer does not duplicate the membership action in Quest Center");
   assert.equal(main.querySelectorAll(".qa-sparks-reward-grid .qa-sparks-mini-item").length,10, "Reward Center includes Special Membership Card, Mining Lucky Boost, Auto-Pass, Typing Relief, Shield, TrueMoney and four brand rewards");
   assert.ok(main.querySelector('[data-reward-item="mining-lucky-boost"]'),"Mining Lucky Boost 25 Sparks is present");
   const butterbearItem=main.querySelector('[data-reward-item="butterbear-special-card"]');

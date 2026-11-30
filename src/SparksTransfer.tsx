@@ -1,4 +1,4 @@
-import React,{useCallback,useEffect,useState} from "react";
+import React,{useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import "./sparksTransfer.css";
 
@@ -25,16 +25,9 @@ const readable=(reason:unknown)=>{const message=String(reason instanceof Error?r
   return Object.entries(codes).find(([k])=>message.includes(k))?.[1]||message||"ดำเนินการไม่สำเร็จ";
 };
 const pinValid=(v:string)=>/^\d{6}$/.test(v);
-function SparkTransferIllustration(){return <svg viewBox="0 0 144 125" role="img" aria-label="บัตรสมาชิกและเหรียญ Sparks สำหรับส่งให้เพื่อน">
-  <defs><linearGradient id="transfer-g" x1="0" x2="1" y2="1"><stop stopColor="#fff4b8"/><stop offset="1" stopColor="#ecae24"/></linearGradient></defs>
-  <rect x="8" y="30" width="93" height="61" rx="13" transform="rotate(-9 8 30)" fill="#8f48d9" stroke="#f6ccff" strokeWidth="5"/>
-  <rect x="15" y="42" width="76" height="9" rx="4" transform="rotate(-9 15 42)" fill="#eac7ff"/>
-  <circle cx="96" cy="77" r="30" fill="url(#transfer-g)" stroke="#bf801b" strokeWidth="5"/>
-  <path d="m96 57 6 13 14 2-10 10 3 14-13-7-13 7 2-14-10-10 14-2Z" fill="#fff1af"/>
-  <path d="M31 104h38m-7-8 9 8-9 8M98 22H60m7-8-9 8 9 8" stroke="#fff3aa" strokeWidth="7" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
- </svg>}
 export default function SparksTransfer({username,sessionId,active}:{username:string;sessionId:string;active:boolean}){
- const [open,setOpen]=useState(false),[screen,setScreen]=useState<"gate"|"activate"|"send"|"inbox"|"history"|"settings">("gate");
+ const [open,setOpen]=useState(false),[screen,setScreen]=useState<"gate"|"activate"|"send"|"inbox"|"history"|"settings"|"manage">("gate");
+ const [intent,setIntent]=useState<"manage"|"transfer">("transfer");const openSequence=useRef(0);
  const [card,setCard]=useState<Card|null>(null),[summary,setSummary]=useState<Summary|null>(null);
  const [pin,setPin]=useState(""),[newPin,setNewPin]=useState(""),[confirmPin,setConfirmPin]=useState("");
  const [recipientCard,setRecipientCard]=useState(""),[recipientName,setRecipientName]=useState("");
@@ -51,11 +44,12 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
  },[username,sessionId]);
  const refresh=useCallback(async()=>{const [c,s]=await Promise.all([
    call("member-card-state"),call("sparks-transfer-state")]);setCard(c);setSummary(s);return c as Card;},[call]);
- const show=useCallback(async()=>{setOpen(true);setLoading(true);setError("");setNotice("");setPin("");
-  try{const c=await refresh();setScreen(c.cardActive?"gate":"activate");}
-  catch(e){setError(readable(e));setScreen("gate");}finally{setLoading(false);}
+ const show=useCallback(async(target:"manage"|"transfer")=>{
+  const seq=++openSequence.current;setIntent(target);setOpen(true);setLoading(true);setError("");setNotice("");setPin("");setOldPin("");setNewPin("");setConfirmPin("");setReissue(false);setConfirmSend(false);setScreen(target==="manage"?"manage":"gate");
+  try{const c=await refresh();if(seq===openSequence.current)setScreen(c.cardActive?(target==="manage"?"manage":"gate"):"activate");}
+  catch(e){if(seq===openSequence.current)setError(readable(e));}finally{if(seq===openSequence.current)setLoading(false);}
  },[refresh]);
- useEffect(()=>{if(!active)return;const listener=()=>{void show()};window.addEventListener("qa:sparks-card-open",listener);return()=>window.removeEventListener("qa:sparks-card-open",listener)},[active,show]);
+ useEffect(()=>{if(!active)return;const manage=()=>{void show("manage")},transfer=()=>{void show("transfer")};window.addEventListener("qa:sparks-card-open",manage);window.addEventListener("qa:sparks-transfer-open",transfer);return()=>{openSequence.current++;window.removeEventListener("qa:sparks-card-open",manage);window.removeEventListener("qa:sparks-transfer-open",transfer)}},[active,show]);
  useEffect(()=>{if(!open)return;const listener=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy)setOpen(false)};
   window.addEventListener("keydown",listener);return()=>window.removeEventListener("keydown",listener);},[open,busy]);
  const run=async(action:string,data:Record<string,unknown>,onSuccess:(result:any)=>Promise<void>|void)=>{
@@ -66,7 +60,7 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
  const activate=()=>void run(reissue?"member-card-reissue":"member-card-activate",
   {newPin,confirmPin,...(reissue?{confirm:"REISSUE",cardType:reissueType,previousCard:card?.cardNumber}:{})},async result=>{
    setCard({cardActive:true,cardNumber:result.cardNumber,pinConfigured:true});setNewPin("");setConfirmPin("");
-   setReissue(false);setScreen("gate");setNotice("เปิดใช้งานบัตรเรียบร้อย กรุณากรอก PIN เพื่อเข้า Spark Transfer");
+   setReissue(false);setScreen(intent==="manage"?"manage":"gate");setNotice(intent==="manage"?"เปิดใช้งานบัตรเรียบร้อย":"เปิดใช้งานบัตรเรียบร้อย กรุณากรอก PIN เพื่อเข้า Spark Transfer");
    window.dispatchEvent(new Event("qa:sparks-card-updated"));window.dispatchEvent(new Event("qa:butterbear-updated"));window.dispatchEvent(new Event("qa:sparks-updated"));await refresh();
   });
  const unlock=()=>void run("member-pin-verify",{pin},async()=>{await refresh();setScreen("send");});
@@ -84,21 +78,15 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
    window.dispatchEvent(new Event("qa:sparks-updated"));
   });
  const change=()=>void run("member-pin-change",{pin:oldPin,newPin,confirmPin},()=>{
-   setPin("");setOldPin("");setNewPin("");setConfirmPin("");setScreen("gate");setNotice("เปลี่ยน PIN สำเร็จ กรุณาเข้าสู่ระบบด้วย PIN ใหม่");
+   setPin("");setOldPin("");setNewPin("");setConfirmPin("");setScreen(intent==="manage"?"manage":"gate");setNotice(intent==="manage"?"เปลี่ยน PIN สำเร็จ":"เปลี่ยน PIN สำเร็จ กรุณาเข้าสู่ระบบด้วย PIN ใหม่");
   });
  const switchScreen=(target:typeof screen)=>{setScreen(target);setError("");setNotice("");setConfirmSend(false);};
  const eligible=Boolean(recipientName&&Number.isSafeInteger(Number(amount))&&Number(amount)>0&&summary&&Number(amount)<=Math.min(summary.balance,summary.remaining,500));
  const showModal=open&&typeof document!=="undefined";
  return <>
-  <button className="qa-sparks-mini-item qa-transfer-item" type="button" data-quest-item="spark-transfer" aria-haspopup="dialog" aria-expanded={open}
-    onClick={()=>void show()}>
-    <span className="qa-sparks-mini-art qa-transfer-item-art"><SparkTransferIllustration/></span>
-    <strong className="qa-sparks-mini-name">Spark Transfer</strong>
-    <span className="qa-sparks-mini-value"><strong>โอน Sparks ให้เพื่อน</strong><small>500 Sparks/เดือน</small></span>
-  </button>
   {showModal?createPortal(<div className="qa-transfer-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setOpen(false);}}>
-   <section className="qa-transfer-dialog" role="dialog" aria-modal="true" aria-label="Spark Transfer">
-    <header className="qa-transfer-dialog-header"><div><span>QA SPARKS · MEMBERSHIP</span><h2>Spark Transfer</h2><p>ส่ง Sparks ให้เพื่อนผ่านเลขบัตรสมาชิก · ผู้รับต้องกดรับภายใน 3 วัน</p></div>
+   <section className="qa-transfer-dialog" role="dialog" aria-modal="true" aria-label={intent==="manage"?"จัดการบัตร":"Spark Transfer"}>
+    <header className="qa-transfer-dialog-header"><div><span>QA SPARKS · MEMBERSHIP</span><h2>{intent==="manage"?"จัดการบัตรสมาชิก":"Spark Transfer"}</h2><p>{intent==="manage"?"จัดการบัตรสมาชิกและ PIN 6 หลัก":"ส่ง Sparks ให้เพื่อนผ่านเลขบัตรสมาชิก · ผู้รับต้องกดรับภายใน 3 วัน"}</p></div>
       <button type="button" aria-label="ปิด" onClick={()=>setOpen(false)}>×</button></header>
     <div className="qa-transfer-dialog-body">
       {loading?<p role="status">กำลังตรวจสอบบัตรสมาชิกและ Sparks...</p>:null}
@@ -109,8 +97,14 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
         <label>PIN ใหม่ 6 หลัก<input type="password" inputMode="numeric" maxLength={6} autoComplete="new-password" value={newPin} onChange={e=>setNewPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>
         <label>ยืนยัน PIN ใหม่<input type="password" inputMode="numeric" maxLength={6} autoComplete="new-password" value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>
         <button className="qa-transfer-main" type="button" disabled={busy||!pinValid(newPin)||newPin!==confirmPin||(reissue&&reissueType==="butterbear"&&(!summary||summary.balance<250))} onClick={activate}>{reissue?"ยืนยันทำบัตรใหม่":"เปิดใช้งานบัตร"}</button>
-        {reissue?<button type="button" className="qa-transfer-text" onClick={()=>{setReissue(false);switchScreen("gate");}}>กลับ</button>:null}
+        {reissue?<button type="button" className="qa-transfer-text" onClick={()=>{setReissue(false);switchScreen(intent==="manage"?"manage":"gate");}}>กลับ</button>:null}
       </>:null}
+      {!loading&&screen==="manage"&&card?.cardActive?<div className="qa-transfer-gate">
+        <div className="qa-transfer-card-number"><small>บัตรสมาชิกที่เปิดใช้งานแล้ว</small><strong>{card.cardNumber}</strong></div>
+        <p>จัดการรหัส PIN ที่ผูกกับบัตรสมาชิกของคุณ</p>
+        <div className="qa-transfer-inline"><button type="button" onClick={()=>switchScreen("settings")}>เปลี่ยน PIN</button>
+         <button type="button" onClick={()=>{setReissue(true);setReissueType("default");setNewPin("");setConfirmPin("");switchScreen("activate");}}>ลืม PIN · ทำบัตรใหม่</button></div>
+      </div>:null}
       {!loading&&screen==="gate"&&card?.cardActive?<div className="qa-transfer-gate">
         <div className="qa-transfer-card-number"><small>บัตรสมาชิกที่เปิดใช้งานแล้ว</small><strong>{card.cardNumber}</strong></div>
         <h3>กรอก PIN 6 หลักเพื่อเข้าสู่ระบบโอน</h3>
@@ -118,8 +112,7 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
         <input aria-label="PIN สมาชิก 6 หลัก" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin}
           onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••"/>
         <button type="button" className="qa-transfer-main" disabled={busy||!pinValid(pin)} onClick={unlock}>ยืนยัน PIN</button>
-        <div className="qa-transfer-inline"><button type="button" onClick={()=>switchScreen("settings")}>เปลี่ยน PIN</button>
-         <button type="button" onClick={()=>{setReissue(true);setReissueType("default");setNewPin("");setConfirmPin("");switchScreen("activate");}}>ลืม PIN · ทำบัตรใหม่</button></div>
+
       </div>:null}
       {!loading&&screen==="settings"?<>
         <h3>เปลี่ยน PIN บัตรสมาชิก</h3><p>ต้องทราบ PIN เดิม หากจำไม่ได้ต้องทำบัตรใหม่</p>
@@ -127,7 +120,7 @@ export default function SparksTransfer({username,sessionId,active}:{username:str
         <label>PIN ใหม่<input type="password" inputMode="numeric" maxLength={6} value={newPin} onChange={e=>setNewPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>
         <label>ยืนยัน PIN ใหม่<input type="password" inputMode="numeric" maxLength={6} value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/\D/g,"").slice(0,6))}/></label>
         <button className="qa-transfer-main" type="button" disabled={busy||!pinValid(oldPin)||!pinValid(newPin)||newPin!==confirmPin} onClick={change}>บันทึก PIN ใหม่</button>
-        <button className="qa-transfer-text" type="button" onClick={()=>switchScreen("gate")}>กลับ</button>
+        <button className="qa-transfer-text" type="button" onClick={()=>switchScreen(intent==="manage"?"manage":"gate")}>กลับ</button>
       </>:null}
       {!loading&&["send","inbox","history"].includes(screen)?<>
         <div className="qa-transfer-tabs">
