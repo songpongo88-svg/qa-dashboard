@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-11-30T14:30:00.000Z",
-  "reason": "Staged premium QA Sparks workspace: consistent reward cards, responsive promotion banners, category filters, owned indicators, inventory shortcuts and condensed overview history. Existing game, pricing and wallet behavior preserved. Not yet tested or deployed.",
+  "reason": "Staged premium QA Sparks workspace: consistent reward cards, responsive promotion banners, category filters, owned indicators, inventory shortcuts and condensed overview history. Existing game, pricing and wallet behavior preserved. Not yet tested or deployed. Preserve existing Auto-Pass promotion visibility after claiming; ownership chip remains separate.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -534,7 +534,7 @@
     "src/QASparks.tsx": "be7bfcce043505ba2617fac214d45c166f75c10d09b728b2cb28282a6ab92bc8",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
-    "src/QaAutoPassRewardCard.tsx": "0fb55a3afabdad6a89e6f2c5ac5f0c652aa6676147235e7a761ec719d111fd79",
+    "src/QaAutoPassRewardCard.tsx": "014415523dbefc8fe517f85a07cddeae5cca0d9e8126e34d159b47286be1c255",
     "src/QaEvaluationProgressNotice.tsx": "b68fd075ff31c83e6a0a42661d2327c81d275ea5c5fe54156a21edd48be43122",
     "src/QaTypingChallengeAdmin.tsx": "085567987673c56b265237703b573adb8be75b40cb6d338fac5f1a5dc088d7f7",
     "src/QaTypingChallengeWorkspace.tsx": "43acca6bb86a504bc62caa5b51eb4cce96c2473d0245c60fd5f9d703e64f8b90",
