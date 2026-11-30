@@ -30,7 +30,23 @@ export const MATCH_CATS = Object.freeze([
   ["นอนสบาย","Happy_nap_(12678277895).jpg"],
   ["หลับตา","Coco_sleeping.jpg"],
 ].map(([name,file])=>Object.freeze({name,image:"https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(file).replace(/%2F/g,"/")+"?width=200"})));
+export const MATCH_MONTHLY = Object.freeze({
+  firstResetAt: Date.parse("2026-12-01T04:00:00Z"),
+  rotation: Object.freeze(["cat","fruit","number","color"]),
+  championSparks: 100,
+});
+export function matchMonthPeriod(ms=Date.now()){
+  // All month boundaries are 04:00 UTC = 11:00 Asia/Bangkok.
+  const date=new Date(ms-4*3600000);
+  const year=date.getUTCFullYear(), month=date.getUTCMonth();
+  const index=(year-2026)*12+month-11;
+  const startAt=new Date(Date.UTC(year,month,1,4)).toISOString();
+  const nextResetAt=new Date(Date.UTC(year,month+1,1,4)).toISOString();
+  const theme=MATCH_MONTHLY.rotation[((index%4)+4)%4];
+  return {kind:"monthly",index,key:startAt.slice(0,7),startAt,nextResetAt,theme};
+}
 export function matchThemeAt(ms=Date.now()){
+  if(ms>=MATCH_MONTHLY.firstResetAt)return matchMonthPeriod(ms).theme;
   const day=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Bangkok",weekday:"short"}).format(new Date(ms));
   return day==="Thu"?"number":day==="Fri"||day==="Sat"?"color":day==="Sun"?"cat":"fruit";
 }
@@ -43,6 +59,12 @@ export function fruitWeekPeriod(ms=Date.now()){
   const from=FRUIT_WEEKLY.firstResetAt+index*FRUIT_WEEKLY.weekMs;
   return {index,key:new Date(from).toISOString().slice(0,10),startAt:new Date(from).toISOString(),
     nextResetAt:new Date(from+FRUIT_WEEKLY.weekMs).toISOString()};
+}
+// Keep legacy weekly IDs intact; only truncate the final November week.
+export function matchRankingPeriod(ms=Date.now()){
+  if(ms>=MATCH_MONTHLY.firstResetAt)return matchMonthPeriod(ms);
+  const p=fruitWeekPeriod(ms);
+  return {...p,kind:"weekly",nextResetAt:new Date(Math.min(Date.parse(p.nextResetAt),MATCH_MONTHLY.firstResetAt)).toISOString()};
 }
 export function formatFruitTime(ms, precise = false) {
   const cs = precise ? Math.round(Math.max(0, ms) / 10) : Math.ceil(Math.max(0, ms) / 1000) * 100;
