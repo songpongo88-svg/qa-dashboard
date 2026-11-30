@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-30T14:30:00.000Z",
-  "reason": "Staged premium QA Sparks workspace: consistent reward cards, responsive promotion banners, category filters, owned indicators, inventory shortcuts and condensed overview history. Existing game, pricing and wallet behavior preserved. Not yet tested or deployed. Preserve existing Auto-Pass promotion visibility after claiming; ownership chip remains separate.",
+  "reviewedAt": "2026-11-30T15:10:00.000Z",
+  "reason": "Implement approved HTML preview artwork and premium layout in existing authenticated UI. Maintain all real reward prices, date gating, wallet, membership and transactions. Do not copy preview's simulated data.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -531,7 +531,7 @@
     "src/ProfileMakeoverQuest.tsx": "c6d85c8805a39e49db9aefac339479f42ef51f5d7d491f162b9b678b9b114898",
     "src/QALottery.tsx": "937092173abde69809eed5e12dfeccbbef9b2ec67ced42d19ead25b72ce7f1d9",
     "src/QARubricMockup.tsx": "ac577cf58fdb878d43d9e71eeabeb821aabd08bf28ef16ad5d0445cb214f824d",
-    "src/QASparks.tsx": "be7bfcce043505ba2617fac214d45c166f75c10d09b728b2cb28282a6ab92bc8",
+    "src/QASparks.tsx": "862ba10d1cb68a95a3c47ac7b72f6873c1ceb498c9d60e798af17b2a40a2e869",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
     "src/QaAutoPassRewardCard.tsx": "014415523dbefc8fe517f85a07cddeae5cca0d9e8126e34d159b47286be1c255",
@@ -733,7 +733,7 @@
     "src/qaSparks.css": "6953a1da0a30258dc145b5001bc30bc2ae06f8f7bfcb0e8311fe0da914419e8c",
     "src/qaSparksItemStatus.ts": "963a88d35861f3e245fc9d8dd146b210787afbb600f85e428632537f79a69b5f",
     "src/qaSparksMemberLevels.ts": "a50fcfccf06c462104164f22064eab302ceb4704fc20678da26e6c2052ca3450",
-    "src/qaSparksProductCards.css": "8a0b25549b4aa61a59939acadcc1cdafda8cb291686b5fd023e4a53dd1fc34cb",
+    "src/qaSparksProductCards.css": "bfb2ecbe9dc189993ce4b1cbb2c23e39e55bb492fac99c0eddffbe853c5a4507",
     "src/qaSparksStore.ts": "142e5ef06a2b2926bf19ec35371462a98e0b618d20f98fd7d0298a9b8c48fe84",
     "src/qaTypingChallengeHistoryStore.ts": "c91d6ef216c8ac3571690ddaa2311b6e08bb0e429af321879e387b97aa85d3dd",
     "src/qaTypingChallengeStore.ts": "e1c71e682e46fc1c6f5bc0b88812c69df5912ba48d7f105326ff81a7ba882bd7",
