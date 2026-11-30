@@ -170,7 +170,10 @@ try{
   assert.equal(overviewPanels.length,2,"Overview retains the original Reward Center and History panels");
   assert.ok(overviewPanels[0].querySelector(".qa-sparks-reward-grid"),"Reward Center is the first column");
   assert.ok(overviewPanels[1].querySelector(".qa-sparks-history-wrap"),"History is the second column");
-  assert.equal(main.querySelectorAll("[data-quick-shelf]").length,3,"My Items has three direct shelf shortcuts");
+  assert.equal(main.querySelector(".qa-sparks-quick-items"),null,"Overview does not duplicate My Items");
+  assert.ok(main.querySelector("#qa-sparks-tab-items"),"Dedicated My Items tab remains accessible");
+  assert.equal(main.querySelector(".qa-premium-brand"),null,"Overview hero has no duplicate brand");
+  assert.equal(main.querySelector(".qa-premium-wallet"),null,"Overview hero has no duplicate wallet balance");
   const category=main.querySelector(".qa-sparks-shop-filters button:nth-child(2)");
   await act(async()=>category.dispatchEvent(new MouseEvent("click",{bubbles:true})));
   assert.equal(main.querySelector(".qa-sparks-reward-grid").dataset.rewardCategory,"food");
