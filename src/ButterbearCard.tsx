@@ -1,19 +1,32 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import "./butterbearCard.css";
 type State={owned:boolean;active:boolean;monthlyClaimed:boolean;balance:number;purchasedAt:string;expiresAt:string;forfeited:boolean;birthdayClaimedAt:string};
+const verifiedCardCache=new Map<string,State>();
 export function useButterbear(username?:string,sessionId?:string){
- const [state,setState]=useState<State|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const identity=username&&sessionId?username.toLowerCase()+":"+sessionId:"";
+ const [snapshot,setSnapshot]=useState<{identity:string;state:State|null}>(()=>({identity,state:verifiedCardCache.get(identity)||null}));
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState("");
+ const sequence=useRef(0),activeIdentity=useRef(identity),actionLock=useRef(false);
+ activeIdentity.current=identity;
+ const state=snapshot.identity===identity?snapshot.state:verifiedCardCache.get(identity)||null;
  async function request(action:string,extra:Record<string,unknown>={}){
   const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({action,actorUsername:username,sessionId,...extra})});
-  const result=await response.json();if(!response.ok||!result.ok)throw Error(result.error||"ไม่สามารถดำเนินการได้");return result as State;
+  const result=await response.json();
+  // Never replace a verified card on a fallback or temporary API failure.
+  if(!response.ok||!result.ok)throw Error(result.error||"ไม่สามารถดำเนินการได้");
+  if(typeof result.active!=="boolean"||typeof result.owned!=="boolean")throw Error("ข้อมูลประเภทบัตรไม่สมบูรณ์");return result as State;
  }
- useEffect(()=>{let live=true;setState(null);if(!username||!sessionId)return;const load=()=>{void request("butterbear-state").then(r=>{if(live)setState(r)}).catch(()=>{});};load();window.addEventListener("qa:butterbear-updated",load);window.addEventListener("qa:sparks-card-updated",load);window.addEventListener("focus",load);const timer=window.setInterval(load,60000);return()=>{live=false;window.clearInterval(timer);window.removeEventListener("focus",load);window.removeEventListener("qa:sparks-card-updated",load);window.removeEventListener("qa:butterbear-updated",load)};},[username,sessionId]);
+ const accept=(value:State)=>{if(activeIdentity.current!==identity)return;verifiedCardCache.set(identity,value);if(verifiedCardCache.size>16)verifiedCardCache.delete(verifiedCardCache.keys().next().value!);setSnapshot({identity,state:value});setError("")};
+ const reload=()=>{if(!identity||actionLock.current)return;const seq=++sequence.current;void request("butterbear-state").then(r=>{if(seq===sequence.current)accept(r)}).catch(e=>{if(seq===sequence.current&&activeIdentity.current===identity)setError(e instanceof Error?e.message:"ตรวจสอบข้อมูลบัตรไม่สำเร็จ")})};
+ useEffect(()=>{activeIdentity.current=identity;setError("");setMessage("");setBusy(false);actionLock.current=false;reload();window.addEventListener("qa:butterbear-updated",reload);window.addEventListener("qa:sparks-card-updated",reload);window.addEventListener("focus",reload);const timer=window.setInterval(reload,60000);return()=>{activeIdentity.current="";sequence.current++;window.clearInterval(timer);window.removeEventListener("focus",reload);window.removeEventListener("qa:sparks-card-updated",reload);window.removeEventListener("qa:butterbear-updated",reload)};},[identity]);
  async function run(action:string,extra:Record<string,unknown>={}){
-  if(busy)return;setBusy(true);setMessage("");try{const r=await request(action,extra);setState(r);setMessage("ดำเนินการสำเร็จ");window.dispatchEvent(new Event("qa:butterbear-updated"));window.dispatchEvent(new Event("qa:sparks-updated"));}catch(e){setMessage(e instanceof Error?e.message:"ทำรายการไม่สำเร็จ");}finally{setBusy(false);}
+  if(actionLock.current||!identity)return;actionLock.current=true;++sequence.current;setBusy(true);setMessage("");try{const r=await request(action,extra);if(activeIdentity.current!==identity)return;accept(r);setMessage("ดำเนินการสำเร็จ");actionLock.current=false;window.dispatchEvent(new Event("qa:butterbear-updated"));window.dispatchEvent(new Event("qa:sparks-updated"));}catch(e){if(activeIdentity.current===identity)setMessage(e instanceof Error?e.message:"ทำรายการไม่สำเร็จ");}finally{if(activeIdentity.current===identity){actionLock.current=false;setBusy(false)}}
  }
- return {state,busy,message,run};
+ // Unauthenticated fixture/legacy display is not a verified entitlement. Never display a default card during an authenticated fetch.
+ return {state,busy,message,run,error,reload,ready:!identity||state!==null};
 }
+
 export function BearArt(){return <img className="bb-art" src="/images/butterbear-member.webp" alt="" draggable={false}/>}
 export const bbDate=(value:string)=>value?new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date(value)):"—";
 export function ButterbearMemberCard({tier,year,displayName,cardNumber,birthdayDate,onCopy,preview=false,expiresAt=""}:{tier:{level:number;name:string};year:number;displayName:string;cardNumber:string;birthdayDate:string;onCopy:()=>void;preview?:boolean;expiresAt?:string}){
