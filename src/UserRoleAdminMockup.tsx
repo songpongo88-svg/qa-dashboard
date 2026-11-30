@@ -949,9 +949,11 @@ export default function UserRoleAdminMockup({
     roleDefinitions.filter((role) => role.active).forEach((role) => put(role.name));
     rows.forEach((row) => {
       put(row.effectiveRole);
-      const key = row.effectiveRole.trim().toLocaleLowerCase();
+      // Keep assigned roles visible, but count only Active accounts.
+      if (row.status !== "Active") return;
+      const key = normalizeRoleName(row.effectiveRole).trim().toLocaleLowerCase();
       const item = metricByRole.get(key);
-      if (item) item.count += 1; // Suspended accounts are still assigned a Role.
+      if (item) item.count += 1;
     });
     const originalOrder = ["Senior", "Supervisor", "Quality Assurance"];
     const isDefault = (name: string) => ROLE_OPTIONS.some((value) => value.toLocaleLowerCase() === name.toLocaleLowerCase());
@@ -2141,7 +2143,7 @@ export default function UserRoleAdminMockup({
                     : name === "Quality Assurance" ? "text-fuchsia-600"
                     : index % 2 === 0 ? "text-violet-700" : "text-indigo-700"}
                   data-user-role-count={name}
-                  title={"จำนวนบัญชีที่กำหนด Role " + name + " (รวมบัญชีที่ Suspended)"}
+                  title={"จำนวนบัญชี Active ใน Role " + name + " (ไม่รวม Suspended)"}
                 >
                   {name.toLocaleUpperCase()} :{" "}
                   <span className="text-slate-700">{count}</span>
