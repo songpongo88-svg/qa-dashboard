@@ -299,3 +299,7 @@
 .qa-history-artwork--pass,.qa-history-artwork--typing{background-image:url('/rewards/qa-sparks-offers.webp');background-size:221.75% auto}
 .qa-history-artwork--pass{background-position:6.67% center}
 .qa-history-artwork--typing{background-position:93.02% center}
+
+/* Separate the Quest hero from the Reward Center and History without changing their grids. */
+[data-sparks-visual="premium-ai"] .qa-premium-top-shell[data-premium-overview="true"] + .qa-sparks-dual{margin-top:18px}
+@media(max-width:700px){[data-sparks-visual="premium-ai"] .qa-premium-top-shell[data-premium-overview="true"] + .qa-sparks-dual{margin-top:14px}}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-11-30T15:30:00.000Z",
-  "reason": "Display-only History icons mapped from actual reward and activity, using original catalog art and dimensional vector icons. Preserve row sizing, balances, filters, and all other UI. No guide content change.",
+  "reason": "Add responsive spacing only between premium Quest hero and the Reward Center/History grid; no user workflow or guide content change.",
   "contentChanged": false,
   "reviewedChapters": [],
   "termsVersions": {
@@ -741,7 +741,7 @@
     "src/qaSparks.css": "6953a1da0a30258dc145b5001bc30bc2ae06f8f7bfcb0e8311fe0da914419e8c",
     "src/qaSparksItemStatus.ts": "963a88d35861f3e245fc9d8dd146b210787afbb600f85e428632537f79a69b5f",
     "src/qaSparksMemberLevels.ts": "a50fcfccf06c462104164f22064eab302ceb4704fc20678da26e6c2052ca3450",
-    "src/qaSparksProductCards.css": "7d3387c3d650b539de1054a5c70fb2d29e60cfeece793a3c6e449fb686313723",
+    "src/qaSparksProductCards.css": "bf0b9fdc42b8fdb1d8e5871bf9a5a21b1f73f17d544f97530ffdc42c416a0ded",
     "src/qaSparksStore.ts": "142e5ef06a2b2926bf19ec35371462a98e0b618d20f98fd7d0298a9b8c48fe84",
     "src/qaTypingChallengeHistoryStore.ts": "c91d6ef216c8ac3571690ddaa2311b6e08bb0e429af321879e387b97aa85d3dd",
     "src/qaTypingChallengeStore.ts": "e1c71e682e46fc1c6f5bc0b88812c69df5912ba48d7f105326ff81a7ba882bd7",
