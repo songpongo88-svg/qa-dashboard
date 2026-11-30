@@ -319,6 +319,15 @@ type WeeklySlideModel = { selectedWeek: WeekBucket; comparisonWeek: WeekBucket; 
 type SlideElement = { kind: "rect" | "text" | "logo"; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; radius?: number; value?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right" };
 
 // Single presentation layout for both Preview and native editable PPTX.
+// Compact actual selected date ranges; preserve both months/years at boundaries.
+function compactSlideWeek(week: WeekBucket) {
+  const { start, end } = week;
+  const thai = (date: Date) => date.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+  if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) return String(start.getDate()) + "–" + thai(end);
+  if (start.getFullYear() === end.getFullYear()) return start.toLocaleDateString("th-TH", { day: "numeric", month: "short" }) + " – " + thai(end);
+  return thai(start) + " – " + thai(end);
+}
+
 function buildWeeklySlide(model: WeeklySlideModel) {
   const { selectedWeek, comparisonWeek, scopeLabel, currentCases, currentAverage, comparisonAverage, weekChange, overallGrade, agentCount, incentive, reviewCounts, grades, topics, selectedAgent } = model;
   const elements: SlideElement[] = [];
@@ -329,6 +338,8 @@ function buildWeeklySlide(model: WeeklySlideModel) {
   const change = (n: number | null) => n === null ? "ไม่มีข้อมูลเทียบ" : (n >= 0 ? "เพิ่มขึ้น " : "ลดลง ")+percent(Math.abs(n));
   const changeColor = (n: number | null) => n === null ? COLORS.muted : n >= 0 ? COLORS.green : COLORS.red;
   const total = currentCases.length;
+  const previousWeekLabel = compactSlideWeek(comparisonWeek);
+  const currentWeekLabel = compactSlideWeek(selectedWeek);
   rect(0,0,1280,720,COLORS.white);
   rect(42,24,6,47,COLORS.purple);
   text("QA Weekly Comparison",60,23,760,35,29,true);
@@ -336,7 +347,7 @@ function buildWeeklySlide(model: WeeklySlideModel) {
   elements.push({kind:"logo",x:1076,y:22,w:153,h:153*52/225});
   text("QA PERFORMANCE REVIEW",1028,65,198,15,10,true,"7044F0","right");
   const kpis = [
-    {label:"TOTAL CASES",value:String(total),note:selectedWeek.label,accent:COLORS.purple,valueColor:COLORS.navy},
+    {label:"TOTAL CASES",value:String(total),note:currentWeekLabel,accent:COLORS.purple,valueColor:COLORS.navy},
     {label:"AVERAGE SCORE",value:percent(currentAverage),note:"KPI TARGET "+KPI_TARGET+"%",accent:COLORS.green,valueColor:currentAverage>=KPI_TARGET?COLORS.green:COLORS.red},
     {label:"OVERALL GRADE",value:overallGrade,note:selectedAgent==="all"?"ALL AGENTS":selectedAgent,accent:COLORS.purple,valueColor:"7044F0"},
     {label:"AGENTS EVALUATED",value:String(agentCount),note:(agentCount? (total/agentCount).toFixed(2):"0")+" CASES / AGENT",accent:COLORS.purple,valueColor:COLORS.navy},
@@ -349,14 +360,14 @@ function buildWeeklySlide(model: WeeklySlideModel) {
     rect(x+2,89,cardW-4,3,k.accent);
     text(k.label,x+14,100,cardW-28,14,10,true,COLORS.muted);
     text(k.value,x+14,119,cardW*0.51,26,20,true,k.valueColor);
-    text(k.note,x+cardW*0.49,120,cardW*0.47-5,24,9,false,COLORS.muted,"right");
+    text(k.note,x+cardW*(index===0?0.33:0.49),120,cardW*(index===0?0.62:0.47)-5,24,index===0&&k.note.length>24?8:9,false,COLORS.muted,"right");
   });
   panel(43,171,725,104);
   text("WEEK-OVER-WEEK SCORE",60,181,420,20,15,true);
-  [{label:comparisonWeek.label,value:comparisonAverage,color:COLORS.purpleLight,y:211},{label:selectedWeek.label,value:currentAverage,color:COLORS.purple,y:244}].forEach(row=>{
-    text(row.label,60,row.y-7,116,20,10,false,COLORS.muted);
-    rect(181,row.y,319,11,"E6E8F0","",6);
-    rect(181,row.y,Math.max(0,Math.min(100,row.value))*319/100,11,row.color,"",6);
+  [{label:previousWeekLabel,value:comparisonAverage,color:COLORS.purpleLight,y:211},{label:currentWeekLabel,value:currentAverage,color:COLORS.purple,y:244}].forEach(row=>{
+    text(row.label,60,row.y-7,158,20,row.label.length>24?9:11,false,COLORS.muted);
+    rect(225,row.y,275,11,"E6E8F0","",6);
+    rect(225,row.y,Math.max(0,Math.min(100,row.value))*275/100,11,row.color,"",6);
     text(percent(row.value),518,row.y-7,73,23,14,true,COLORS.navy,"right");
   });
   rect(609,207,140,47,weekChange===null?"F2F3F6":weekChange>=0?"E6F5EE":"FCEEF0","",8);
@@ -369,7 +380,7 @@ function buildWeeklySlide(model: WeeklySlideModel) {
   text("Grade Mix",795,239,110,22,11,true,COLORS.muted);
   text(["A","B","C","D","F","G"].map(g=>g+" "+(grades[g]||0)).join("    "),904,239,316,22,12,true,COLORS.navy,"right");
   text("TOPIC PERFORMANCE & ERROR ANALYSIS",43,289,780,25,17,true);
-  text("วิเคราะห์ประเด็นข้อผิดพลาดจาก QA Tag ("+total+" เคส)",825,291,412,21,11,false,COLORS.muted,"right");
+  text("QA Error Analysis | "+total+(total===1?" Evaluated Case":" Evaluated Cases"),825,291,412,21,11,false,COLORS.muted,"right");
 
   Array.from({length:4}).forEach((_,index)=>{
     const topic=topics[index];
@@ -384,12 +395,11 @@ function buildWeeklySlide(model: WeeklySlideModel) {
     const english=match?match[2]:"";
     text(thai,x+54,y+8,w-68,english?22:32,15,true);
     if(english)text(english,x+54,y+29,w-68,14,11,false,COLORS.muted);
-    rect(x+13,y+47,w-26,25,COLORS.white,"",4);
-    text("สัปดาห์ก่อน",x+20,y+49,83,20,10,false,COLORS.muted);
-    text(percent(topic.previousPercent),x+106,y+49,75,20,12,true);
-    text("สัปดาห์ปัจจุบัน",x+202,y+49,100,20,10,false,COLORS.muted);
-    text(percent(topic.currentPercent),x+304,y+49,80,20,13,true);
-    text(change(topic.changePercent),x+390,y+49,185,20,12,true,changeColor(topic.changePercent),"right");
+    text(previousWeekLabel,x+20,y+49,139,20,previousWeekLabel.length>24?9:11,false,COLORS.muted);
+    text(percent(topic.previousPercent),x+162,y+49,62,20,12,true);
+    text(currentWeekLabel,x+229,y+49,139,20,currentWeekLabel.length>24?9:11,false,COLORS.muted);
+    text(percent(topic.currentPercent),x+371,y+49,65,20,13,true);
+    text(change(topic.changePercent),x+439,y+49,136,20,12,true,changeColor(topic.changePercent),"right");
     rect(x+13,y+80,3,17,palette.accent,"",1);
     text("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)",x+23,y+77,385,21,13,true);
     text("จำนวนเคส",x+409,y+79,75,18,11,false,COLORS.muted,"right");
@@ -406,7 +416,6 @@ function buildWeeklySlide(model: WeeklySlideModel) {
       rect(x+16,yy+(rowH-5)/2,5,5,palette.accent,"",2);
       text(tag.name,x+28,yy,377,rowH,font,false);
       text(tag.count+" / "+total,x+409,yy,75,rowH,font,true,COLORS.navy,"right");
-      rect(x+493,yy+1,82,Math.max(8,rowH-2),COLORS.white,"",3);
       text(percent(tag.percent),x+497,yy,74,rowH,font+0.5,true,palette.accent,"right");
     });
     if(hasMore)text("แสดง "+ERROR_TAG_LIMIT+" อันดับแรก | อีก "+(topic.tags.length-ERROR_TAG_LIMIT)+" ประเภท",x+28,y+h-12,390,11,9,false,COLORS.muted);
