@@ -10,6 +10,12 @@ const admin=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.ur
 assert.equal(checkinCompensationAmount("2026-11-23"),50);
 assert.equal(checkinCompensationAmount("2026-11-24"),200);
 assert.equal(checkinCompensationAmount("2026-11-25"),50);
+assert.equal(checkinCompensationAmount("2026-12-01"),20);
+assert.equal(checkinCompensationAmount("2026-12-25"),250);
+assert.equal(checkinCompensationAmount("2026-12-26"),20);
+assert.equal(checkinCompensationAmount("2026-12-31"),250);
+assert.match(sql,/dailyCheckin202612Days/);
+assert.match(sql,/DATE '2026-12-25',DATE '2026-12-31'\) THEN 250/);
 assert.equal(lostDailyOpportunity("2026-11-23T16:00:00Z","2026-11-23T17:05:00Z","2026-11-23"),true);
 assert.equal(lostDailyOpportunity("2026-11-23T02:00:00Z","2026-11-23T08:00:00Z","2026-11-23"),false);
 assert.equal(lostMiningOpportunity("2026-11-23T07:00:00Z","2026-11-23T09:00:00Z","2026-11-23"),true);

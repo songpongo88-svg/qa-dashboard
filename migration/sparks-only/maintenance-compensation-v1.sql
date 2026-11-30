@@ -50,7 +50,7 @@ RETURNS integer LANGUAGE plpgsql VOLATILE SET search_path='' AS $$
 DECLARE p integer;
 BEGIN
  IF v_activity='daily-checkin' THEN
-   RETURN CASE WHEN v_day=DATE '2026-11-24' THEN 200 ELSE 50 END;
+   RETURN CASE WHEN v_day IN (DATE '2026-12-25',DATE '2026-12-31') THEN 250 WHEN v_day BETWEEN DATE '2026-12-01' AND DATE '2026-12-31' THEN 20 WHEN v_day=DATE '2026-11-24' THEN 200 ELSE 50 END;
  ELSIF v_activity='fruit-match' THEN RETURN 20;
  ELSIF v_activity='mining' THEN
    p:=floor(random()*10000)::integer;
@@ -94,10 +94,10 @@ BEGIN
  f:=coalesce(w.fields,'{}'::jsonb);
  IF EXISTS(SELECT 1 FROM sparks_runtime.documents WHERE source_path=history_path) THEN RETURN 0; END IF;
  IF p_activity='daily-checkin' THEN
-   IF p_day<DATE '2026-11-09' OR p_day>DATE '2026-11-30' THEN RETURN 0; END IF;
+   IF p_day<DATE '2026-11-09' OR p_day>DATE '2026-12-31' THEN RETURN 0; END IF;
    other_history:=wallet_path||'/history/quest-daily-checkin-'||date_key;
    IF EXISTS(SELECT 1 FROM sparks_runtime.documents WHERE source_path=other_history) THEN RETURN 0; END IF;
-   target_field:=CASE WHEN p_day<=DATE '2026-11-22' THEN 'dailyCheckin202611Days' ELSE 'dailyCheckin202611Phase2Days' END;
+   target_field:=CASE WHEN p_day>=DATE '2026-12-01' THEN 'dailyCheckin202612Days' WHEN p_day<=DATE '2026-11-22' THEN 'dailyCheckin202611Days' ELSE 'dailyCheckin202611Phase2Days' END;
    claimed:=coalesce(f #> ARRAY[target_field,'arrayValue','values'],'[]'::jsonb);
    IF EXISTS(SELECT 1 FROM jsonb_array_elements(claimed) q WHERE q->>'integerValue'=extract(day from p_day)::integer::text) THEN RETURN 0; END IF;
  ELSIF p_activity='mining' THEN
@@ -151,7 +151,7 @@ BEGIN
   'title',jsonb_build_object('stringValue','Maintenance Compensation'),
   'detail',jsonb_build_object('stringValue',
     'ชดเชย Maintenance · '||p_activity||' · '||date_str||
-      CASE WHEN p_day=DATE '2026-11-24' AND p_activity='daily-checkin' THEN ' · Loy Krathong 200 Sparks' ELSE '' END),
+      CASE WHEN p_activity='daily-checkin' AND p_day IN (DATE '2026-12-25',DATE '2026-12-31') THEN ' · December Special 250 Sparks' WHEN p_day=DATE '2026-11-24' AND p_activity='daily-checkin' THEN ' · Loy Krathong 200 Sparks' ELSE '' END),
   'amount',jsonb_build_object('integerValue',p_amount::text),
   'balanceAfter',jsonb_build_object('integerValue',balance::text),
   'incidentId',jsonb_build_object('stringValue',p_incident::text),
@@ -221,7 +221,7 @@ BEGIN
        WHERE incident_id=item.id ORDER BY username LOOP
        -- A daily activity is lost if it expires during a still-closed outage.
        IF item.start_at<day_end AND range_end>=day_end THEN
-         IF d BETWEEN DATE '2026-11-09' AND DATE '2026-11-30' THEN
+         IF d BETWEEN DATE '2026-11-09' AND DATE '2026-12-31' THEN
            total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'daily-checkin',d,
               sparks_runtime.maintenance_amount('daily-checkin',d));
          END IF;

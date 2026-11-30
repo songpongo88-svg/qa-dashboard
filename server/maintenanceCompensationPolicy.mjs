@@ -3,6 +3,7 @@
 const BKK="Asia/Bangkok";
 export const SPECIAL_CHECKIN_DAY="2026-11-24";
 export function checkinCompensationAmount(day) {
+  if(day>="2026-12-01"&&day<="2026-12-31")return day==="2026-12-25"||day==="2026-12-31"?250:20;
   return day===SPECIAL_CHECKIN_DAY?200:50;
 }
 export function miningCompensationTier(weight,position) {
