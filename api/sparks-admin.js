@@ -1757,7 +1757,7 @@ async function adjustBalance(body, admin) {
         signedAmount = -Number(originalRow.amount);
         if (originalRow.source === "mining-boost-purchase") {
           if (originalRow.rewardId !== "mining-lucky-boost" || signedAmount !== 25 ||
-              !/^mining-boost-buy-\d{4}-\d{2}-\d{2}-[12]$/.test(referenceId))
+              !/^mining-boost-buy-\d{4}-\d{2}-\d{2}-[123]$/.test(referenceId))
             fail("รายการ Mining Lucky Boost ไม่ถูกต้อง",400);
           const available = intCount(data.miningBoostOwned);
           const queue = Array.isArray(data.miningBoostAvailablePurchaseIds)
@@ -2088,7 +2088,7 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         fail("Sparks Mining requires the Supabase wallet backend",423);
       const actor=await authorizeRewardUser(body);
       return res.status(200).json(body.action==="mining-state"
-        ?await mining.state(actor):body.action==="mining-boost-buy"?await mining.buyBoost(actor):await mining.dig(actor,{useBoost:body.useBoost===true}));
+        ?await mining.state(actor):body.action==="mining-boost-buy"?await mining.buyBoost(actor):await mining.dig(actor,{useBoost:body.useBoost===true,day:body.day,round:body.round}));
     }
     if (["angel-state","angel-open","angel-friends","angel-claim","angel-admin-create"].includes(body.action)) {
       if(process.env.SPARKS_DATA_BACKEND!=="supabase")

@@ -24,27 +24,57 @@ const count = value => Number.isSafeInteger(Number(value)) && Number(value)>=0 ?
 const fail = (message,status=409) => {throw Object.assign(new Error(message),{status});};
 const isOpen = local => local.hour>=14 && local.hour<16;
 
-export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMiningReward}={}) {
+export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMiningReward,drawLimit=()=>{const n=randomInt(100);return n<30?1:n<60?2:3;}}={}) {
   const {firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,
     currentMemberYear,annualEarnedFromWallet,spendableBalance}=db;
   const boostOwned = wallet => count(wallet.miningBoostOwned);
   // Purchased units are fungible. Keep tracked IDs to make future refunds exact.
   // Pre-existing balances have no per-purchase IDs; consume those legacy units first.
   const tracked = wallet => Array.isArray(wallet.miningBoostAvailablePurchaseIds)
-    ? wallet.miningBoostAvailablePurchaseIds.filter(id=>typeof id==="string"&&/^mining-boost-buy-\d{4}-\d{2}-\d{2}-[12]$/.test(id)): [];
+    ? wallet.miningBoostAvailablePurchaseIds.filter(id=>typeof id==="string"&&/^mining-boost-buy-\d{4}-\d{2}-\d{2}-[123]$/.test(id)): [];
   const purchaseCount = (wallet,day) => wallet.miningBoostBoughtDay===day?count(wallet.miningBoostBoughtCount):0;
-  const historyPath = (username,day) =>
-    path("qa_sparks_wallets",encodeURIComponent(username),"history","mining-"+day);
+  const historyPath = (username,day,round=1) =>
+    path("qa_sparks_wallets",encodeURIComponent(username),"history","mining-"+day+(round===1?"":"-"+round));
+  const daily=(wallet,day)=>{
+    if(wallet.miningDailyDay===day && [1,2,3].includes(wallet.miningDailyLimit)){
+      const limit=wallet.miningDailyLimit,used=Math.min(limit,count(wallet.miningDailyUsed));
+      return {limit,used,total:count(wallet.miningDailyTotal)};
+    }
+    // Legacy single-dig claims remain complete on migration day.
+    if(wallet.miningLastDay===day)return {limit:1,used:1,total:count(wallet.miningLastAmount)};
+    return {limit:0,used:0,total:0};
+  };
+  const view=(wallet,local)=>{
+    const d=daily(wallet,local.day),remaining=Math.max(0,d.limit-d.used);
+    return {ok:true,day:local.day,open:isOpen(local),claimedToday:d.limit>0&&remaining===0,
+      dailyLimit:d.limit,used:d.used,remaining,amount:d.total,available:isOpen(local)&&remaining>0,
+      opensAt:"14:00",closesAt:"16:00",timeZone:"Asia/Bangkok",minReward:1,maxReward:1500,
+      boostOwned:boostOwned(wallet),boostBoughtToday:purchaseCount(wallet,local.day),boostPrice:25,
+      balance:spendableBalance(wallet,currentMemberYear())};
+  };
 
   async function state(actor) {
-    const local = localTime(clock());
-    const wallet = recordValue(await readDoc(walletDocumentPath(actor.username)));
-    const claimedToday = wallet.miningLastDay === local.day;
-    return {ok:true,day:local.day,open:isOpen(local),claimedToday,
-      amount:claimedToday?count(wallet.miningLastAmount):0,
-      available:isOpen(local)&&!claimedToday,
-      opensAt:"14:00",closesAt:"16:00",timeZone:"Asia/Bangkok",
-      minReward:1,maxReward:1500,boostOwned:boostOwned(wallet),boostBoughtToday:purchaseCount(wallet,local.day),boostPrice:25};
+    const local=localTime(clock()),walletPath=walletDocumentPath(actor.username);
+    const initial=recordValue(await readDoc(walletPath));
+    if(!isOpen(local)||daily(initial,local.day).limit)return view(initial,local);
+    for(let attempt=0;attempt<5;attempt++){
+      const transaction=(await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}}))?.transaction;
+      if(!transaction)fail("ไม่สามารถตรวจสอบสิทธิ์ขุดได้",503);
+      let committed=false;
+      try{
+        const current=localTime(clock()),doc=await readDoc(walletPath,transaction),wallet=recordValue(doc);
+        if(!isOpen(current)||daily(wallet,current.day).limit)return view(wallet,current);
+        // Also protect any legacy history even if wallet markers are missing.
+        const old=await readDoc(historyPath(actor.username,current.day),transaction);
+        const d=old?{limit:1,used:1,total:count(recordValue(old).amount)}:{limit:drawLimit(),used:0,total:0};
+        if(![1,2,3].includes(d.limit))fail("Invalid mining entitlement",500);
+        const fields={username:actor.username,miningDailyDay:current.day,miningDailyLimit:d.limit,miningDailyUsed:d.used,miningDailyTotal:d.total};
+        await firestoreRequest(":commit","POST",{transaction,writes:[updateWrite(walletPath,fields,doc)]});
+        committed=true;return view({...wallet,...fields},current);
+      }catch(error){if(["ABORTED","FAILED_PRECONDITION"].includes(error?.firestoreStatus)&&attempt<4)continue;throw error;}
+      finally{if(!committed)await firestoreRequest(":rollback","POST",{transaction}).catch(()=>{});}
+    }
+    fail("ไม่สามารถตรวจสอบสิทธิ์ขุดได้ กรุณาลองใหม่");
   }
 
   async function buyBoost(actor) {
@@ -57,7 +87,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
         const now=clock(),local=localTime(now),walletPath=walletDocumentPath(actor.username);
         const walletDoc=await readDoc(walletPath,transaction),wallet=recordValue(walletDoc);
         const bought=purchaseCount(wallet,local.day);
-        if(bought>=2)fail("วันนี้ซื้อ Mining Lucky Boost ครบ 2 ครั้งแล้ว");
+        if(bought>=3)fail("วันนี้ซื้อ Mining Lucky Boost ครบ 3 ครั้งแล้ว");
         const year=currentMemberYear(),balance=spendableBalance(wallet,year);
         if(balance<25)fail("Sparks ไม่เพียงพอสำหรับซื้อ Item");
         const owned=boostOwned(wallet),after=balance-25,iso=new Date(now).toISOString();
@@ -83,7 +113,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
     fail("มีรายการซื้อเกิดขึ้นพร้อมกัน กรุณาลองใหม่");
   }
 
-  async function dig(actor,{useBoost=false}={}) {
+  async function dig(actor,{useBoost=false,day,round}={}) {
     if(!isOpen(localTime(clock())))fail("เหมืองเปิดให้ขุดเวลา 14:00–16:00 น. ตามเวลาไทยเท่านั้น");
     for(let attempt=0;attempt<5;attempt++){
       const started=await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}});
@@ -94,17 +124,12 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
         const now=clock(),local=localTime(now);
         if(!isOpen(local))fail("หมดเวลาขุดเหมืองวันนี้แล้ว");
         const walletPath=walletDocumentPath(actor.username);
-        const entryPath=historyPath(actor.username,local.day);
-        const [walletDoc,historyDoc]=await Promise.all([
-          readDoc(walletPath,transaction),readDoc(entryPath,transaction)
-        ]);
-        const wallet=recordValue(walletDoc),history=recordValue(historyDoc);
-        if(historyDoc || wallet.miningLastDay === local.day) {
-          // Idempotency: a second tab cannot grant the same day's reward again.
-          return {ok:true,alreadyApplied:true,day:local.day,
-            amount:count(history.amount || wallet.miningLastAmount),
-            balance:spendableBalance(wallet,currentMemberYear())};
-        }
+        if(day!==local.day||!Number.isSafeInteger(round)||round<1||round>3)fail("กรุณาโหลดสิทธิ์ขุดล่าสุดก่อนเริ่มขุด");
+        const entryPath=historyPath(actor.username,local.day,round);
+        const [walletDoc,historyDoc]=await Promise.all([readDoc(walletPath,transaction),readDoc(entryPath,transaction)]);
+        const wallet=recordValue(walletDoc),history=recordValue(historyDoc),d=daily(wallet,local.day);
+        if(historyDoc&&round<=d.used)return {...view(wallet,local),alreadyApplied:true,reward:count(history.amount),boostUsed:false};
+        if(!d.limit||round!==d.used+1||round>d.limit||historyDoc)fail("สิทธิ์ขุดเปลี่ยนแปลง กรุณาโหลดข้อมูลล่าสุด");
         const boosted=useBoost===true;
         if(boosted && boostOwned(wallet)<1)fail('ไม่มี Mining Lucky Boost พร้อมใช้งาน');
         const queue=tracked(wallet);
@@ -125,7 +150,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
             username:actor.username,balance:balance+amount,balanceYear:year,
             totalEarned:totalEarned+amount,memberYear:year,
             memberYearEarned:earned+amount,
-            miningLastDay:local.day,miningLastAmount:amount,
+            miningLastDay:local.day,miningLastAmount:amount,miningDailyDay:local.day,miningDailyLimit:d.limit,miningDailyUsed:round,miningDailyTotal:d.total+amount,
             ...(boosted?{
               miningBoostOwned:boostOwned(wallet)-1,
               miningBoostAvailablePurchaseIds:usedPurchaseId?queue.slice(1):queue,
@@ -135,14 +160,14 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
             createdAt:iso,type:"earn",source:"mini-game-mining",
             title:"Sparks Mining · ขุดเหมืองแร่",
             detail:"ขุดเหมืองประจำวันที่ "+local.day+" รับ "+amount+" Sparks",
-            day:local.day,amount,boostUsed:boosted,boostPurchaseId:usedPurchaseId,boostRate:boosted?40:0,
+            day:local.day,round,amount,boostUsed:boosted,boostPurchaseId:usedPurchaseId,boostRate:boosted?40:0,
             ...(boosted?{rewardId:"mining-lucky-boost",inventoryAfter:boostOwned(wallet)-1}:{}),balanceAfter:balance+amount,
             performedBy:actor.username,status:"Completed",
           }),
         ];
         await firestoreRequest(":commit","POST",{transaction,writes});
         committed=true;
-        return {ok:true,alreadyApplied:false,day:local.day,amount,boostUsed:boosted,balance:balance+amount};
+        return {...view({...wallet,balance:balance+amount,balanceYear:year,miningDailyDay:local.day,miningDailyLimit:d.limit,miningDailyUsed:round,miningDailyTotal:d.total+amount,miningBoostOwned:boostOwned(wallet)-(boosted?1:0)},local),alreadyApplied:false,reward:amount,boostUsed:boosted,balance:balance+amount};
       }catch(error){
         if(["ABORTED","FAILED_PRECONDITION"].includes(error?.firestoreStatus)&&attempt<4)
           continue;

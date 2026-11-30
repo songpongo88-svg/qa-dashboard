@@ -8604,7 +8604,7 @@ export default function App() {
       ) : null}
       <ThankYouSupportPopup key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId||""}/>
       {import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? <SparksEnabledOnly>
-        {dashboardShortcutsVisible ? <SparksMining key={currentUser.username} username={currentUser.username} sessionId={currentUser.sessionId || ""} active={dashboardShortcutsVisible} /> : null}
+        <SparksMining key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId || ""} active={true} />
         <DailyCheckinLoginPrompt key={currentUser.username + ":" + (currentUser.sessionId || "")} username={currentUser.username} sessionId={currentUser.sessionId || ""} />
         <ProfileMakeoverAutoClaim key={currentUser.username} username={currentUser.username} sessionId={currentUser.sessionId || ""}/>
       </SparksEnabledOnly> : null}
