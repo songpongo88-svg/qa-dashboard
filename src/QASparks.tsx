@@ -289,7 +289,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
             : <>
                 <div className="qa-sparks-game-backbar">
                   <button type="button" data-sparks-back-to-games="true" onClick={()=>setGameMode(null)}>‹ กลับไปเลือกเกม</button>
-                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":gameMode==="crab"?"ปูน้อยระบายสี":MATCH_THEMES[matchThemeAt()].title}</span>
+                  <span>{gameMode==="snakes"?"บันไดงู Multiplayer":gameMode==="angel"?"เลขนางฟ้า · Angel Number":gameMode==="fifteen"?"15-Puzzle (4×4)":gameMode==="crab"?"ปูน้อยระบายสี (Poonoi Color Memory)":MATCH_THEMES[matchThemeAt()].title}</span>
                 </div>
                 {gameMode==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon" ? <SnakesLaddersGame privateTest key={username+":"+sparksSessionId+":snakes"} username={username} sessionId={sparksSessionId}/> : gameMode==="fruit" ? <FruitMatchGame key={username+":"+sparksSessionId+":fruit"} username={username} sessionId={sparksSessionId}/> : gameMode==="fifteen" ? <FifteenPuzzleGame key={username+":"+sparksSessionId+":fifteen"} username={username} sessionId={sparksSessionId}/> : gameMode==="crab" ? <CrabColorMemoryGame key={username+":"+sparksSessionId+":crab"} username={username} sessionId={sparksSessionId}/> : gameMode==="angel" ? <AngelNumberGame key={username+":"+sparksSessionId+":angel"} username={username} sessionId={sparksSessionId} adminAccess={adminAccess} balance={account.balance}/> : null}
               </>}

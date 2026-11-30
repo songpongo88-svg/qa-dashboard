@@ -26,6 +26,8 @@ const dom=new JSDOM(markup,{url:"https://qa-dashboard.test/",runScripts:"dangero
 const doc=dom.window.document,$=id=>doc.getElementById(id),advance=ms=>{now+=ms;for(const cb of [...intervals.values()])cb()};
 try{
  await timer();assert.equal($("start").disabled,false);
+ assert.equal(doc.querySelector(".crab-title-en").textContent,"(Poonoi Color Memory)");
+ assert(doc.title.includes("ปูน้อยระบายสี (Poonoi Color Memory)"));
  $("start").click();await timer();assert.equal(starts,1);assert($("speciesLabel").textContent.startsWith("ปูน้อย"));assert.equal(doc.querySelectorAll("[data-part]").length,0);
  advance(10000);assert.equal(doc.querySelectorAll("[data-part]").length,14);
  for(const el of doc.querySelectorAll("[data-part]"))el.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true}));

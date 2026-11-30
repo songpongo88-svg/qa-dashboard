@@ -28,3 +28,5 @@
 .qa-games-gallery.cg-lobby .cg-stats b,.qa-games-gallery.cg-lobby .cg-demo-stats b{color:#f0edf9!important;-webkit-text-fill-color:#f0edf9!important;text-shadow:none;filter:none}
 .qa-games-gallery.cg-lobby .cg-category,.qa-games-gallery.cg-lobby .cg-status{color:#f0edf9!important;-webkit-text-fill-color:#f0edf9!important;text-shadow:none}
 .qa-games-gallery.cg-lobby .cg-puzzle-tile b{text-shadow:0 2px 2px #412168;color:#f8f2ff}
+
+.qa-games-gallery.cg-lobby .cg-name-en{display:block;font-size:clamp(12px,1.2vw,17px);font-weight:700;font-style:normal;line-height:1.35;letter-spacing:0;color:#f7f0ff;-webkit-text-fill-color:#f7f0ff;margin:-2px 0 4px;text-shadow:none;overflow-wrap:anywhere}
