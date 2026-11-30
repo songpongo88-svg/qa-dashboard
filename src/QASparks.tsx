@@ -290,7 +290,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
         {view === "overview" && walletLoaded ? <SparksBirthdayGift username={username} sessionId={sparksSessionId} earned={account.memberYearEarned} birthdayDate={account.birthdayDate} birthdayMMDD={account.birthdayMMDD} birthdayClaimed2026At={account.birthdayClaimed2026At}/> : null}
         {view !== "overview" && view !== "admin" && view !== "games" && walletLoaded ? <section className="qa-sparks-membership qa-sparks-wallet-strip" aria-label="ยอด Sparks ของคุณ"><SparksWalletSummary balance={account.balance} rewardOrders={account.rewardOrders} compact/></section> : null}
         {(view === "overview" || view === "quests") ? <section className="qa-sparks-compact-section qa-sparks-quest-center" aria-label="Quest Center">
-          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={19}/> Quest Center</h2><span>{3 + welcomePending} Quests{view==="overview"?" · Spark Transfer":""}</span></div>
+          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={19}/> Quest Center</h2><span>{4 + welcomePending} Quests{view==="overview"?" · Spark Transfer":""}</span></div>
           <div className="qa-sparks-mini-grid qa-sparks-quest-grid">
             <DailyCheckinQuest username={username} sessionId={sparksSessionId}
               claimedDays={account.dailyCheckinClaimedDays || []} claimedDaysPhase2={account.dailyCheckinPhase2ClaimedDays || []}
@@ -298,6 +298,11 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
             <ProfileMakeoverQuest username={username} claimedAt={account.profileMakeoverClaimedAt} loaded={walletLoaded}/>
             <QALottery username={username} sessionId={sparksSessionId} balance={account.balance} loaded={walletLoaded}/>
             {view==="overview"?<SparksTransfer username={username} sessionId={sparksSessionId} active={active&&sparksAllowed}/>:null}
+            {/* Isolated preview only. Never connect the demo to the actual wallet. */}
+            <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-christmas-preview-item" style={{display:"inline-flex",flexDirection:"column",alignItems:"center",textAlign:"center",width:"112px",maxWidth:"100%",textDecoration:"none",gap:"4px",color:"inherit"}}>
+              <span style={{position:"relative",display:"grid",placeItems:"center",width:"90px",height:"90px",maxWidth:"100%",borderRadius:"12px",background:"linear-gradient(145deg,#9c263e,#39101d)",border:"1px solid #d8b266",boxShadow:"0 4px 14px #69322929"}}><img alt="" src="/games/christmas-lucky-draw/gift.svg" style={{width:"72px",height:"72px"}}/><small style={{position:"absolute",bottom:"4px",right:"4px",borderRadius:"12px",padding:"2px 7px",background:"#f9df99",color:"#663613",fontWeight:800}}>2</small></span>
+              <strong style={{fontSize:"11px",lineHeight:1.25}}>Christmas Lucky Draw</strong><span style={{fontSize:"10px"}}>2 Sparks/ใบ · 1–25 ธ.ค.</span><small style={{fontSize:"9px",color:"#a26020"}}>TEST MODE</small>
+            </a>
             {walletLoaded && isWelcomeQuestOpen() && !account.firstLogin ? <article className="qa-sparks-welcome-quest">
               <span className="label">SPECIAL QUEST · UNTIL 25 DEC</span>
               <strong>Welcome Fruit Reward</strong>
