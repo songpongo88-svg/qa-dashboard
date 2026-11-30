@@ -32,6 +32,14 @@ const COLORS = {
   purpleLight: "9C7CE7", green: "009B76", red: "C23B5A", panel: "F6F6FB",
   border: "DCE3EE", muted: "596D8B", white: "FFFFFF",
 };
+const TOPIC_COLORS = [
+  { background: "F5F1FD", accent: "7444EA" },
+  { background: "EFF4FF", accent: "386FF3" },
+  { background: "EEFAF6", accent: "009D80" },
+  { background: "FFF8E9", accent: "DE920C" },
+];
+const ERROR_TAG_LIMIT = 6;
+const errorTagFootnote = (total: number) => `สัดส่วนข้อผิดพลาด (%) = จำนวนเคสที่พบ QA Tag แต่ละประเภท ÷ เคสที่ประเมินทั้งหมด (${total} เคส) × 100 | 1 เคสพบได้หลายประเภท | % การเปลี่ยนแปลงเทียบสัปดาห์ก่อน`;
 const KPI_TARGET = 85;
 const MONTHLY_CASE_TARGET = 10;
 
@@ -110,14 +118,22 @@ function buildTopicRows(cases: StoredEvaluation[]) {
   return Array.from(map.values()).filter((row) => row.max > 0).sort((left, right) => topicOrder(left.code, left.title) - topicOrder(right.code, right.title));
 }
 function buildTagRates(cases: StoredEvaluation[], topicId: string) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { name: string; count: number }>();
   cases.forEach((item) => {
     const topic = (item.topics || []).find((candidate) => topicKey(candidate.code, candidate.title) === topicId);
     if (!topic) return;
-    const tags = (topic.issueTags?.length ? topic.issueTags : (topic.deductions || []).filter((entry) => Number(entry.points) > 0).map((entry) => entry.subtopic)).map(clean).filter(Boolean);
-    new Set(tags).forEach((tag) => counts.set(tag, (counts.get(tag) || 0) + 1));
+    // Only persisted QA error Tags, never inferred deduction subtopics.
+    const seen = new Set<string>();
+    (topic.issueTags || []).map(clean).filter(Boolean).forEach((name) => {
+      const key = normalizeText(name);
+      if (seen.has(key)) return;
+      seen.add(key);
+      const row = counts.get(key) || { name, count: 0 };
+      row.count += 1;
+      counts.set(key, row);
+    });
   });
-  return Array.from(counts.entries()).map(([name, count]) => ({ name, count, percent: cases.length ? (count / cases.length) * 100 : 0 })).sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "th"));
+  return Array.from(counts.values()).map(({ name, count }) => ({ name, count, percent: cases.length ? (count / cases.length) * 100 : 0 })).sort((left, right) => right.count - left.count || left.name.localeCompare(right.name, "th"));
 }
 function buildTopicComparisons(currentCases: StoredEvaluation[], comparisonCases: StoredEvaluation[]) {
   const currentRows = buildTopicRows(currentCases);
@@ -294,38 +310,49 @@ export default function PresentationMockup({ currentUser, roleScopedAgentNames, 
       addText("Grade Mix", { x: 8.28, y: 2.53, w: 1.0, h: 0.16, fontSize: 7.2, bold: true, color: COLORS.muted });
       addText(["A", "B", "C", "D", "F", "G"].map((grade) => `${grade} ${grades[grade] || 0}`).join("    "), { x: 10.06, y: 2.53, w: 2.60, h: 0.16, fontSize: 7.1, bold: true, align: "right" });
 
-      addText("TOPIC PERFORMANCE", { x: 0.45, y: 3.04, w: 2.7, h: 0.20, fontSize: 11.5, bold: true });
-      addText(`ประเด็นข้อผิดพลาดที่ตรวจพบ (% ของเคสทั้งหมด ${currentCases.length} เคส)`, { x: 8.68, y: 3.07, w: 4.20, h: 0.16, fontSize: 6.8, color: COLORS.muted, align: "right" });
+      addText("TOPIC PERFORMANCE & ERROR ANALYSIS", { x: 0.45, y: 3.04, w: 6.8, h: 0.20, fontSize: 11.5, bold: true });
+      addText(`วิเคราะห์ประเด็นข้อผิดพลาดจาก QA Tag (${currentCases.length} เคส)`, { x: 8.68, y: 3.07, w: 4.20, h: 0.16, fontSize: 6.8, color: COLORS.muted, align: "right" });
 
       const topicCardW = 6.13;
       Array.from({ length: 4 }).forEach((_, index) => {
         const topic = topics[index];
         const x = index % 2 === 0 ? 0.45 : 6.75;
-        const y = index < 2 ? 3.34 : 5.02;
-        addPanel(x, y, topicCardW, 1.55);
+        const y = index < 2 ? 3.34 : 5.20;
+        const palette = TOPIC_COLORS[index];
+        slide.addShape(shape.roundRect, { x, y, w: topicCardW, h: 1.78, rectRadius: 0.08, fill: { color: palette.background }, line: { color: COLORS.border, width: 0.8 } });
         if (!topic) {
           addText("NO TOPIC DATA", { x: x + 0.20, y: y + 0.66, w: topicCardW - 0.40, h: 0.20, fontSize: 8, bold: true, color: COLORS.muted, align: "center" });
           return;
         }
-        slide.addShape(shape.roundRect, { x: x + 0.14, y: y + 0.13, w: 0.34, h: 0.25, rectRadius: 0.04, fill: { color: COLORS.purpleSoft }, line: { color: COLORS.purpleSoft } });
-        addText(String(index + 1).padStart(2, "0"), { x: x + 0.14, y: y + 0.16, w: 0.34, h: 0.13, fontSize: 7.8, bold: true, color: COLORS.purple, align: "center" });
-        addText(truncateText(topic.title, 62), { x: x + 0.56, y: y + 0.13, w: topicCardW - 0.72, h: 0.24, fontSize: 10.6, bold: true });
-        slide.addShape(shape.roundRect, { x: x + 0.14, y: y + 0.43, w: topicCardW - 0.28, h: 0.25, rectRadius: 0.03, fill: { color: COLORS.panel }, line: { color: COLORS.panel } });
+        slide.addShape(shape.roundRect, { x: x + 0.14, y: y + 0.13, w: 0.34, h: 0.25, rectRadius: 0.04, fill: { color: COLORS.white }, line: { color: COLORS.white } });
+        addText(String(index + 1).padStart(2, "0"), { x: x + 0.14, y: y + 0.16, w: 0.34, h: 0.13, fontSize: 7.8, bold: true, color: palette.accent, align: "center" });
+        addText(topic.title, { x: x + 0.56, y: y + 0.13, w: topicCardW - 0.72, h: 0.24, fontSize: 10.6, bold: true });
+        slide.addShape(shape.roundRect, { x: x + 0.14, y: y + 0.43, w: topicCardW - 0.28, h: 0.25, rectRadius: 0.03, fill: { color: COLORS.white }, line: { color: COLORS.white } });
         addText(`${comparisonWeek.label}  ${topic.previousPercent.toFixed(2)}%`, { x: x + 0.22, y: y + 0.47, w: 2.26, h: 0.13, fontSize: 7.2, bold: true });
         addText(`${selectedWeek.label}  ${topic.currentPercent.toFixed(2)}%`, { x: x + 2.55, y: y + 0.47, w: 2.12, h: 0.13, fontSize: 7.2, bold: true, color: COLORS.purple });
         const topicPositive = topic.changePercent !== null && topic.changePercent >= 0;
         const topicChangeText = topic.changePercent === null ? "ไม่มีข้อมูลเทียบ" : `${topic.changePercent >= 0 ? "เพิ่มขึ้น" : "ลดลง"} ${Math.abs(topic.changePercent).toFixed(2)}%`;
         addText(topicChangeText, { x: x + 4.58, y: y + 0.47, w: 1.30, h: 0.13, fontSize: 7.2, bold: true, color: topicPositive ? COLORS.green : COLORS.red, align: "right" });
-        const visibleTags = topic.tags.length ? topic.tags.slice(0, 6) : [{ name: "ไม่พบข้อผิดพลาด", count: 0, percent: 0 }];
+        slide.addShape(shape.rect, { x: x + 0.14, y: y + 0.73, w: 0.025, h: 0.14, fill: { color: palette.accent }, line: { color: palette.accent } });
+        addText("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)", { x: x + 0.22, y: y + 0.73, w: 3.7, h: 0.15, fontSize: 8.4, bold: true });
+        addText("จำนวนเคส", { x: x + 4.03, y: y + 0.73, w: 0.77, h: 0.15, fontSize: 7.0, color: COLORS.muted, align: "right" });
+        addText("สัดส่วน (%)", { x: x + 4.95, y: y + 0.73, w: 0.98, h: 0.15, fontSize: 7.0, color: COLORS.muted, align: "right" });
+        slide.addShape(shape.line, { x: x + 0.14, y: y + 0.91, w: topicCardW - 0.28, h: 0, line: { color: COLORS.border, width: 0.6 } });
+        const visibleTags = topic.tags.slice(0, ERROR_TAG_LIMIT);
+        if (!visibleTags.length) addText("ไม่พบ QA Tag ข้อผิดพลาด", { x: x + 0.20, y: y + 0.98, w: 4.0, h: 0.15, fontSize: 8, color: COLORS.muted });
         visibleTags.forEach((tag, tagIndex) => {
-          const tagY = y + 0.75 + tagIndex * 0.12;
-          addText(truncateText(tag.name, 64), { x: x + 0.20, y: tagY, w: topicCardW - 1.12, h: 0.11, fontSize: tagIndex === 0 ? 7.1 : 6.5, bold: tagIndex === 0, color: tagIndex === 0 ? COLORS.navy : COLORS.muted });
-          addText(`${tag.percent.toFixed(2)}%`, { x: x + topicCardW - 0.90, y: tagY, w: 0.68, h: 0.11, fontSize: tagIndex === 0 ? 7.1 : 6.5, bold: tagIndex === 0, color: tagIndex === 0 ? COLORS.purple : COLORS.muted, align: "right" });
+          const tagY = y + 0.95 + tagIndex * 0.115;
+          slide.addShape(shape.ellipse, { x: x + 0.16, y: tagY + 0.035, w: 0.045, h: 0.045, fill: { color: palette.accent }, line: { color: palette.accent } });
+          addText(tag.name, { x: x + 0.25, y: tagY, w: 3.70, h: 0.11, fontSize: 7.4 });
+          addText(`${tag.count} / ${currentCases.length}`, { x: x + 4.03, y: tagY, w: 0.77, h: 0.11, fontSize: 7.4, bold: true, align: "right" });
+          slide.addShape(shape.roundRect, { x: x + 4.95, y: tagY, w: 0.98, h: 0.11, rectRadius: 0.02, fill: { color: COLORS.white }, line: { color: COLORS.white } });
+          addText(`${tag.percent.toFixed(2)}%`, { x: x + 4.95, y: tagY, w: 0.98, h: 0.11, fontSize: 7.4, bold: true, color: palette.accent, align: "right" });
         });
+        if (topic.tags.length > ERROR_TAG_LIMIT) addText(`แสดง ${ERROR_TAG_LIMIT} อันดับแรก | อีก ${topic.tags.length - ERROR_TAG_LIMIT} ประเภท`, { x: x + 0.20, y: y + 1.66, w: 4.0, h: 0.10, fontSize: 6.5, color: COLORS.muted });
       });
 
       slide.addShape(shape.line, { x: 0.45, y: 7.20, w: 12.43, h: 0, line: { color: COLORS.border, width: 0.8 } });
-      addText(`ข้อผิดพลาดแต่ละประเภท (%) = สัดส่วนเคสจาก ${currentCases.length} เคส (1 เคสพบได้หลายประเภท)  |  % การเปลี่ยนแปลงเทียบกับสัปดาห์ก่อน`, { x: 0.45, y: 7.24, w: 9.4, h: 0.12, fontSize: 5.8, color: COLORS.muted });
+      addText(errorTagFootnote(currentCases.length), { x: 0.45, y: 7.24, w: 9.4, h: 0.12, fontSize: 5.8, color: COLORS.muted });
       slide.addImage({ data: logoData, x: 11.80, y: 7.17, w: 0.26, h: 0.12 });
       addText("Robinhood Quality Assurance", { x: 12.08, y: 7.22, w: 0.80, h: 0.10, fontSize: 4.8, color: COLORS.muted, align: "right" });
 
@@ -397,15 +424,27 @@ function WeeklyComparisonPreview({ selectedWeek, comparisonWeek, scopeLabel, cur
     <div className="flex h-[92px] items-start justify-between"><div className="flex gap-4"><span className="mt-1 h-[54px] w-[6px] rounded-full bg-[#5B35C9]" /><div><h2 className="text-[34px] font-black leading-none">QA Weekly Comparison</h2><p className="mt-3 text-[15px] font-semibold text-[#596D8B]">{scopeLabel} | {comparisonWeek.label} เทียบกับ {selectedWeek.label}</p></div></div><div className="mr-4 text-right"><img src="/robinhood-logo.png" alt="Robinhood" className="ml-auto h-[38px] w-auto object-contain" /><div className="mt-1 text-[11px] font-bold tracking-wide text-[#596D8B]">QA PERFORMANCE REVIEW</div></div></div>
     <div className="grid grid-cols-5 gap-[14px]">{kpis.map((item) => <div key={item.label} className={`h-[92px] rounded-xl border border-[#DCE3EE] border-t-[4px] ${item.accent} bg-white px-5 py-3`}><div className="text-[12px] font-black tracking-wide text-[#596D8B]">{item.label}</div><div className={`mt-1 flex items-end justify-between gap-3 ${item.green ? "text-[#009B76]" : "text-[#142B4D]"}`}><span className="text-[30px] font-black leading-none">{item.value}</span><span className="max-w-[125px] pb-1 text-right text-[10px] font-bold leading-tight text-[#596D8B]">{item.note}</span></div></div>)}</div>
     <div className="mt-4 grid h-[130px] grid-cols-[1.62fr_0.95fr] gap-4"><section className="rounded-xl border border-[#DCE3EE] bg-[#F6F6FB] px-5 py-4"><h3 className="text-[17px] font-black">WEEK-OVER-WEEK SCORE</h3><div className="mt-4 grid grid-cols-[145px_1fr_96px_150px] items-center gap-x-4 gap-y-4 text-[13px] font-bold"><span className="text-[#596D8B]">{comparisonWeek.label}</span><ScoreBar value={comparisonAverage} color="#9C7CE7" /><span className="text-right text-[18px] font-black">{comparisonAverage.toFixed(2)}%</span><div className={`row-span-2 flex h-[58px] items-center justify-center rounded-xl text-[20px] font-black ${weekChange !== null && weekChange >= 0 ? "bg-[#E9F7F1] text-[#009B76]" : "bg-[#FBECEF] text-[#C23B5A]"}`}>{weekChange === null ? "ไม่มีข้อมูลเทียบ" : `${weekChange >= 0 ? "เพิ่มขึ้น" : "ลดลง"} ${Math.abs(weekChange).toFixed(2)}%`}</div><span className="text-[#596D8B]">{selectedWeek.label}</span><ScoreBar value={currentAverage} color="#5B35C9" /><span className="text-right text-[18px] font-black">{currentAverage.toFixed(2)}%</span></div></section><section className="rounded-xl border border-[#DCE3EE] bg-white px-5 py-4"><h3 className="text-[17px] font-black">REVIEW STATUS &amp; GRADE MIX</h3><div className="mt-3 flex justify-between text-[13px] font-black"><span className="text-[#5B35C9]">Original {reviewCounts.original} เคส ({originalPct.toFixed(2)}%)</span><span className="text-[#596D8B]">Revised {reviewCounts.revised} เคส ({revisedPct.toFixed(2)}%)</span></div><div className="my-3 h-px bg-[#DCE3EE]" /><div className="flex items-center justify-between text-[13px] font-black"><span className="text-[#596D8B]">Grade Mix</span><span>{["A", "B", "C", "D", "F", "G"].map((grade) => `${grade} ${grades[grade] || 0}`).join("   ")}</span></div></section></div>
-    <div className="mt-4 flex items-end justify-between"><h3 className="text-[19px] font-black">TOPIC PERFORMANCE</h3><span className="text-[12px] font-semibold text-[#596D8B]">ประเด็นข้อผิดพลาดที่ตรวจพบ (% ของเคสทั้งหมด {currentCases.length} เคส)</span></div>
-    <div className="mt-2 grid h-[380px] grid-cols-2 grid-rows-2 gap-3">{Array.from({ length: 4 }).map((_, index) => <TopicPreviewCard key={topics[index]?.id || index} index={index} topic={topics[index]} selectedWeek={selectedWeek} comparisonWeek={comparisonWeek} />)}</div>
-    <div className="absolute bottom-[20px] left-[54px] right-[54px] border-t border-[#DCE3EE] pt-2 text-[10px] font-semibold text-[#596D8B]">ข้อผิดพลาดแต่ละประเภท (%) = สัดส่วนเคสจาก {currentCases.length} เคส (1 เคสพบได้หลายประเภท) | % การเปลี่ยนแปลงเทียบกับสัปดาห์ก่อน</div>
+    <div className="mt-4 flex items-end justify-between"><h3 className="text-[19px] font-black">TOPIC PERFORMANCE &amp; ERROR ANALYSIS</h3><span className="text-[12px] font-semibold text-[#596D8B]">วิเคราะห์ประเด็นข้อผิดพลาดจาก QA Tag ({currentCases.length} เคส)</span></div>
+    <div className="mt-2 grid h-[410px] grid-cols-2 grid-rows-2 gap-3">{Array.from({ length: 4 }).map((_, index) => <TopicPreviewCard key={topics[index]?.id || index} index={index} topic={topics[index]} selectedWeek={selectedWeek} comparisonWeek={comparisonWeek} totalCases={currentCases.length} />)}</div>
+    <div className="absolute bottom-[20px] left-[54px] right-[54px] border-t border-[#DCE3EE] pt-2 text-[10px] font-semibold text-[#596D8B]">{errorTagFootnote(currentCases.length)}</div>
   </div>;
 }
 function ScoreBar({ value, color }: { value: number; color: string }) { return <div className="h-[12px] overflow-hidden rounded-full bg-[#E8EAF1]"><div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, backgroundColor: color }} /></div>; }
-function TopicPreviewCard({ index, topic, selectedWeek, comparisonWeek }: { key?: React.Key; index: number; topic?: TopicComparison; selectedWeek: WeekBucket; comparisonWeek: WeekBucket }) {
+function TopicPreviewCard({ index, topic, selectedWeek, comparisonWeek, totalCases }: { key?: React.Key; index: number; topic?: TopicComparison; selectedWeek: WeekBucket; comparisonWeek: WeekBucket; totalCases: number }) {
   if (!topic) return <div className="rounded-xl border border-dashed border-[#DCE3EE] bg-white" />;
+  const palette = TOPIC_COLORS[index];
   const changeText = topic.changePercent === null ? "ไม่มีข้อมูลเทียบ" : `${topic.changePercent >= 0 ? "เพิ่มขึ้น" : "ลดลง"} ${Math.abs(topic.changePercent).toFixed(2)}%`;
-  const tags = topic.tags.length ? topic.tags.slice(0, 6) : [{ name: "ไม่พบข้อผิดพลาด", count: 0, percent: 0 }];
-  return <section className="overflow-hidden rounded-xl border border-[#DCE3EE] bg-white px-5 py-3"><div className="flex items-center gap-3"><span className="flex h-[30px] w-[38px] items-center justify-center rounded-lg bg-[#F6F3FD] text-[15px] font-black text-[#5B35C9]">{String(index + 1).padStart(2, "0")}</span><h4 className="min-w-0 flex-1 truncate text-[18px] font-black">{topic.title}</h4></div><div className="mt-2 grid grid-cols-[1fr_1fr_150px] rounded-lg bg-[#F6F6FB] px-3 py-2 text-[13px] font-black"><span>{comparisonWeek.label} {topic.previousPercent.toFixed(2)}%</span><span className="text-[#5B35C9]">{selectedWeek.label} {topic.currentPercent.toFixed(2)}%</span><span className={`text-right ${topic.changePercent !== null && topic.changePercent >= 0 ? "text-[#009B76]" : "text-[#C23B5A]"}`}>{changeText}</span></div><div className="mt-2 space-y-1">{tags.map((tag, tagIndex) => <div key={`${tag.name}-${tagIndex}`} className={`flex items-center justify-between gap-4 text-[13px] leading-tight ${tagIndex === 0 ? "font-black text-[#142B4D]" : "font-semibold text-[#596D8B]"}`}><span className="truncate">{tag.name}</span><span className={tagIndex === 0 ? "font-black text-[#5B35C9]" : "text-[#596D8B]"}>{tag.percent.toFixed(2)}%</span></div>)}</div></section>;
+  const tags = topic.tags.slice(0, ERROR_TAG_LIMIT);
+  return <section className="overflow-hidden rounded-xl border border-[#DCE3EE] px-4 py-2" style={{ backgroundColor: "#" + palette.background }}>
+    <div className="flex items-center gap-3"><span className="flex h-[30px] w-[38px] items-center justify-center rounded-lg bg-white text-[15px] font-black" style={{ color: "#" + palette.accent }}>{String(index + 1).padStart(2, "0")}</span><h4 className="min-w-0 flex-1 text-[18px] font-black leading-tight">{topic.title}</h4></div>
+    <div className="mt-1 grid grid-cols-[1fr_1fr_150px] rounded-lg bg-white px-3 py-1 text-[13px] font-black"><span>{comparisonWeek.label} {topic.previousPercent.toFixed(2)}%</span><span>{selectedWeek.label} {topic.currentPercent.toFixed(2)}%</span><span className={`text-right ${topic.changePercent !== null && topic.changePercent >= 0 ? "text-[#009B76]" : "text-[#C23B5A]"}`}>{changeText}</span></div>
+    <div className="mt-1 grid grid-cols-[1fr_90px_105px] items-center gap-2 border-b border-[#DCE3EE] pb-1 text-[11px]">
+      <span className="border-l-[3px] pl-2 text-[13px] font-black" style={{ borderColor: "#" + palette.accent }}>ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)</span><span className="text-right text-[#596D8B]">จำนวนเคส</span><span className="text-right text-[#596D8B]">สัดส่วน (%)</span>
+    </div>
+    <div className="mt-1 space-y-[2px]">
+      {!tags.length && <div className="text-[13px] text-[#596D8B]">ไม่พบ QA Tag ข้อผิดพลาด</div>}
+      {tags.map((tag) => <div key={tag.name} className="grid grid-cols-[1fr_90px_105px] items-center gap-2 text-[12px] leading-[14px]"><span className="flex min-w-0 items-center gap-2"><span className="h-[6px] w-[6px] shrink-0 rounded-full" style={{ backgroundColor: "#" + palette.accent }}/><span className="truncate" title={tag.name}>{tag.name}</span></span><span className="text-right font-bold">{tag.count} / {totalCases}</span><span className="rounded bg-white px-2 text-right font-black" style={{ color: "#" + palette.accent }}>{tag.percent.toFixed(2)}%</span></div>)}
+      {topic.tags.length > ERROR_TAG_LIMIT && <div className="text-[10px] text-[#596D8B]">แสดง {ERROR_TAG_LIMIT} อันดับแรก | อีก {topic.tags.length - ERROR_TAG_LIMIT} ประเภท</div>}
+    </div>
+  </section>;
 }
