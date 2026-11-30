@@ -13,9 +13,7 @@ export function useButterbear(username?:string,sessionId?:string){
  async function request(action:string,extra:Record<string,unknown>={}){
   const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({action,actorUsername:username,sessionId,...extra})});
   const result=await response.json();
-  // The legacy backend explicitly has no special cards. Other errors never imply Default.
-  if(action==="butterbear-state"&&response.status===423&&result.error==="บัตรพิเศษใช้ฐานข้อมูล Supabase เท่านั้น")
-    return {owned:false,active:false,monthlyClaimed:false,balance:0,purchasedAt:"",expiresAt:"",forfeited:false,birthdayClaimedAt:""};
+  // Never replace a verified card on a fallback or temporary API failure.
   if(!response.ok||!result.ok)throw Error(result.error||"ไม่สามารถดำเนินการได้");
   if(typeof result.active!=="boolean"||typeof result.owned!=="boolean")throw Error("ข้อมูลประเภทบัตรไม่สมบูรณ์");return result as State;
  }

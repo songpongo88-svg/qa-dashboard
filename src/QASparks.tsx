@@ -271,7 +271,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
       {walletLoaded&&account.historyUnavailable&&historyLimit>0?<div className="qa-sparks-inline-error" role="status">โหลดกระเป๋า Sparks ได้แล้ว แต่ประวัติบางรายการยังไม่พร้อมแสดง ข้อมูลประวัติเดิมไม่ได้ถูกลบ</div>:null}
       {walletLoaded&&account.recoverySource==="server"?<div className="qa-sparks-loading" role="status">ยอดกระเป๋านี้ได้รับการยืนยันจากเซิร์ฟเวอร์ QA Sparks</div>:null}
       {loading ? <div className="qa-sparks-loading" role="status">กำลังอัปเดต Sparks...</div> : null}
-      <nav className="qa-sparks-tabs" role="tablist" aria-label="QA Sparks sections">
+      <nav className={"qa-sparks-tabs"+(view==="overview"?" qa-sparks-tabs-v4":"")} role="tablist" aria-label="QA Sparks sections">
         {tabs.map((tab) => <button type="button" role="tab" id={"qa-sparks-tab-" + tab.key}
           aria-controls={"qa-sparks-panel-" + tab.key} aria-selected={view === tab.key} tabIndex={view === tab.key ? 0 : -1}
           key={tab.key} className={view === tab.key ? "qa-sparks-tab active" : "qa-sparks-tab"} onClick={() => { if (tab.key === "games") {setGamesOpened(true);setGameMode(null);} setView(tab.key); }}>
