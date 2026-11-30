@@ -265,6 +265,8 @@ export function createFruitMatchService(db) {
       const champion=rows(board)[0]||null,now=new Date().toISOString();
       if(!champion)return {writes:[updateWrite(key,{settledAt:now,weeklyChampion:null},boardDoc)],
         result:{weekKey:period.key,status:"no-players"}};
+      if(typeof db.canReceiveScheduledAward!=="function")reject("Scheduled award eligibility unavailable",503);
+      if(!await db.canReceiveScheduledAward(champion.username))return {writes:[updateWrite(key,{settledAt:now,weeklyChampion:null,skippedChampion:{username:champion.username,reason:"inactive-account"}},boardDoc)],result:{weekKey:period.key,status:"skipped-inactive"}};
       const walletKey=walletDocumentPath(champion.username),playerKey=playerPath(champion);
       const [walletDoc,playerDoc]=await Promise.all([readDoc(walletKey,transaction),readDoc(playerKey,transaction)]);
       if(!walletDoc)reject("ไม่พบกระเป๋า Sparks ของแชมป์ประจำสัปดาห์",503);

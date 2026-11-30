@@ -18,6 +18,7 @@ for(const username of names){
  store.set("qa_sparks_fruit_players_v1/p15-"+username,{username,totalWeeklyAwards:0});
 }
 const db={
+ canReceiveScheduledAward:async()=>true,
  path,
  firestoreRequest:async(endpoint,method,body)=>{
   if(endpoint===":beginTransaction")return {transaction:"test"};

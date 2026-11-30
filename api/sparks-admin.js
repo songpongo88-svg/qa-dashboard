@@ -1,3 +1,4 @@
+import {runSparksProfileReconciliation} from "../server/sparksProfileReconcile.js";
 import {createButterbearService,butterbearActive,BUTTERBEAR_DAILY,BUTTERBEAR_BIRTHDAY} from "../server/butterbearCardService.js";
 import {appendKnownItemExpirations} from "../src/sparksItemHistory.mjs";
 import { createSign, createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -291,9 +292,9 @@ async function listCollection(collectionPath, mask = []) {
   }
   return { documents: out, truncated: true };
 }
-async function authorizeAdmin(body, { allowLegacyPolicy = false } = {}) {
+async function authorizeAdmin(body, { allowLegacyPolicy = false, qaSessionOnly = false } = {}) {
   const username = safeUsername(body.actorUsername);
-  if (sparksEmailAuthEnabled()) {
+  if (!qaSessionOnly && sparksEmailAuthEnabled()) {
     const verified = await getSparksRequestActor();
     if (verified.username !== username || verified.username !== ADMIN_USERNAME || verified.role !== "Quality Assurance") {
       fail("QA Sparks Admin requires a verified Quality Assurance account", 403);
@@ -314,7 +315,7 @@ async function authorizeAdmin(body, { allowLegacyPolicy = false } = {}) {
   const revoked = recordValue(await readDoc(path("qa_user_session_controls", ADMIN_USERNAME)));
   const revokedAt = Date.parse(revoked.revokedBefore || "");
   if (Number.isFinite(revokedAt) && Date.parse(session.createdAt || "") <= revokedAt) fail("Session revoked", 403);
-  const profileData = await findProfileByUsername(ADMIN_USERNAME);
+  const profileData = await findProfileByUsername(ADMIN_USERNAME,{qaSessionOnly});
   if (normalize(profileData.username) !== ADMIN_USERNAME || profileData.role !== "Quality Assurance" || isSuspendedProfile(profileData)) {
     fail("Sparks Admin account is not active in QA User Management or lacks the Quality Assurance role.", 403);
   }
@@ -355,6 +356,15 @@ async function findProfileByUsername(username, {qaSessionOnly=false}={}) {
   const match = all.documents.map(recordValue).find((profile) => normalize(profile.username) === name);
   if (!match) fail("User not found in QA User Management", 404);
   return match;
+}
+async function canReceiveScheduledAward(username) {
+  try {
+    const profile=await findProfileByUsername(username,{qaSessionOnly:true});
+    return normalize(profile.username)===normalize(username) && !isSuspendedProfile(profile);
+  } catch(error) {
+    if(Number(error?.status)===404)return false;
+    throw error; // Never settle a prize from a stale or unavailable source.
+  }
 }
 async function requireActiveTarget(username) {
   const profile = await findProfileByUsername(username);
@@ -1830,13 +1840,13 @@ const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,up
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
-const fruitMatch = createFruitMatchService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
+const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
-const fifteenPuzzle = createFifteenPuzzleService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
+const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const sparkJourney = createSparkJourneyService({firestoreRequest,readDoc,recordValue,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
-const qaLottery = createQaLotteryService({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,
+const qaLottery = createQaLotteryService({canReceiveScheduledAward,firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const qaSpecialRewards=createQaRewardsService({firestoreRequest,readDoc,listCollection,recordValue,path,
   updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,
@@ -1884,7 +1894,8 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       try {
         const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
         return body?.action === "qa-password-preflight" ||
-          body?.action === "qa-password-migrate-server";
+          body?.action === "qa-password-migrate-server" ||
+          body?.action === "sync-qa-sparks-profile-status";
       } catch { return false; }
     })();
   // A verified Vercel cron may finish previously purchased lottery tickets
@@ -2177,6 +2188,20 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       return res.status(200).json(result);
     }
     if (body.action === "reauth") return res.status(200).json(await reauthorizeAdminSession(body));
+    if (body.action === "sync-qa-sparks-profile-status") {
+      if(process.env.SPARKS_DATA_BACKEND!=="supabase")fail("QA Sparks Supabase backend is not enabled",409);
+      const site=String(req.headers?.["sec-fetch-site"]||"");
+      if(site&&site!=="same-origin"&&site!=="none")fail("Cross-origin profile sync denied",403);
+      const origin=String(req.headers?.origin||"");
+      if(origin){let parsed;try{parsed=new URL(origin);}catch{fail("Invalid request origin",403);}
+        if(parsed.protocol!=="https:"||parsed.host!==req.headers.host)fail("Profile sync origin mismatch",403);}
+      await authorizeAdmin(body,{qaSessionOnly:true});
+      // Never accept account status or identity from the browser. Import only
+      // the complete trusted Firebase profile snapshot, without credentials.
+      const result=await runSparksProfileReconciliation();
+      if(result?.ok!==true)fail("QA Sparks profile sync unavailable",503);
+      return res.status(200).json(result);
+    }
     if (body.action === "qa-password-migrate-server") {
       // This is NEVER a public/cron-triggered import: the existing QA
       // session, owner role, suspension, expiry, and policy are all checked

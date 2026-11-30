@@ -132,18 +132,20 @@ export function createFifteenPuzzleService(db){
    if(!bd)return {writes:[],result:{weekKey:period.key,status:"empty"}};
    if(b.settledAt)return {writes:[],result:{weekKey:period.key,status:"already-settled"}};
    const winners=leaders(b).slice(0,5),now=new Date().toISOString(),year=currentMemberYear();
-   const docs=await Promise.all(winners.map(async(player)=>({
-     player,walletDoc:await readDoc(walletDocumentPath(player.username),transaction),
+   if(typeof db.canReceiveScheduledAward!=="function")fail("Scheduled award eligibility unavailable",503);
+   const checked=await Promise.all(winners.map(async(player,index)=>({player,rank:index+1,eligible:await db.canReceiveScheduledAward(player.username)})));
+   const docs=await Promise.all(checked.filter(entry=>entry.eligible).map(async({player,rank})=>({
+     player,rank,walletDoc:await readDoc(walletDocumentPath(player.username),transaction),
      playerDoc:await readDoc(playerPath(player),transaction)
    })));
    const writes=[],champions=[];
    for(let i=0;i<docs.length;i++){
-    const {player,walletDoc,playerDoc}=docs[i];
+    const {player,rank,walletDoc,playerDoc}=docs[i];
     if(!walletDoc)fail("ไม่พบกระเป๋าของผู้ได้รับรางวัล 15-Puzzle",503);
-    const wallet=recordValue(walletDoc),stats=recordValue(playerDoc),amount=REWARDS[i];
+    const wallet=recordValue(walletDoc),stats=recordValue(playerDoc),amount=REWARDS[rank-1];
     const balance=spendableBalance(wallet,year)+amount,annual=annualEarnedFromWallet(wallet,year);
     const lifetime=Math.max(num(wallet.totalEarned),num(wallet.firstLogin?.amount));
-    const champion={...player,rank:i+1,amount,weekKey:period.key,awardedAt:now};
+    const champion={...player,rank,amount,weekKey:period.key,awardedAt:now};
     champions.push(champion);
     writes.push(updateWrite(walletDocumentPath(player.username),{username:player.username,balance,balanceYear:year,
       totalEarned:lifetime+amount,memberYear:year,memberYearEarned:annual+amount,updatedAt:now},walletDoc));
@@ -151,11 +153,11 @@ export function createFifteenPuzzleService(db){
     writes.push(createWrite(path("qa_sparks_wallets",encodeURIComponent(player.username),"history",
       "p15-weekly-"+period.key),{createdAt:now,type:"earn",source:"mini-game-15-puzzle-weekly",
       title:"15-Puzzle Weekly Top 5",amount,
-      detail:"อันดับ "+(i+1)+" ประจำสัปดาห์ "+period.key+" (ปิด "+period.nextResetAt+")",
-      balanceAfter:balance,performedBy:"system",status:"Completed",weekKey:period.key,rank:i+1}));
+      detail:"อันดับ "+rank+" ประจำสัปดาห์ "+period.key+" (ปิด "+period.nextResetAt+")",
+      balanceAfter:balance,performedBy:"system",status:"Completed",weekKey:period.key,rank}));
    }
-   writes.push(updateWrite(bp,{settledAt:now,champions},bd));
-   return {writes,result:{weekKey:period.key,status:winners.length?"awarded":"empty",champions}};
+   writes.push(updateWrite(bp,{settledAt:now,champions,skippedInactive:checked.filter(entry=>!entry.eligible).map(entry=>({username:entry.player.username,rank:entry.rank}))},bd));
+   return {writes,result:{weekKey:period.key,status:champions.length?"awarded":winners.length?"skipped-inactive":"empty",champions}};
   });
  }
  async function settleWeekly(){

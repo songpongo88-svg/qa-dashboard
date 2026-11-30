@@ -273,7 +273,11 @@ export function createQaLotteryService(db) {
       return {writes:[updateWrite(dp,{officialResult:confirmed,updatedAt:new Date().toISOString()},snap)],result:confirmed};
     });
   }
-  async function settlePlayer(date,username,result) {
+  async function settlePlayer(date,username,result,{scheduled=false}={}) {
+    if(scheduled){
+      if(typeof db.canReceiveScheduledAward!=="function")error("Scheduled award eligibility unavailable",503);
+      if(!await db.canReceiveScheduledAward(username))return {count:0,paid:0,deferred:true};
+    }
     return transaction(async tx => {
       const pp=playerPath(date,username),wp=walletDocumentPath(username);
       const [playerDoc,walletDoc]=await Promise.all([readDoc(pp,tx),readDoc(wp,tx)]);
@@ -332,7 +336,13 @@ export function createQaLotteryService(db) {
     const today=bangkokParts(now),todayIso=iso(today.year,today.month,today.day);
     // Only two recent nominal draws; safe to retry every day. Draws without
     // purchases do not consume external GLO requests.
-    const candidates=nominalCandidates(now).filter(d=>d<=todayIso && dateDifference(todayIso,d)<=32).slice(-3).reverse();
+    const recent=nominalCandidates(now).filter(d=>d<=todayIso && dateDifference(todayIso,d)<=32).slice(-3).reverse();
+    // Previously purchased tickets remain pending while the account is inactive.
+    // Include older draws with verified results so a later reactivation does not forfeit them.
+    const oldDraws=await listCollection(DRAW_COLLECTION,["officialResult","settledCompleteAt"]);
+    if(oldDraws.truncated)error("QA Lottery draw list incomplete",503);
+    const deferredDates=oldDraws.documents.filter(doc=>{const draw=recordValue(doc);return draw.officialResult&&!draw.settledCompleteAt;}).map(doc=>decodeURIComponent(String(doc.name||"").split("/").pop()||"")).filter(date=>/^\d{4}-\d{2}-\d{2}$/.test(date)&&date<=todayIso);
+    const candidates=[...new Set([...recent,...deferredDates])];
     const reports=[];
     for (const date of candidates) {
       const dp=drawPath(date);
@@ -349,21 +359,21 @@ export function createQaLotteryService(db) {
       if (list.truncated) error("รายชื่อผู้ซื้อ QA Lottery เกินขีดจำกัด ไม่จ่ายรางวัลจนกว่าจะตรวจครบ",503);
       const pending=list.documents.map(item=>recordValue(item))
         .filter(p=>p.username && Array.isArray(p.tickets) && p.tickets.some(t=>!t.paidAt));
-      let paid=0,processed=0;
+      let paid=0,processed=0,deferred=0;
       // Respect limited serverless execution and Firestore read budget.
       for (let i=0;i<Math.min(pending.length,MAX_SETTLEMENT_PLAYERS);i+=5) {
-        const group=await Promise.all(pending.slice(i,i+5).map(p=>settlePlayer(date,p.username,result)));
-        for (const record of group) {paid+=record.paid;processed+=record.count;}
+        const group=await Promise.all(pending.slice(i,i+5).map(p=>settlePlayer(date,p.username,result,{scheduled:true})));
+        for (const record of group) {paid+=record.paid;processed+=record.count;if(record.deferred)deferred++;}
       }
-      if (pending.length<=MAX_SETTLEMENT_PLAYERS) {
+      if (pending.length<=MAX_SETTLEMENT_PLAYERS && deferred===0) {
         await transaction(async tx=>{
           const snap=await readDoc(dp,tx);
           if (!snap || recordValue(snap).settledCompleteAt) return {writes:[],result:null};
           return {writes:[updateWrite(dp,{settledCompleteAt:new Date().toISOString()},snap)],result:null};
         });
       }
-      reports.push({drawDate:date,officialDrawDate:result.date,status:pending.length>MAX_SETTLEMENT_PLAYERS?"partial":"processed",
-        ticketsProcessed:processed,paidSparks:paid,remainingPlayers:Math.max(0,pending.length-MAX_SETTLEMENT_PLAYERS)});
+      reports.push({drawDate:date,officialDrawDate:result.date,status:deferred?"deferred":pending.length>MAX_SETTLEMENT_PLAYERS?"partial":"processed",
+        ticketsProcessed:processed,paidSparks:paid,remainingPlayers:Math.max(0,pending.length-MAX_SETTLEMENT_PLAYERS)+deferred,deferredPlayers:deferred});
     }
     return {checkedAt:new Date().toISOString(),reports};
   }

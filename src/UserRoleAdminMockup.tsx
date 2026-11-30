@@ -131,7 +131,18 @@ type CurrentUser = {
   agentName: string;
   email?: string;
   loginAt: string;
+  sessionId?: string;
 } | null;
+
+async function syncSparksStatusAfterSave(user:CurrentUser):Promise<string>{
+  if(!user?.sessionId)return " — บันทึก QA แล้ว แต่ยังซิงก์ QA Sparks ไม่สำเร็จ (ไม่พบ QA Session)";
+  try {
+    const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"sync-qa-sparks-profile-status",actorUsername:user.username,sessionId:user.sessionId})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||data.ok!==true)throw Error("sync unavailable");
+    return " — ซิงก์สถานะ QA Sparks สำเร็จ";
+  }catch{return " — บันทึก QA แล้ว แต่ซิงก์ QA Sparks ไม่สำเร็จ กรุณาตรวจสอบสถานะก่อนให้สิทธิ์ใช้งาน";}
+}
 
 type MaintenanceState = {
   enabled: boolean;
@@ -1666,6 +1677,11 @@ export default function UserRoleAdminMockup({
             update.suspendAutoReactivate,
         },
       ]);
+      const sparksSyncMessage=(update.status!==(original.status||"Active")||
+        (update.suspendEffectiveDate||"")!==(original.suspendEffectiveDate||"")||
+        (update.suspendEndDate||"")!==(original.suspendEndDate||"")||
+        Boolean(update.suspendAutoReactivate)!==Boolean(original.suspendAutoReactivate))
+        ? await syncSparksStatusAfterSave(currentUser):"";
 
       await logUsageEventBestEffort(
         currentUser,
@@ -1695,7 +1711,7 @@ export default function UserRoleAdminMockup({
 
       await onRolesChanged();
       setMessage(
-        `บันทึกโปรไฟล์ ${update.displayName} แล้ว`
+        `บันทึกโปรไฟล์ ${update.displayName} แล้ว${sparksSyncMessage}`
       );
     } finally {
       setSaving(false);
@@ -1773,6 +1789,9 @@ export default function UserRoleAdminMockup({
 
     try {
       await upsertStoredUserProfiles(changedUsers.map(editableToStoredProfile));
+      const statusChanged=changedUsers.some(user=>{const original=originalByUsername.get(normalizeUsername(user.username));
+        return !original||user.status!==(original.status||"Active")||(user.suspendEffectiveDate||"")!==(original.suspendEffectiveDate||"");});
+      const sparksSyncMessage=statusChanged?await syncSparksStatusAfterSave(currentUser):"";
 
       await Promise.all(
         changedUsers.map((user) =>
@@ -1840,8 +1859,8 @@ export default function UserRoleAdminMockup({
       setEditingUserManagementView(null);
       setMessage(
         editingUserManagementView === "team-management"
-          ? `Saved ${changedUsers.length} changed team/user profile(s).`
-          : `Saved ${changedUsers.length} changed user profile(s).`
+          ? `Saved ${changedUsers.length} changed team/user profile(s).${sparksSyncMessage}`
+          : `Saved ${changedUsers.length} changed user profile(s).${sparksSyncMessage}`
       );
 
       const accessUpdates = changedUsers.filter(
