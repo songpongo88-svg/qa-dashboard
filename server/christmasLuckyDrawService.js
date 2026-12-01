@@ -1,9 +1,10 @@
 import {randomInt} from "node:crypto";
-const START="2026-12-01",END="2026-12-25",COST=2,PRIZE=100,LIMIT=5,SIZE=100,SYMBOLS=12;
+const START="2026-12-01",END="2026-12-25",COST=2,PRIZE=100,LIMIT=5,SIZE=100,SYMBOLS=12,NEW_RULES="2026-12-02",DAILY_PRIZES=20;
 const num=v=>Number.isSafeInteger(v)&&v>=0?v:0;
 const dayAt=ms=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(ms));
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const active=day=>day>=START&&day<=END;
+const prizeLimit=day=>day>=NEW_RULES?DAILY_PRIZES:1;
 export function createChristmasLuckyDrawService(db,{clock=Date.now,random=randomInt}={}){
  const {firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,listCollection}=db;
  const root="qa_sparks_reward_settings",eventKey=path(root,"christmas-lucky-draw-2026"),boardKey=day=>path(root,"christmas-lucky-draw-2026-shared-"+day);
@@ -29,7 +30,8 @@ export function createChristmasLuckyDrawService(db,{clock=Date.now,random=random
  }
  const view=(day,wallet,config={},board={},username="")=>{
    const opened=Array.isArray(board.opened)?board.opened.map(publicResult):[],mine=opened.filter(x=>x.username===username),balance=spendableBalance(wallet,currentMemberYear());
-   return {ok:true,day,phase:day<START?"upcoming":day>END?"ended":"open",balance,lucky:Number.isInteger(config.lucky)?config.lucky:null,opened,remaining:Math.max(0,LIMIT-mine.length),openedCount:new Set(opened.map(x=>x.ticket)).size,cost:COST,prize:PRIZE,max:LIMIT,size:SIZE,history:mine.flatMap(x=>[{day,ticket:x.ticket,amount:-COST,createdAt:x.createdAt},...(x.won?[{day,ticket:x.ticket,amount:PRIZE,createdAt:x.createdAt}]:[])])};
+   const found=opened.filter(x=>x.won).length,totalPrizes=prizeLimit(day);
+   return {ok:true,day,phase:day<START?"upcoming":day>END?"ended":day>=NEW_RULES&&found>=totalPrizes?"sold-out":"open",balance,lucky:Number.isInteger(board.lucky)?board.lucky:day<NEW_RULES&&Number.isInteger(config.lucky)?config.lucky:null,totalPrizes,found,prizesRemaining:Math.max(0,totalPrizes-found),opened,remaining:Math.max(0,LIMIT-mine.length),openedCount:new Set(opened.map(x=>x.ticket)).size,cost:COST,prize:PRIZE,max:LIMIT,size:SIZE,history:mine.flatMap(x=>[{day,ticket:x.ticket,amount:-COST,createdAt:x.createdAt},...(x.won?[{day,ticket:x.ticket,amount:PRIZE,createdAt:x.createdAt}]:[])])};
  };
  async function transact(work){
    for(let attempt=0;attempt<4;attempt++){
@@ -58,6 +60,9 @@ export function createChristmasLuckyDrawService(db,{clock=Date.now,random=random
      if(day!==initialDay||!active(day))fail("ขึ้นวันใหม่แล้ว กรุณาโหลดแผงฉลากใหม่");
      const wp=walletDocumentPath(actor.username),bp=boardKey(day);
      const [wd,cd,bd]=await Promise.all([readDoc(wp,tx),readDoc(eventKey,tx),readDoc(bp,tx)]);
+     const modern=day>=NEW_RULES;
+     const priorDate=new Date(Date.parse(day+"T00:00:00Z")-86400000).toISOString().slice(0,10);
+     const prior=modern&&!bd?recordValue(await readDoc(boardKey(priorDate),tx)):{};
      const wallet=recordValue(wd),now=new Date(clock()).toISOString(),writes=[];
      if(dayAt(Date.parse(now))!==day)fail("ขึ้นวันใหม่แล้ว กรุณาโหลดแผงฉลากใหม่");
      const config=cd?recordValue(cd):{event:"christmas-lucky-draw-2026",lucky:random(SYMBOLS),createdAt:now};
@@ -67,17 +72,26 @@ export function createChristmasLuckyDrawService(db,{clock=Date.now,random=random
      if(!board){
        const opened=await importLegacy(day,tx),used=new Set(opened.map(x=>x.ticket)),available=Array.from({length:SIZE},(_,i)=>i+1).filter(n=>!used.has(n));
        const previousWin=opened.find(x=>x.won);
-       board={event:"christmas-lucky-draw-2026",shared:true,day,winner:previousWin?previousWin.ticket:available.length?available[random(available.length)]:0,opened,createdAt:now};
+       if(modern){
+         const previousLucky=Number.isInteger(prior.lucky)?prior.lucky:config.lucky;
+         const lucky=(previousLucky+1+random(SYMBOLS-1))%SYMBOLS;
+         const winners=opened.filter(x=>x.won).map(x=>x.ticket);
+         if(opened.some(x=>x.won)||available.length<DAILY_PRIZES)fail("ข้อมูลฉลากเดิมไม่ตรงกับกติกาใหม่",503);
+         for(let i=0;i<DAILY_PRIZES;i++){const index=random(available.length);winners.push(available.splice(index,1)[0]);}
+         board={event:"christmas-lucky-draw-2026",shared:true,day,lucky,winners,opened,createdAt:now};
+       }else board={event:"christmas-lucky-draw-2026",shared:true,day,winner:previousWin?previousWin.ticket:available.length?available[random(available.length)]:0,opened,createdAt:now};
      }
-     if(board.shared!==true||board.day!==day||!Number.isInteger(board.winner)||board.winner<0||board.winner>SIZE||!Array.isArray(board.opened)||board.opened.some(x=>!validResult(x)))fail("ข้อมูลแผงฉลากไม่ถูกต้อง",503);
+     if(board.shared!==true||board.day!==day||(modern?(!Number.isInteger(board.lucky)||board.lucky<0||board.lucky>=SYMBOLS||!Array.isArray(board.winners)||board.winners.length!==DAILY_PRIZES||new Set(board.winners).size!==DAILY_PRIZES||board.winners.some(n=>!Number.isInteger(n)||n<1||n>SIZE)):(!Number.isInteger(board.winner)||board.winner<0||board.winner>SIZE))||!Array.isArray(board.opened)||board.opened.some(x=>!validResult(x)))fail("ข้อมูลแผงฉลากไม่ถูกต้อง",503);
      if(!opening){if(!bd)writes.push(createWrite(bp,board));return {writes,result:view(day,wallet,config,board,actor.username)}}
      const duplicate=board.opened.find(x=>x.ticket===ticket&&x.username===actor.username);
      if(duplicate){if(!bd)writes.push(createWrite(bp,board));return {writes,result:{...view(day,wallet,config,board,actor.username),result:publicResult(duplicate),alreadyApplied:true}}}
+     if(modern&&board.opened.filter(x=>x.won).length>=DAILY_PRIZES)fail("รางวัลประจำวันถูกค้นพบครบแล้ว พบกันใหม่วันพรุ่งนี้");
      if(board.opened.some(x=>x.ticket===ticket))fail("ฉลากนี้ถูกผู้เล่นคนอื่นเปิดแล้ว กรุณาเลือกหมายเลขอื่น");
      if(board.opened.filter(x=>x.username===actor.username).length>=LIMIT)fail("ใช้สิทธิ์ครบ 5 ครั้งในวันนี้แล้ว");
      const year=currentMemberYear(),balance=spendableBalance(wallet,year);
      if(year!==2026||!wd||balance<COST)fail("Sparks ไม่เพียงพอ");
-     const won=ticket===board.winner&&!board.opened.some(x=>x.won),symbol=won?config.lucky:(config.lucky+1+random(SYMBOLS-1))%SYMBOLS;
+     const lucky=modern?board.lucky:config.lucky;
+     const won=modern?board.winners.includes(ticket):ticket===board.winner&&!board.opened.some(x=>x.won),symbol=won?lucky:(lucky+1+random(SYMBOLS-1))%SYMBOLS;
      const result={ticket,symbol,won,createdAt:now,username:actor.username,displayName:displayName(actor)};
      const opened=[...board.opened,result],nextBoard={...board,opened,updatedAt:now},afterCost=balance-COST,after=afterCost+(won?PRIZE:0);
      const updates={balance:after,balanceYear:year,totalSpent:num(wallet.totalSpent)+COST,updatedAt:now};
