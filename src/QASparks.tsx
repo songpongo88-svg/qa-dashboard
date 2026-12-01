@@ -376,7 +376,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
           {/* Visibility is owner-role gated here. Server validates the real QA session or verified Supabase Auth on every action. */}
           <SparksAdminPanel key={username + ":" + sparksSessionId} actorUsername={username} sessionId={sparksSessionId} ownAccount={ownAccountSnapshot} active={active}
             accountMigration={username.trim().toLowerCase()==="songpon" && import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1"
-              ? <SparksQaCredentialMigration actorUsername={username} sessionId={adminSessionId}/> : null}/>
+              ? <SparksQaCredentialMigration actorUsername={username} sessionId={adminSessionId} syncSessionId={sparksSessionId}/> : null}/>
         </div> : null}
       </div>
     </div>

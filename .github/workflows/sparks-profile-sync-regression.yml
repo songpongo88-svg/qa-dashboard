@@ -1,0 +1,23 @@
+name: Sparks profile sync regression
+on:
+  pull_request:
+    paths:
+      - 'src/QASparks.tsx'
+      - 'src/SparksQaCredentialMigration.tsx'
+      - 'scripts/test-sparks-profile-reconcile.mjs'
+      - 'server/sparksProfileReconcile.js'
+      - 'api/sparks-admin.js'
+      - '.github/workflows/sparks-profile-sync-regression.yml'
+permissions:
+  contents: read
+jobs:
+  profile-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node scripts/test-sparks-profile-reconcile.mjs
