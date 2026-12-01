@@ -16,6 +16,7 @@ on:
       - "migration/qa-windows-signed-receiver-inactive.sql"
       - "scripts/Install-QA-Windows-Signed-Receiver-Inactive.ps1"
       - "scripts/test-qa-windows-signed-receiver-inactive-integration.mjs"
+      - "scripts/Test-QA-Windows-Backup-Restore.ps1"
       - ".github/workflows/qa-core-private-outbox-safety.yml"
 permissions:
   contents: read
@@ -49,6 +50,14 @@ jobs:
             [ref]$errors
           ) | Out-Null
           if ($errors.Count -gt 0) { throw 'PowerShell syntax invalid' }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            'scripts/Test-QA-Windows-Backup-Restore.ps1',
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) { throw 'Restore verifier PowerShell syntax invalid' }
   isolated-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 7
