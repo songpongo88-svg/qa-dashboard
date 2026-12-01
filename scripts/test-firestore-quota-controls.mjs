@@ -310,6 +310,7 @@ try {
   resetFixture();
   const coaching = await bundle("coaching-quota", 'export {fetchStoredCoachingRecords} from "./coachingStore";', {
     monthlyPaymentBatchStore: 'export const monthlyPaymentBatchReference=()=>({});',
+    evaluationStore: 'export const getStoredEvaluationMonthKey=()=>"2026-12";',
   });
   assert.deepEqual(await coaching.fetchStoredCoachingRecords(), []);
   clock += 5 * 60_000 + 1;
