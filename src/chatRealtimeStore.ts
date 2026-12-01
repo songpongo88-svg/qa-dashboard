@@ -11,6 +11,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
+import { noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import type { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
 
 const MESSAGE_COLLECTION = "qa_chat_messages_v2";
@@ -90,12 +91,14 @@ export function subscribeChatMessagesV2(
   return onSnapshot(
     messagesQuery,
     (snapshot) => {
+      recordFirestoreSnapshotDocs("chat:messages-listener", typeof snapshot.docChanges === "function" ? snapshot.docChanges().length : snapshot.docs.length);
       const rows = snapshot.docs
         .map((item) => toChatMessage(item.id, item.data() as Record<string, any>))
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       onChange(rows);
     },
     (error) => {
+      noteFirestoreReadError(error);
       console.warn("Chat message listener failed", error);
       onError?.(error);
     }
@@ -226,10 +229,12 @@ export function subscribeChatPresenceV2(
   const unsubscribe = onSnapshot(
     collection(firebaseDb, PRESENCE_COLLECTION),
     (snapshot) => {
+      recordFirestoreSnapshotDocs("chat:presence-listener", typeof snapshot.docChanges === "function" ? snapshot.docChanges().length : snapshot.docs.length);
       cachedRows = snapshot.docs.map((item) => item.data() as Record<string, any>);
       emit();
     },
     (error) => {
+      noteFirestoreReadError(error);
       console.warn("Chat presence listener failed", error);
       onError?.(error);
     }
@@ -304,6 +309,7 @@ export function subscribeChatSignalsV2(
   return onSnapshot(
     signalsQuery,
     (snapshot) => {
+      recordFirestoreSnapshotDocs("chat:signals-listener", typeof snapshot.docChanges === "function" ? snapshot.docChanges().length : snapshot.docs.length);
       onChange(
         snapshot.docs
           .map((item) => toSignal(item.id, item.data() as Record<string, any>))
@@ -311,6 +317,7 @@ export function subscribeChatSignalsV2(
       );
     },
     (error) => {
+      noteFirestoreReadError(error);
       console.warn("Chat signal listener failed", error);
       onError?.(error);
     }
