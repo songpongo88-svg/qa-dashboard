@@ -1,6 +1,7 @@
 import { addDoc, collection, getDocs, limit as firestoreLimit, orderBy, query } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import { canonicalizeAgentName } from "./lib/agentIdentity";
+import { assertFirestoreReadAllowed, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 
 type UsageLogUser = {
   username?: string;
@@ -32,7 +33,7 @@ const ACCESS_LOG_COLLECTION = "qa_access_logs";
 const DEFAULT_USAGE_LOG_LIMIT = 300;
 const MAX_GENERAL_USAGE_LOG_LIMIT = 5000;
 const MAX_EVENT_USAGE_LOG_LIMIT = 5000;
-const USAGE_LOG_READ_CACHE_TTL_MS = 60 * 1000;
+const USAGE_LOG_READ_CACHE_TTL_MS = 5 * 60 * 1000;
 const CHAT_EVENT_TYPES = new Set([
   "user_presence",
   "chat_message",
@@ -72,6 +73,7 @@ type UsageLogFetchOptions = number | {
 
 type CachedUsageLogRequest = {
   expiresAt: number;
+  pending: boolean;
   promise: Promise<UsageLogEvent[]>;
 };
 
@@ -121,14 +123,28 @@ async function cachedUsageLogRequest(
 ) {
   const now = Date.now();
   const cached = usageLogReadCache.get(cacheKey);
-  if (!forceRefresh && cached && cached.expiresAt > now) return cached.promise;
+  if (cached?.pending || (!forceRefresh && cached && cached.expiresAt > now)) return cached.promise;
 
-  const promise = request().catch((error) => {
-    usageLogReadCache.delete(cacheKey);
+  // Activity logs are a display/audit projection, not an authorization source.
+  // Coalesce concurrent refreshes and do not hit Firestore during quota backoff.
+  assertFirestoreReadAllowed();
+  const entry: CachedUsageLogRequest = { expiresAt: 0, pending: true, promise: Promise.resolve([]) };
+  entry.promise = Promise.resolve().then(request).then(rows => {
+    entry.pending = false;
+    entry.expiresAt = Date.now() + cacheTtlMs;
+    return rows;
+  }, error => {
+    noteFirestoreReadError(error);
+    if (usageLogReadCache.get(cacheKey) === entry) usageLogReadCache.delete(cacheKey);
     throw error;
   });
-  usageLogReadCache.set(cacheKey, { expiresAt: now + cacheTtlMs, promise });
-  return promise;
+  usageLogReadCache.set(cacheKey, entry);
+  if (usageLogReadCache.size > 200) {
+    for (const [key, item] of usageLogReadCache) {
+      if (!item.pending && item.expiresAt <= now) usageLogReadCache.delete(key);
+    }
+  }
+  return entry.promise;
 }
 
 function toUsageLogEvent(id: string, row: any): UsageLogEvent {
@@ -197,6 +213,7 @@ export async function fetchUsageLogs(options: UsageLogFetchOptions = DEFAULT_USA
       query(collection(firebaseDb, ACCESS_LOG_COLLECTION), orderBy("created_at", "desc"), firestoreLimit(limit + offset))
     );
 
+    recordFirestoreSnapshotDocs("usage-log:recent-documents", snapshot.docs.length);
     return snapshot.docs
       .map((doc) => toUsageLogEvent(doc.id, doc.data()))
       .filter((item) => ALLOWED_ACCESS_EVENT_TYPES.has(item.event_type))
