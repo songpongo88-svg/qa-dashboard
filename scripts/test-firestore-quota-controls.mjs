@@ -69,6 +69,7 @@ const databaseMock = `
  export const query=(ref,...filters)=>({kind:'query',ref,filters}),where=(field,op,value)=>({kind:'where',field,op,value});
  export const limit=value=>({kind:'limit',value}),orderBy=(field,direction)=>({kind:'order',field,direction});
  export const serverTimestamp=()=>new Date().toISOString();
+ export async function addDoc(){throw new Error("Unexpected write in read-only fixture")}
  export async function getDoc(ref){f().reads.push(ref.path);return f().snapshot(ref.path)}
  export const getDocFromServer=getDoc;
  export async function getDocs(target){f().queries.push(target);if(f().rejectQuotaReads)throw Object.assign(new Error("quota exceeded"),{code:"resource-exhausted"});return f().rows(target)}
@@ -325,6 +326,32 @@ try {
   assert.match(qaSessionApp,/inboxPollIdentityRef\.current !== identity/);
   assert.match(qaSessionApp,/pollIfDue\(\);\s*const timer = window\.setInterval\(pollIfDue, INBOX_POLL_INTERVAL_MS\)/);
   console.log("PASS Coaching quota: no fallback full scan, shared pause, authoritative refresh preserved");
+
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  resetFixture();
+  fixture.documents.set("qa_access_logs/one", {event_type:"login",created_at:"2026-12-01T02:00:00Z"});
+  const usage = await bundle("usage-quota", 'export {fetchUsageLogs,fetchUsageLogsByEventTypes} from "./usageLog";', {
+    agentIdentity: 'export const canonicalizeAgentName=v=>v||"";',
+  });
+  window.sessionStorage.setItem("qa:firestore-read-metrics","on");
+  const beforeUsage = fixture.queries.length;
+  const opts = {limit:500,forceRefresh:true};
+  const [left,right] = await Promise.all([usage.fetchUsageLogs(opts),usage.fetchUsageLogs(opts)]);
+  assert.deepEqual(left,right);
+  assert.equal(left.length,1);
+  assert.equal(fixture.queries.length,beforeUsage+1,"concurrent explicit log refreshes share one query");
+  await usage.fetchUsageLogs(500);
+  assert.equal(fixture.queries.length,beforeUsage+1,"recent log view uses cached data");
+  assert.equal(JSON.parse(window.sessionStorage.getItem("qa:firestore-read-metrics:summary"))["usage-log:recent-documents"].returnedDocuments,1);
+  fixture.rejectQuotaReads = true;
+  await assert.rejects(usage.fetchUsageLogs(opts), /quota exceeded/);
+  await assert.rejects(usage.fetchUsageLogs(opts), /Firestore/);
+  assert.equal(fixture.queries.length,beforeUsage+2,"quota pause blocks repeated explicit log refreshes");
+  assert.deepEqual(await usage.fetchUsageLogsByEventTypes(["password_changed"],500),[]);
+  const chatPatch=await readFile(new URL("../build/firestoreQuotaProtectionPatch.js",import.meta.url),"utf8");
+  assert.ok(chatPatch.includes('CHAT_FEATURE_ENABLED && (activeTab === "team-chat" || activeTab === "call-history")'));
+  window.sessionStorage.removeItem("qa:firestore-read-metrics");
+  console.log("PASS Activity Log: concurrent dedup, cache, diagnostics, quota pause and disabled chat listener guard");
 } finally {
   await act(async () => root.unmount());
   globalThis.fetch = originalFetch;Date.now = originalNow;dom.window.close();
