@@ -293,3 +293,11 @@ assert.equal(splitCheckinHistory([{...legacy,amount:66}]).length,1);
 assert.equal(splitCheckinHistory([{...legacy,amount:0}]).length,1);
 assert.equal(splitCheckinHistory([{...legacy,source:"other"}])[0].amount,65);
 console.log("PASS Check-in History: base and card bonus, legacy receipt, explicit metadata, holiday, no duplicate credit");
+
+// Cross-user timeline presentation preserves both original totals and each user identity.
+const timelineReceipts=[{...legacy,username:"first",amount:65,balanceAfter:538839},{...legacy,username:"second",amount:45,balanceAfter:5867}];
+const timelineRows=splitCheckinHistory(timelineReceipts);
+assert.deepEqual(timelineRows.map(x=>[x.username,x.amount,x.balanceAfter]),[["first",20,538794],["first",45,538839],["second",20,5842],["second",25,5867]]);
+assert.equal(timelineRows.reduce((sum,x)=>sum+x.amount,0),timelineReceipts.reduce((sum,x)=>sum+x.amount,0));
+assert.deepEqual(splitCheckinHistory(timelineRows),timelineRows);
+console.log("PASS Admin Timeline: cross-user display and original ledger totals");

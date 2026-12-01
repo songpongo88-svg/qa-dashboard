@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { isItemHistoryEntry, itemHistoryLabel, itemHistoryDeltaText } from "./sparksItemHistory.mjs";
 import "./sparksAdminTimeline.css";
 import {transactionText} from "./sparksTransactionText.mjs";
+import {splitCheckinHistory} from "./sparksCheckinHistory.mjs";
 
 type TimelineUser = { username: string; displayName: string; role: string; teamName?: string; status: string };
 type Entry = {
@@ -9,6 +10,7 @@ type Entry = {
   source: string; amount: number; balanceAfter: number | null; rewardId?: string; itemId?: string;
   inventoryAfter?: number; challengeId?: string; drawDate?: string; performedBy?: string;
   status?: string; reason?: string; referenceId?: string; voided?: boolean; derived?: boolean;
+  checkinBaseReward?: number; checkinMemberBonus?: number; checkinComponent?: "base" | "bonus";
 };
 type Result = { ok: boolean; total: number; rows: Entry[] };
 type Filter = { startDate: string; endDate: string; category: string; team: string; user: string; search: string };
@@ -68,14 +70,17 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [active, usernameKey, filters, page, revision, request]);
+  // Keep server pagination and summary tied to original ledger receipts.
+  // Split only for display and Excel; no extra database reads or writes.
+  const displayedRows: Entry[] = useMemo(() => splitCheckinHistory(result.rows), [result.rows]);
   const groups = useMemo(() => {
     const items = new Map<string, Entry[]>();
-    for (const entry of result.rows) {
+    for (const entry of displayedRows) {
       const key = parts(entry.createdAt)?.day || "ไม่ทราบวันที่";
       items.set(key, [...(items.get(key) || []), entry]);
     }
     return [...items.entries()];
-  }, [result.rows]);
+  }, [displayedRows]);
   const earnedPage = result.rows.reduce((sum, item) => sum + Math.max(0, Number(item.amount || 0)), 0);
   const spentPage = result.rows.reduce((sum, item) => sum + Math.max(0, -Number(item.amount || 0)), 0);
   const itemCountPage = result.rows.filter(isItemHistoryEntry).length;
@@ -99,7 +104,7 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
       }
       if (all.length !== result.total) throw new Error("ข้อมูล Timeline เปลี่ยนระหว่างส่งออก กรุณาลองใหม่");
       const XLSX = await import("xlsx");
-      const table = all.map(item => ({
+      const table = (splitCheckinHistory(all) as Entry[]).map(item => ({
         "วันที่ (เวลาไทย)": parts(item.createdAt)?.day || "—",
         "เวลา (ไทย)": parts(item.createdAt) ? clock(item.createdAt) : "—",
         "ผู้ใช้งาน": nameByUsername.get(item.username)?.displayName || item.username,
@@ -114,11 +119,12 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
         "ผู้ดำเนินการ": item.performedBy || "",
         "สถานะ": item.status || "",
         "ที่มา": item.source,
-        "อ้างอิง": item.referenceId || item.id,
+        "หมายเหตุยอดคงเหลือ": item.checkinComponent === "base" ? "ยอดหลังรางวัลพื้นฐาน (คำนวณ)" : "",
+        "อ้างอิง": item.referenceId || item.id.replace(/::membership-bonus$/, ""),
       }));
       const book = XLSX.utils.book_new();
       const sheet = XLSX.utils.json_to_sheet(table);
-      sheet["!cols"] = [17,12,28,20,20,34,22,46,22,25,18,20,18,24,34].map(wch => ({ wch }));
+      sheet["!cols"] = [17,12,28,20,20,34,22,46,22,25,18,20,18,24,32,34].map(wch => ({ wch }));
       XLSX.utils.book_append_sheet(book, sheet, "Sparks Timeline");
       XLSX.writeFile(book, "QA_Sparks_Timeline_" + new Date().toISOString().slice(0,10) + ".xlsx");
     } catch (e) { setError(e instanceof Error ? e.message : "ส่งออก Excel ไม่สำเร็จ"); }
@@ -128,7 +134,7 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
     <div className="sat-heading"><div><h3>Timeline รวมทุกคน</h3><p>ประวัติ Sparks และ Item ที่บันทึกจริง เรียงวันที่ใหม่สุดก่อน · เวลาไทย</p></div>
       <button type="button" className="sat-export" disabled={!canExport} onClick={() => void exportExcel()}>{exporting ? "กำลังส่งออก..." : "Export Excel"}</button></div>
     <div className="sat-summary" aria-label="สรุป Timeline">
-      <div><span>รายการทั้งหมดตามตัวกรอง</span><strong>{number(result.total)}</strong><small>รายการ</small></div>
+      <div><span>ธุรกรรมต้นฉบับตามตัวกรอง</span><strong>{number(result.total)}</strong><small>รายการ</small></div>
       <div><span>ได้รับในหน้านี้</span><strong className="sat-positive">+{number(earnedPage)}</strong><small>Sparks</small></div>
       <div><span>ใช้ไปในหน้านี้</span><strong className="sat-negative">−{number(spentPage)}</strong><small>Sparks</small></div>
       <div><span>Item ในหน้านี้</span><strong>{number(itemCountPage)}</strong><small>รายการ</small></div>
@@ -167,16 +173,16 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
               <td data-label="กิจกรรม / รางวัล"><strong>{transactionText(entry).title || item?.name || "รายการ Sparks"}</strong><small>{transactionText(entry).detail || "—"}{item?.extra ? " · " + item.extra : ""}</small></td>
               <td data-label="ประเภท"><span className="sat-type">{typeLabel(entry)}</span>{item && <small className="sat-item">{itemHistoryDeltaText(entry)}</small>}</td>
               <td data-label="ยอดเปลี่ยนแปลง"><strong className={entry.amount > 0 ? "sat-positive" : entry.amount < 0 ? "sat-negative" : ""}>{entry.amount === 0 ? "—" : (entry.amount > 0 ? "+" : "") + number(entry.amount) + " Sparks"}</strong></td>
-              <td data-label="ยอดหลังรายการ">{entry.balanceAfter === null ? "—" : number(entry.balanceAfter) + " Sparks"}{entry.voided && <small>รายการถูกยกเลิก</small>}</td>
+              <td data-label="ยอดหลังรายการ">{entry.balanceAfter === null ? "—" : number(entry.balanceAfter) + " Sparks"}{entry.checkinComponent === "base" && <small>ยอดหลังรางวัลพื้นฐาน (คำนวณ)</small>}{entry.voided && <small>รายการถูกยกเลิก</small>}</td>
             </tr>;
           })}</tbody>
         </table></div>
       </section>)}</div>}
     <div className="sat-pagination">
-      <span>แสดง {result.total ? page * PAGE_SIZE + 1 : 0}–{Math.min((page + 1) * PAGE_SIZE, result.total)} จาก {number(result.total)} รายการ · หน้า {page + 1}</span>
+      <span>แสดง {result.total ? page * PAGE_SIZE + 1 : 0}–{Math.min((page + 1) * PAGE_SIZE, result.total)} จาก {number(result.total)} ธุรกรรมต้นฉบับ · แสดง {displayedRows.length} รายการ · หน้า {page + 1}</span>
       <div><button type="button" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)}>ก่อนหน้า</button>
         <button type="button" disabled={loading || (page + 1) * PAGE_SIZE >= result.total} onClick={() => setPage(p => p + 1)}>ถัดไป</button></div>
     </div>
-    <p className="sat-footnote">Timeline ดึงจากประวัติธุรกรรมที่บันทึกไว้บน Supabase เท่านั้น ไม่แก้ยอดคะแนน และไม่สร้างเหตุการณ์หมดอายุ Item ย้อนหลังจากการคำนวณ</p>
+    <p className="sat-footnote">Timeline ดึงจากธุรกรรมที่บันทึกไว้บน Supabase เท่านั้น โดยแยก Daily Check-in และ Membership Card Bonus เพื่อแสดงผลเมื่อทราบส่วนประกอบของรางวัล จำนวนธุรกรรมและการแบ่งหน้าอ้างอิงรายการต้นฉบับ ค้นหา Daily Check-in เพื่อดูรางวัลทั้งสองส่วน ไม่แก้ยอดคะแนน และไม่สร้างธุรกรรมย้อนหลัง</p>
   </section>;
 }

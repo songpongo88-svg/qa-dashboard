@@ -11,6 +11,7 @@ import { SparksOwnerAccessControl } from "./SparksAccessGate";
 import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText} from "./sparksItemHistory.mjs";
 import "./sparksAdminWorkspace.css";
 import {transactionText,REFUND_REASONS} from "./sparksTransactionText.mjs";
+import {splitCheckinHistory} from "./sparksCheckinHistory.mjs";
 import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError } from "./firestoreReadPolicy";
 
 type AdminUser = {
@@ -46,6 +47,7 @@ type AdminHistoryItem = {
   status: string;
   voided?: boolean;
   originalAmount?: number;
+  checkinBaseReward?: number; checkinMemberBonus?: number; checkinComponent?: "base" | "bonus";
 };
 type DetailResponse = {
   username: string;
@@ -362,7 +364,7 @@ export default function SparksAdminPanel({ actorUsername, sessionId, ownAccount,
     String(user.status || "").toLowerCase() !== "suspended"
     && (user.username + " " + user.displayName + " " + user.role).toLocaleLowerCase().includes(search.toLocaleLowerCase())
   ), [search, users]);
-  const history = (detail?.history || []).filter((entry) => {
+  const history = (splitCheckinHistory(detail?.history || []) as AdminHistoryItem[]).filter((entry) => {
     if (filter === "all") return true;
     if (filter === "redeem") return ["reward-redemption", "reward-refund", "mining-boost-purchase"].includes(entry.source);
     if (filter === "items") return isItemHistoryEntry(entry);
@@ -680,7 +682,7 @@ export default function SparksAdminPanel({ actorUsername, sessionId, ownAccount,
                 {entry.status ? <small>สถานะ: {entry.status}</small> : null}
                 {entry.derived?<small>หมดอายุตามข้อมูล My Items · ไม่ได้สร้างธุรกรรมย้อนหลัง</small>:null}
               </div>
-              <div className="qa-sparks-admin-history-amount"><strong className={entry.amount > 0 ? "positive" : entry.amount < 0 ? "negative" : ""}>{entry.amount === 0 ? "—" : (entry.amount > 0 ? "+" : "") + fmt(entry.amount) + " Sparks"}</strong><small>{entry.balanceAfter===null?"ยอด Sparks ตามรายการนี้: —":"เหลือ "+fmt(entry.balanceAfter)+" Sparks"}</small>
+              <div className="qa-sparks-admin-history-amount"><strong className={entry.amount > 0 ? "positive" : entry.amount < 0 ? "negative" : ""}>{entry.amount === 0 ? "—" : (entry.amount > 0 ? "+" : "") + fmt(entry.amount) + " Sparks"}</strong><small>{entry.balanceAfter===null?"ยอด Sparks ตามรายการนี้: —":(entry.checkinComponent==="base"?"ยอดหลังรางวัลพื้นฐาน (คำนวณ): ":"เหลือ ")+fmt(entry.balanceAfter)+" Sparks"}</small>
                 {(entry.source === "reward-redemption" && entry.amount < 0 && !refundedIds.has(entry.id) || canRefundMining(entry)) ?
                   <button type="button" disabled={!adminReady} onClick={() => startOperation("refund", entry)}>คืน Sparks</button> : null}
               </div>

@@ -1417,6 +1417,7 @@ function toHistory(doc) {
     rewardId:String(row.rewardId||""),itemId:String(row.itemId||""),
     quantity:row.quantity,inventoryAfter:row.inventoryAfter,boostUsed:row.boostUsed===true,challengeId:row.challengeId,
     originalWords:row.originalWords,remainingWords:row.remainingWords,drawDate:row.drawDate,
+    checkinBaseReward:row.checkinBaseReward,checkinMemberBonus:row.checkinMemberBonus,
     amount: voided ? 0 : originalAmount,
     voided,
     originalAmount,
