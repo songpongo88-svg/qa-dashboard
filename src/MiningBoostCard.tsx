@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from "react";
 import {createPortal} from "react-dom";
 import MiningBoostArt from "./MiningBoostArt";
+import {miningOpeningHour} from "./SparksMining";
 import "./miningBoost.css";
 type State={boostOwned:number;boostBoughtToday:number;boostPrice:number};
 export default function MiningBoostCard({username,sessionId,mode="reward"}:{username:string;sessionId:string;mode?:"reward"|"inventory"}){
@@ -66,7 +67,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
                 <h3>✦ วิธีใช้งาน</h3>
                 <div className="qa-mb-steps">
                   <div><b>1</b><span>ซื้อไอเทมจาก Reward Center หรือหน้าเหมือง และเก็บไว้ใน My Items</span></div>
-                  <div><b>2</b><span>เข้าเหมืองแร่ช่วงเวลา 14:00–16:00 น.</span></div>
+                  <div><b>2</b><span>เข้าเหมืองแร่ช่วงเวลา {miningOpeningHour(Date.now())}:00–16:00 น.</span></div>
                   <div><b>3</b><span>เลือก “ใช้ Mining Lucky Boost” ก่อนกดขุด</span></div>
                   <div><b>4</b><span>ขุดสำเร็จจึงหักไอเทม 1 ชิ้น</span></div>
                 </div>
@@ -75,7 +76,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
             <div className="qa-mb-stats">
               <div className="qa-mb-stat"><span>ราคาไอเทม</span><strong>25 Sparks / ชิ้น</strong></div>
               <div className="qa-mb-stat"><span>ซื้อได้สูงสุด</span><strong>3 ครั้ง / วัน</strong></div>
-              <div className="qa-mb-stat"><span>เวลาเปิดเหมือง</span><strong>14:00–16:00 น.</strong></div>
+              <div className="qa-mb-stat"><span>เวลาเปิดเหมือง</span><strong>{miningOpeningHour(Date.now())}:00–16:00 น.</strong></div>
             </div>
             <ul className="qa-mb-rules">
               <li>ซื้อครั้งละ 1 ชิ้น รีเซ็ตสิทธิ์ซื้อเวลา 00:00 น. (เวลาไทย)</li>
