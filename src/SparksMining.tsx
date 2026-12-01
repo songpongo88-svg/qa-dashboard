@@ -5,9 +5,14 @@ import "./sparksMining.css";
 type MineState={day:string;open:boolean;available:boolean;claimedToday:boolean;dailyLimit:number;used:number;remaining:number;amount:number;balance:number;boostOwned:number;boostBoughtToday:number;boostPrice:number};
 type MineResult=MineState&{reward:number;alreadyApplied:boolean;boostUsed:boolean};
 const points=(n:number)=>new Intl.NumberFormat("th-TH").format(n);
+function miningLocal(ms:number){
+ const f=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms)).map(p=>[p.type,p.value]));
+ return {day:f.year+"-"+f.month+"-"+f.day,hour:Number(f.hour)};
+}
+export function miningOpeningHour(ms:number){return miningLocal(ms).day==="2026-12-01"?15:14;}
 export function miningWindowOpen(ms:number){
- const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date(ms)).find(p=>p.type==="hour")?.value);
- return hour>=14&&hour<16;
+ const hour=miningLocal(ms).hour;
+ return hour>=miningOpeningHour(ms)&&hour<16;
 }
 const image="/games/crystal-ice-cavern.webp";
 type Choice="all"|"one"|"skip"|null;
@@ -59,7 +64,7 @@ export default function SparksMining({username,sessionId,active}:{username:strin
  };
  const move=(e:React.MouseEvent<HTMLDivElement>)=>{const r=e.currentTarget.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;setAim({x:x*100,y:y*100});if(img.current&&!busy)img.current.style.transform="translate("+((.5-x)*6)+"px,"+((.5-y)*4)+"px) scale(1.008)"};
  if(!inside)return null;
- return createPortal(<><button type="button" ref={icon} className={"qa-mining-float qa-ice-float"+(open?" qa-ice-float-playing":"")} aria-label="ขุดเหมืองคริสตัล" title="ขุดเหมือง · 14:00–16:00" disabled={open} onClick={()=>void showMine()}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>ขุดเหมือง {state?.remaining??"…"}</span></button>
+ return createPortal(<><button type="button" ref={icon} className={"qa-mining-float qa-ice-float"+(open?" qa-ice-float-playing":"")} aria-label="ขุดเหมืองคริสตัล" title={"ขุดเหมือง · "+miningOpeningHour(time)+":00–16:00"} disabled={open} onClick={()=>void showMine()}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>ขุดเหมือง {state?.remaining??"…"}</span></button>
  {open&&<div className="qa-mining-overlay qa-ice-overlay"><section className="qa-mining-dialog qa-ice-dialog" role="dialog" aria-modal="true" aria-label="Crystal Ice Cavern">
  <header className="qa-ice-top"><strong>ϟ QA Sparks · Crystal Ice Cavern</strong><div><button type="button" onClick={()=>{soundRef.current=!sound;setSound(!sound)}}>เสียง: {sound?"เปิด":"ปิด"}</button><button type="button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void frame.current?.requestFullscreen?.().catch(()=>{})}}>เต็มจอ</button><button type="button" disabled={busy} onClick={close}>ปิด ×</button></div></header>
  <div className="qa-ice-frame" ref={frame} onPointerDown={e=>{pointerStart.current={x:e.clientX,y:e.clientY}}} onPointerCancel={()=>{pointerStart.current=null}} onClick={digAnywhere}><div className="qa-ice-scene" onMouseMove={move} onMouseLeave={()=>{if(img.current)img.current.style.transform="none"}}>
@@ -67,7 +72,7 @@ export default function SparksMining({username,sessionId,active}:{username:strin
  <div className="qa-ice-aim" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true">⌖</div>
  {impact&&<div className="qa-ice-debris" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true"><span className="qa-ice-pick">⛏</span>{Array.from({length:12},(_,i)=><i key={i} style={{"--dx":Math.cos(i*Math.PI/6)*(36+(i%3)*17)+"px","--dy":Math.sin(i*Math.PI/6)*(36+(i%3)*17)+"px","--rotation":i*41+"deg"} as React.CSSProperties}/>)}</div>}
  </div>
- <div className="qa-ice-hud qa-ice-rights"><span>สิทธิ์ขุดวันนี้</span><strong>{loading?"…":state?.remaining??"—"} / {state?.dailyLimit||"—"} ครั้ง</strong><div className="qa-ice-crystals">{Array.from({length:state?.dailyLimit||3},(_,i)=><span key={i} style={{opacity:i<(state?.remaining||0)?1:.25}}>◆</span>)}</div><small>3 สิทธิ์/วัน · 14:00–16:00 น.</small></div>
+ <div className="qa-ice-hud qa-ice-rights"><span>สิทธิ์ขุดวันนี้</span><strong>{loading?"…":state?.remaining??"—"} / {state?.dailyLimit||"—"} ครั้ง</strong><div className="qa-ice-crystals">{Array.from({length:state?.dailyLimit||3},(_,i)=><span key={i} style={{opacity:i<(state?.remaining||0)?1:.25}}>◆</span>)}</div><small>3 สิทธิ์/วัน · {miningOpeningHour(time)}:00–16:00 น.</small></div>
  <div className="qa-ice-hud qa-ice-wallet"><span>ϟ SPARKS WALLET</span><strong>{state?points(state.balance):"—"}</strong><small>ได้รับวันนี้ +{points(state?.amount||0)}</small></div>
  <div className="qa-ice-hud qa-ice-controls"><b>การควบคุม</b><span>คลิกหรือแตะที่ใดก็ได้ในเหมือง</span><span>เลื่อนเมาส์ · ขยับมุมภาพ</span><small>ขุดสำเร็จจึงใช้สิทธิ์ 1 ครั้ง</small></div>
  <button type="button" className="qa-ice-hud qa-ice-inventory" onClick={()=>setPanel("inventory")} disabled={busy||loading}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>Mining Lucky Boost<strong>+40%</strong><small>มีอยู่ {state?.boostOwned??0} ชิ้น</small><small>กดรูปเพื่อซื้อ / จัดการ</small></span></button>

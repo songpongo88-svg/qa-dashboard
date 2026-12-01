@@ -92,6 +92,29 @@ now=Date.parse("2026-11-19T14:00:00+07:00");
 assert.equal((await mine.state(actor)).remaining,3);
 await assert.rejects(()=>mine.dig(actor,{day,round:1}),/สิทธิ์/);
 now=Date.parse("2026-11-19T16:00:00+07:00");await assert.rejects(()=>mine.dig(actor),/14:00–16:00/);
+// December 1 reset: original ledger survives, restart uses independent IDs.
+const restartDay="2026-12-01",resetUser={username:"restart-user"},resetKey="qa_sparks_wallets/restart-user";
+documents.set(resetKey,{data:{balance:100,miningDailyDay:restartDay,miningDailyLimit:3,miningDailyUsed:0,miningDailyTotal:0,miningResetDay:restartDay,miningBoostOwned:2},revision:1});
+documents.set(resetKey+"/history/mining-"+restartDay,{data:{amount:80},revision:1});
+documents.set(resetKey+"/history/mining-reset-reversal-"+restartDay,{data:{amount:-80},revision:1});
+now=Date.parse("2026-12-01T14:59:59+07:00");
+assert.equal((await mine.state(resetUser)).open,false);
+assert.equal((await mine.state(resetUser)).opensAt,"15:00");
+await assert.rejects(()=>mine.dig(resetUser,{day:restartDay,round:1}),/15:00–16:00/);
+now=Date.parse("2026-12-01T15:00:00+07:00");
+assert.equal((await mine.state(resetUser)).remaining,3);
+const restartFirst=await mine.dig(resetUser,{day:restartDay,round:1,useBoost:true});
+assert.equal(restartFirst.balance,1600);assert.equal(restartFirst.remaining,2);assert.equal(restartFirst.boostOwned,1);
+assert.equal((await mine.dig(resetUser,{day:restartDay,round:1,useBoost:true})).alreadyApplied,true);
+assert.equal(documents.get(resetKey+"/history/mining-"+restartDay).data.amount,80);
+assert.equal(documents.get(resetKey+"/history/mining-reset-reversal-"+restartDay).data.amount,-80);
+assert.equal(documents.get(resetKey+"/history/mining-"+restartDay+"-restart").data.amount,1500);
+await mine.dig(resetUser,{day:restartDay,round:2});await mine.dig(resetUser,{day:restartDay,round:3});
+await assert.rejects(()=>mine.dig(resetUser,{day:restartDay,round:4}),/สิทธิ์/);
+now=Date.parse("2026-12-01T16:00:00+07:00");assert.equal((await mine.state(resetUser)).open,false);
+now=Date.parse("2026-12-02T14:00:00+07:00");assert.equal((await mine.state(resetUser)).remaining,3);
+assert.equal((await mine.state(resetUser)).opensAt,"14:00");
+console.log("PASS December 1 restart schedule, old receipts retained, three new rounds and normal schedule next day");
 for(let i=0;i<1000;i++){const amount=weightedMiningReward();assert.ok(amount>=1&&amount<=1500);}
 console.log("PASS mining fixed three daily entitlements, existing-day upgrade, legacy preservation, round idempotency, 3 purchases, daily reset");
 
