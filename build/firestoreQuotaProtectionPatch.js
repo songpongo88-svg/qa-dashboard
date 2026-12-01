@@ -192,7 +192,7 @@ export function firestoreQuotaProtectionPatch() {
       next = replaceOrThrow(this, next, oldProgressCleanup, newProgressCleanup, "evaluation progress cleanup frequency");
 
       const oldRealtimeStart = `  useEffect(() => {\n    if (!currentUser || maintenanceBlocked) {\n      setChatMessages([]);\n      setOnlineUsers([]);\n      setWebRtcSignals([]);\n      return;\n    }`;
-      const newRealtimeStart = `  useEffect(() => {\n    const chatRealtimeActive = activeTab === "team-chat" || activeTab === "call-history";\n    if (!currentUser || maintenanceBlocked || !chatRealtimeActive) {\n      setChatMessages([]);\n      setOnlineUsers([]);\n      setWebRtcSignals([]);\n      return;\n    }`;
+      const newRealtimeStart = `  useEffect(() => {\n    const chatRealtimeActive = CHAT_FEATURE_ENABLED && (activeTab === "team-chat" || activeTab === "call-history");\n    if (!currentUser || maintenanceBlocked || !chatRealtimeActive) {\n      setChatMessages([]);\n      setOnlineUsers([]);\n      setWebRtcSignals([]);\n      return;\n    }`;
       next = replaceOrThrow(this, next, oldRealtimeStart, newRealtimeStart, "chat realtime activation guard");
       next = replaceOrThrow(
         this,
