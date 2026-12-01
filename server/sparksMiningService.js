@@ -22,7 +22,10 @@ const localTime = (ms) => {
 };
 const count = value => Number.isSafeInteger(Number(value)) && Number(value)>=0 ? Number(value) : 0;
 const fail = (message,status=409) => {throw Object.assign(new Error(message),{status});};
-const isOpen = local => local.hour>=14 && local.hour<16;
+const RESTART_DAY = "2026-12-01";
+const openingHour = local => local.day===RESTART_DAY?15:14;
+const isOpen = local => local.hour>=openingHour(local) && local.hour<16;
+const windowLabel = local => openingHour(local)+":00–16:00";
 const DAILY_LIMIT = 3;
 
 export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMiningReward}={}) {
@@ -35,7 +38,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
     ? wallet.miningBoostAvailablePurchaseIds.filter(id=>typeof id==="string"&&/^mining-boost-buy-\d{4}-\d{2}-\d{2}-[123]$/.test(id)): [];
   const purchaseCount = (wallet,day) => wallet.miningBoostBoughtDay===day?count(wallet.miningBoostBoughtCount):0;
   const historyPath = (username,day,round=1) =>
-    path("qa_sparks_wallets",encodeURIComponent(username),"history","mining-"+day+(round===1?"":"-"+round));
+    path("qa_sparks_wallets",encodeURIComponent(username),"history","mining-"+day+(day===RESTART_DAY?"-restart":"")+(round===1?"":"-"+round));
   const daily=(wallet,day)=>{
     if(wallet.miningDailyDay===day && [1,2,3].includes(wallet.miningDailyLimit)){
       const limit=DAILY_LIMIT,used=Math.min(limit,count(wallet.miningDailyUsed));
@@ -49,7 +52,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
     const d=daily(wallet,local.day),remaining=Math.max(0,d.limit-d.used);
     return {ok:true,day:local.day,open:isOpen(local),claimedToday:d.limit>0&&remaining===0,
       dailyLimit:d.limit,used:d.used,remaining,amount:d.total,available:isOpen(local)&&remaining>0,
-      opensAt:"14:00",closesAt:"16:00",timeZone:"Asia/Bangkok",minReward:1,maxReward:1500,
+      opensAt:openingHour(local)+":00",closesAt:"16:00",timeZone:"Asia/Bangkok",minReward:1,maxReward:1500,
       boostOwned:boostOwned(wallet),boostBoughtToday:purchaseCount(wallet,local.day),boostPrice:25,
       balance:spendableBalance(wallet,currentMemberYear())};
   };
@@ -121,7 +124,8 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
   }
 
   async function dig(actor,{useBoost=false,day,round}={}) {
-    if(!isOpen(localTime(clock())))fail("เหมืองเปิดให้ขุดเวลา 14:00–16:00 น. ตามเวลาไทยเท่านั้น");
+    const opening=localTime(clock());
+    if(!isOpen(opening))fail("เหมืองเปิดให้ขุดเวลา "+windowLabel(opening)+" น. ตามเวลาไทยเท่านั้น");
     for(let attempt=0;attempt<5;attempt++){
       const started=await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}});
       const transaction=started?.transaction;
@@ -166,7 +170,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
           createWrite(entryPath,{
             createdAt:iso,type:"earn",source:"mini-game-mining",
             title:"Sparks Mining · ขุดเหมืองแร่",
-            detail:"ขุดเหมืองประจำวันที่ "+local.day+" รับ "+amount+" Sparks",
+            detail:"ขุดเหมืองประจำวันที่ "+local.day+(local.day===RESTART_DAY?" (รอบใหม่ 15:00)":"")+" รับ "+amount+" Sparks",
             day:local.day,round,amount,boostUsed:boosted,boostPurchaseId:usedPurchaseId,boostRate:boosted?40:0,
             ...(boosted?{rewardId:"mining-lucky-boost",inventoryAfter:boostOwned(wallet)-1}:{}),balanceAfter:balance+amount,
             performedBy:actor.username,status:"Completed",
