@@ -81,7 +81,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
               <li>ซื้อครั้งละ 1 ชิ้น รีเซ็ตสิทธิ์ซื้อเวลา 00:00 น. (เวลาไทย)</li>
               <li>สะสมไอเทมได้ไม่จำกัด และไม่มีวันหมดอายุ</li>
               <li>ใช้ได้ 1 ชิ้นต่อการขุด 1 ครั้ง ห้ามใช้ซ้อน</li>
-              <li>สุ่มสิทธิ์ขุดวันละ 1–3 ครั้ง รางวัลปกติยังอยู่ที่ 1–1,500 Sparks</li>
+              <li>ทุกบัญชีขุดได้วันละ 3 ครั้ง สุ่มรางวัล 1–1,500 Sparks ต่อครั้ง</li>
               <li>Admin คืน 25 Sparks ได้เฉพาะไอเทมที่ยังไม่ได้ใช้</li>
             </ul>
             {notice?<div className="qa-mb-alert" role="status">{notice}</div>:null}
