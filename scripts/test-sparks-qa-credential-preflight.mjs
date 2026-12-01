@@ -37,7 +37,9 @@ test("suspension, invalid expiry and bad password block cutover",()=>{
   rows[3].password="123";
   const result=auditQaCredentialSource(rows,{now});
   assert.equal(result.ready,14);
-  assert.equal(result.blocked.length,3);
+  assert.equal(result.blocked.length,2);
+  assert.deepEqual(result.excluded,[{username:"agent-1",reason:"SCHEDULED_SUSPENSION"}]);
+  assert.equal(result.eligibleActive,20);
   assert.equal(result.canStartStagedMigration,false);
 });
 test("incomplete collection or missing owner fails closed",()=>{
