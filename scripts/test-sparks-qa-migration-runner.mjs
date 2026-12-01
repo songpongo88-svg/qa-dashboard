@@ -73,8 +73,13 @@ test("remote partial acceptance cannot be mistaken for complete transfer",async(
 });
 test("wrong roster or no original owner password fails closed",async()=>{
  const rows=profiles();rows[0].password="";
- await assert.rejects(()=>migrateQaPasswordsFromTrustedSource(rows,{
+ let calls=0;
+ const result=await migrateQaPasswordsFromTrustedSource(rows,{
    now,token:"test-private-bridge-secret-forty-eight-characters-long",
-   url:"https://test.supabase.co",transport:async()=>{throw Error("SHOULD_NOT_CALL")}
- }),/ACTIVE_ROSTER_OR_OWNER_INCOMPLETE/);
+   url:"https://test.supabase.co",transport:async()=>{calls++;throw Error("SHOULD_NOT_CALL")}
+ });
+ assert.equal(calls,0);
+ assert.equal(result.ok,false);
+ assert.equal(result.code,"SOURCE_CREDENTIAL_BLOCKED");
+ assert.equal(result.audit,null);
 });
