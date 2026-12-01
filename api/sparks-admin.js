@@ -1854,7 +1854,7 @@ const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,up
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
-const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
+const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
