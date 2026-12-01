@@ -23,8 +23,9 @@ const localTime = (ms) => {
 const count = value => Number.isSafeInteger(Number(value)) && Number(value)>=0 ? Number(value) : 0;
 const fail = (message,status=409) => {throw Object.assign(new Error(message),{status});};
 const isOpen = local => local.hour>=14 && local.hour<16;
+const DAILY_LIMIT = 3;
 
-export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMiningReward,drawLimit=()=>{const n=randomInt(100);return n<30?1:n<60?2:3;}}={}) {
+export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMiningReward}={}) {
   const {firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,
     currentMemberYear,annualEarnedFromWallet,spendableBalance}=db;
   const boostOwned = wallet => count(wallet.miningBoostOwned);
@@ -37,11 +38,11 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
     path("qa_sparks_wallets",encodeURIComponent(username),"history","mining-"+day+(round===1?"":"-"+round));
   const daily=(wallet,day)=>{
     if(wallet.miningDailyDay===day && [1,2,3].includes(wallet.miningDailyLimit)){
-      const limit=wallet.miningDailyLimit,used=Math.min(limit,count(wallet.miningDailyUsed));
+      const limit=DAILY_LIMIT,used=Math.min(limit,count(wallet.miningDailyUsed));
       return {limit,used,total:count(wallet.miningDailyTotal)};
     }
-    // Legacy single-dig claims remain complete on migration day.
-    if(wallet.miningLastDay===day)return {limit:1,used:1,total:count(wallet.miningLastAmount)};
+    // Preserve the already-used round, then allow only the remaining two rounds.
+    if(wallet.miningLastDay===day)return {limit:DAILY_LIMIT,used:1,total:count(wallet.miningLastAmount)};
     return {limit:0,used:0,total:0};
   };
   const view=(wallet,local)=>{
@@ -56,18 +57,24 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
   async function state(actor,{allocate=true}={}) {
     const local=localTime(clock()),walletPath=walletDocumentPath(actor.username);
     const initial=recordValue(await readDoc(walletPath));
-    if(!allocate||!isOpen(local)||daily(initial,local.day).limit)return view(initial,local);
+    if(!allocate||!isOpen(local)||(initial.miningDailyDay===local.day&&initial.miningDailyLimit===DAILY_LIMIT))return view(initial,local);
     for(let attempt=0;attempt<5;attempt++){
       const transaction=(await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}}))?.transaction;
       if(!transaction)fail("ไม่สามารถตรวจสอบสิทธิ์ขุดได้",503);
       let committed=false;
       try{
         const current=localTime(clock()),doc=await readDoc(walletPath,transaction),wallet=recordValue(doc);
-        if(!isOpen(current)||daily(wallet,current.day).limit)return view(wallet,current);
-        // Also protect any legacy history even if wallet markers are missing.
-        const old=await readDoc(historyPath(actor.username,current.day),transaction);
-        const d=old?{limit:1,used:1,total:count(recordValue(old).amount)}:{limit:drawLimit(),used:0,total:0};
-        if(![1,2,3].includes(d.limit))fail("Invalid mining entitlement",500);
+        if(!isOpen(current)||(wallet.miningDailyDay===current.day&&wallet.miningDailyLimit===DAILY_LIMIT))return view(wallet,current);
+        // Upgrade the day's old entitlement without erasing used rounds or rewards.
+        // If no current-day allocation exists, reconcile the legacy round ledger first.
+        let d=daily(wallet,current.day);
+        if(wallet.miningDailyDay!==current.day||![1,2,3].includes(wallet.miningDailyLimit)){
+          const histories=await Promise.all([1,2,3].map(round=>readDoc(historyPath(actor.username,current.day,round),transaction)));
+          const used=histories.reduce((last,doc,index)=>doc?index+1:last,0);
+          const total=histories.reduce((sum,doc)=>sum+count(recordValue(doc).amount),0);
+          d={limit:DAILY_LIMIT,used:Math.max(d.used,used),total:Math.max(d.total,total)};
+        }
+        d={...d,limit:DAILY_LIMIT};
         const fields={username:actor.username,miningDailyDay:current.day,miningDailyLimit:d.limit,miningDailyUsed:d.used,miningDailyTotal:d.total};
         await firestoreRequest(":commit","POST",{transaction,writes:[updateWrite(walletPath,fields,doc)]});
         committed=true;return view({...wallet,...fields},current);
@@ -124,7 +131,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
         const now=clock(),local=localTime(now);
         if(!isOpen(local))fail("หมดเวลาขุดเหมืองวันนี้แล้ว");
         const walletPath=walletDocumentPath(actor.username);
-        if(day!==local.day||!Number.isSafeInteger(round)||round<1||round>3)fail("กรุณาโหลดสิทธิ์ขุดล่าสุดก่อนเริ่มขุด");
+        if(day!==local.day||!Number.isSafeInteger(round)||round<1||round>DAILY_LIMIT)fail("กรุณาโหลดสิทธิ์ขุดล่าสุดก่อนเริ่มขุด");
         const entryPath=historyPath(actor.username,local.day,round);
         const [walletDoc,historyDoc]=await Promise.all([readDoc(walletPath,transaction),readDoc(entryPath,transaction)]);
         const wallet=recordValue(walletDoc),history=recordValue(historyDoc),d=daily(wallet,local.day);
