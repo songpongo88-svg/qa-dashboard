@@ -118,3 +118,14 @@ try{
   globalThis.fetch=previous;
   for(const [key,value] of Object.entries(originals))if(value===undefined)delete process.env[key];else process.env[key]=value;
 }
+
+const {readFileSync}=await import("node:fs");
+const ui=readFileSync(new URL("../src/SparksQaCredentialMigration.tsx",import.meta.url),"utf8");
+const parent=readFileSync(new URL("../src/QASparks.tsx",import.meta.url),"utf8");
+const server=readFileSync(new URL("../api/sparks-admin.js",import.meta.url),"utf8");
+assert.match(parent,/SparksQaCredentialMigration actorUsername=\{username\} sessionId=\{adminSessionId\} syncSessionId=\{sparksSessionId\}/);
+assert.match(ui,/sessionId:action==="sync-qa-sparks-profile-status"\?\(syncSessionId\|\|sessionId\):sessionId/);
+const sync=server.slice(server.indexOf('if (body.action === "sync-qa-sparks-profile-status")'),server.indexOf('if (body.action === "qa-password-migrate-server")'));
+assert.match(sync,/await authorizeAdmin\(body,\{qaSessionOnly:body.sessionId!=="supabase-email-auth"\}\)/);
+assert.match(sync,/await runSparksProfileReconciliation\(\)/);
+console.log("PASS status sync uses the verified Sparks session, credential migration retains QA session, owner authorization unchanged");
