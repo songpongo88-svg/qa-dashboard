@@ -27,3 +27,6 @@
 @keyframes qa-ice-debris{from{transform:translate(0,0) scale(.3);opacity:1}to{transform:translate(var(--dx),var(--dy)) rotate(var(--rotation));opacity:0}}
 @keyframes qa-ice-pick{0%{transform:translate(-70%,-100%) rotate(-40deg);opacity:1}55%{transform:translate(-30%,-60%) rotate(30deg);opacity:1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.qa-ice-debris{display:none}}
+
+/* Click/tap anywhere on the mine frame, including passive HUD; buttons retain their own actions. */
+.qa-ice-frame{touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:crosshair}.qa-ice-frame .qa-ice-hud:not(button){cursor:crosshair}.qa-ice-frame .qa-ice-panel{cursor:default}.qa-ice-frame button{cursor:pointer}.qa-ice-frame button:disabled{cursor:not-allowed}
