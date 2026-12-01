@@ -70,3 +70,27 @@ await assert.rejects(()=>mine.dig(actor,{day,round:1}),/สิทธิ์/);
 now=Date.parse("2026-11-19T16:00:00+07:00");await assert.rejects(()=>mine.dig(actor),/14:00–16:00/);
 for(let i=0;i<1000;i++){const amount=weightedMiningReward();assert.ok(amount>=1&&amount<=1500);}
 console.log("PASS mining 1–3 entitlements, legacy preservation, round idempotency, 3 purchases, daily reset");
+
+ // Exercise the actual click handler from the component with synthetic browser inputs.
+ const {readFileSync}=await import("node:fs");
+ const ui=readFileSync(new URL("../src/SparksMining.tsx",import.meta.url),"utf8");
+ const body=ui.slice(ui.indexOf("const digAnywhere="),ui.indexOf(" const move=",ui.indexOf("const digAnywhere="))).replace("(e:React.MouseEvent<HTMLDivElement>)","(e)").trim();
+ class FakeElement{constructor(control=false){this.control=control}closest(){return this.control?this:null}}
+ const pointerStart={current:null},lastDigAt={current:0},lock={current:false},latest={current:{available:true}};
+ let panel=null,loading=false,calls=0,aim=null,at=1000;
+ const dig=()=>{calls++},setAim=v=>{aim=v};
+ const handler=new Function("Element","pointerStart","lastDigAt","lock","latest","panelRef","loadingRef","Date","dig","setAim",body.replace("||panel||loading||","||panelRef.current||loadingRef.current||")+"return digAnywhere;");
+ const panelRef={current:null},loadingRef={current:false},click=handler(FakeElement,pointerStart,lastDigAt,lock,latest,panelRef,loadingRef,{now:()=>at},dig,setAim);
+ const event=(x=5,y=95,detail=1,control=false)=>({target:new FakeElement(control),clientX:x,clientY:y,detail,currentTarget:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}});
+ click(event());assert.equal(calls,1);assert.deepEqual(aim,{x:5,y:95});
+ at+=1000;click(event(95,5,2));assert.equal(calls,1,"double click second event must not dig");
+ click(event(95,5,1,true));assert.equal(calls,1,"controls must not dig");
+ pointerStart.current={x:1,y:1};click(event(95,5));assert.equal(calls,1,"drag must not dig");
+ lock.current=true;click(event());assert.equal(calls,1);lock.current=false;
+ panelRef.current="choose";click(event());assert.equal(calls,1);panelRef.current=null;
+ latest.current.available=false;click(event());assert.equal(calls,1);latest.current.available=true;
+ click(event(95,5));assert.equal(calls,2);assert.deepEqual(aim,{x:95,y:5});click(event());assert.equal(calls,2,"rapid repeat blocked");
+ assert.match(ui,/className="qa-ice-frame"[^>]*onPointerDown=/);
+ assert.match(ui,/onClick=\{digAnywhere\}/);
+ assert.doesNotMatch(ui,/onDoubleClick=/);
+ console.log("PASS mining single click anywhere, drag/control exclusions and duplicate prevention");
