@@ -35,7 +35,7 @@ const db={
   annualEarnedFromWallet:(wallet)=>wallet.memberYearEarned||0,
   spendableBalance:wallet=>wallet.balance||0,
 };
-const mine=createMiningService(db,{clock:()=>now,draw:()=>nextReward,drawLimit:()=>3});
+const mine=createMiningService(db,{clock:()=>now,draw:()=>nextReward});
 await assert.rejects(()=>mine.dig(actor),/14:00–16:00/);
 now=Date.parse("2026-11-18T14:00:00+07:00");
 const day="2026-11-18";
@@ -62,14 +62,38 @@ const boosted=await mine.dig(booster,{day,round:1,useBoost:true});
 assert.equal(boosted.boostOwned,2);assert.equal(boosted.balance,1525);
 await mine.dig(booster,{day,round:1,useBoost:true});
 assert.equal((await mine.state(booster)).boostOwned,2);
+// Existing users granted one or two attempts must retain completed rounds and receive only the shortfall.
+for(const oldLimit of [1,2]){
+  const user={username:"old-limit-"+oldLimit},key="qa_sparks_wallets/"+user.username;
+  const alreadyEarned=80*oldLimit;
+  documents.set(key,{data:{balance:alreadyEarned,miningDailyDay:day,miningDailyLimit:oldLimit,miningDailyUsed:oldLimit,miningDailyTotal:alreadyEarned,miningLastDay:day,miningLastAmount:80,miningBoostOwned:2},revision:1});
+  for(let i=1;i<=oldLimit;i++)documents.set(key+"/history/mining-"+day+(i===1?"":"-"+i),{data:{amount:80},revision:1});
+  const before=await mine.state(user,{allocate:false});
+  assert.equal(before.dailyLimit,3);assert.equal(before.remaining,3-oldLimit);
+  assert.equal(documents.get(key).data.miningDailyLimit,oldLimit,"read-only must not persist entitlement");
+  const upgraded=await mine.state(user);
+  assert.equal(upgraded.dailyLimit,3);assert.equal(upgraded.remaining,3-oldLimit);assert.equal(upgraded.balance,alreadyEarned);assert.equal(upgraded.amount,alreadyEarned);assert.equal(upgraded.boostOwned,2);
+  assert.equal(documents.get(key).data.miningDailyLimit,3);
+  const replay=await mine.dig(user,{day,round:oldLimit});assert.equal(replay.alreadyApplied,true);assert.equal(replay.balance,alreadyEarned);
+  for(let i=oldLimit+1;i<=3;i++)await mine.dig(user,{day,round:i});
+  assert.equal((await mine.state(user)).remaining,0);
+  assert.equal((await mine.state(user)).balance,alreadyEarned+1500*(3-oldLimit));
+}
 const legacy={username:"legacy"};documents.set("qa_sparks_wallets/legacy",{data:{balance:80,miningLastDay:day,miningLastAmount:80},revision:1});
-assert.equal((await mine.state(legacy)).remaining,0);
+assert.equal((await mine.state(legacy)).remaining,2);
+assert.equal((await mine.dig(legacy,{day,round:2})).remaining,1);
+const historyOnly={username:"history-only"};
+documents.set("qa_sparks_wallets/history-only",{data:{balance:100},revision:1});
+documents.set("qa_sparks_wallets/history-only/history/mining-"+day,{data:{amount:40},revision:1});
+documents.set("qa_sparks_wallets/history-only/history/mining-"+day+"-2",{data:{amount:60},revision:1});
+const recovered=await mine.state(historyOnly);assert.equal(recovered.used,2);assert.equal(recovered.remaining,1);assert.equal(recovered.amount,100);
+assert.equal((await mine.dig(historyOnly,{day,round:3})).balance,1600);
 now=Date.parse("2026-11-19T14:00:00+07:00");
 assert.equal((await mine.state(actor)).remaining,3);
 await assert.rejects(()=>mine.dig(actor,{day,round:1}),/สิทธิ์/);
 now=Date.parse("2026-11-19T16:00:00+07:00");await assert.rejects(()=>mine.dig(actor),/14:00–16:00/);
 for(let i=0;i<1000;i++){const amount=weightedMiningReward();assert.ok(amount>=1&&amount<=1500);}
-console.log("PASS mining 1–3 entitlements, legacy preservation, round idempotency, 3 purchases, daily reset");
+console.log("PASS mining fixed three daily entitlements, existing-day upgrade, legacy preservation, round idempotency, 3 purchases, daily reset");
 
  // Exercise the actual click handler from the component with synthetic browser inputs.
  const {readFileSync}=await import("node:fs");
