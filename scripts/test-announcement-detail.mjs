@@ -86,12 +86,12 @@ try{
    window.history.replaceState({},'','/?tab=dashboard');
    await act(async()=>kpiRoot.render(React.createElement(MonthlyKpiNotice,kpiProps)));
    await act(async()=>new Promise(done=>setTimeout(done,300)));
-   assert.ok(kpiHost.querySelector('[data-monthly-kpi-notice]'),'normal dashboard retains KPI notice');
-   assert.equal(kpiHost.querySelector('.qmk-dialog')?.open,true,'normal dashboard retains automatic KPI popup');
+   assert.equal(kpiHost.querySelector('[data-monthly-kpi-notice]'),null,'retired KPI launcher must remain absent on the dashboard');
+   assert.equal(kpiHost.querySelector('.qmk-dialog'),null,'retired automatic KPI popup must remain absent on the dashboard');
    window.history.replaceState({},'',url.pathname+url.search);
    await act(async()=>kpiRoot.render(React.createElement(MonthlyKpiNotice,kpiProps)));
    assert.equal(kpiHost.querySelector('.qmk-dialog'),null,'navigating to the full announcement removes KPI popup');
-   console.log('PASS announcement image tab suppresses KPI notice while normal Dashboard KPI notification still works');
+   console.log('PASS retired KPI popup remains absent on both announcement and normal Dashboard routes');
  } finally {
    await act(async()=>kpiRoot.unmount());kpiHost.remove();
    dialogProto.showModal=originalShowModal;dialogProto.close=originalCloseDialog;
