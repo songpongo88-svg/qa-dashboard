@@ -1,7 +1,7 @@
 import { collection, doc, getDocs, getDocsFromServer, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import * as FirestoreApi from "firebase/firestore";
-import { recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import { canonicalizeAgentName } from "./lib/agentIdentity";
 
 import { belongsToAgent, isAssignedCoach, coachingSaveRole, isCoachingAccepted, coachingResultError, coachingDeadline, mergeMonthlyCoachingSave, coachingSaveError, type CoachingAccount, type CoachingAppointment, type CoachingResult, type CoachingAction, type CoachingAttachment } from './monthlyCoachingModel';
@@ -316,6 +316,10 @@ export async function fetchStoredCoachingRecords(options: { allowCache?: boolean
   if (pendingCoachingRead && (!options.forceRefresh || pendingCoachingForced)) return pendingCoachingRead;
   const request = (async () => {
     try {
+      // Only cached display reads participate in the shared quota pause.
+      // Explicit server reads for editing/conflict checks remain unchanged.
+      const backgroundRead = !options.forceRefresh && options.allowCache !== false;
+      if (backgroundRead) assertFirestoreReadAllowed();
       const reference = collection(firebaseDb, COACHING_COLLECTION);
       // Inbox/Coaching background checks must not read every historical row
       // when the count and newest mutation are unchanged.
@@ -326,7 +330,9 @@ export async function fetchStoredCoachingRecords(options: { allowCache?: boolean
             recentCoachingRecords.expiresAt = Date.now() + COACHING_READ_TTL_MS;
             return recentCoachingRecords.rows;
           }
-        } catch {
+        } catch (error) {
+          // A quota rejection is not a reason to download the whole collection.
+          if (isFirestoreQuotaError(error)) throw error;
           // On index/permission/offline errors preserve the full-read behavior.
         }
       }
@@ -339,6 +345,7 @@ export async function fetchStoredCoachingRecords(options: { allowCache?: boolean
       updateCoachingReadCache(rows);
       return recentCoachingRecords!.rows;
     } catch (error) {
+      noteFirestoreReadError(error);
       if (options.allowCache === false || options.forceRefresh) throw error;
       if (recentCoachingRecords?.rows.length) return recentCoachingRecords.rows;
       const cached = readCache();

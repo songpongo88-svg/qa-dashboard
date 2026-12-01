@@ -71,7 +71,7 @@ const databaseMock = `
  export const serverTimestamp=()=>new Date().toISOString();
  export async function getDoc(ref){f().reads.push(ref.path);return f().snapshot(ref.path)}
  export const getDocFromServer=getDoc;
- export async function getDocs(target){f().queries.push(target);return f().rows(target)}
+ export async function getDocs(target){f().queries.push(target);if(f().rejectQuotaReads)throw Object.assign(new Error("quota exceeded"),{code:"resource-exhausted"});return f().rows(target)}
  export const getDocsFromServer=getDocs;
  export async function getDocsFromCache(target){return f().rows(target)}
  export function onSnapshot(target,callback,error){const item={target,callback,error};f().listeners.add(item);callback(target.kind==='doc'?f().snapshot(target.path):f().rows(target));return()=>f().listeners.delete(item)}
@@ -304,6 +304,27 @@ try {
   assert.equal(window.sessionStorage.getItem("qa-dashboard:appeal-inbox-session:v1"), null,
     "an explicit appeal mutation invalidates both memory and tab-local data");
   console.log("PASS Inbox: revision sharing, tab-reload cache, changed revision, and explicit invalidation");
+
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  window.localStorage.removeItem("qa-dashboard:coaching-records-cache:v1");
+  resetFixture();
+  const coaching = await bundle("coaching-quota", 'export {fetchStoredCoachingRecords} from "./coachingStore";', {
+    monthlyPaymentBatchStore: 'export const monthlyPaymentBatchReference=()=>({});',
+    evaluationStore: 'export const getStoredEvaluationMonthKey=()=>"2026-12";',
+  });
+  assert.deepEqual(await coaching.fetchStoredCoachingRecords(), []);
+  clock += 5 * 60_000 + 1;
+  fixture.rejectQuotaReads = true;
+  const beforeCoachingQuota = fixture.queries.length;
+  await assert.rejects(coaching.fetchStoredCoachingRecords(), /quota exceeded/);
+  assert.equal(fixture.queries.length, beforeCoachingQuota + 1, "quota during revision must not trigger a second full collection query");
+  await assert.rejects(coaching.fetchStoredCoachingRecords(), /Firestore/);
+  assert.equal(fixture.queries.length, beforeCoachingQuota + 1, "shared backoff blocks repeated background Coaching reads");
+  await assert.rejects(coaching.fetchStoredCoachingRecords({forceRefresh:true}), /quota exceeded/);
+  assert.equal(fixture.queries.length, beforeCoachingQuota + 2, "explicit authoritative Coaching refresh still checks the server");
+  assert.match(qaSessionApp,/inboxPollIdentityRef\.current !== identity/);
+  assert.match(qaSessionApp,/pollIfDue\(\);\s*const timer = window\.setInterval\(pollIfDue, INBOX_POLL_INTERVAL_MS\)/);
+  console.log("PASS Coaching quota: no fallback full scan, shared pause, authoritative refresh preserved");
 } finally {
   await act(async () => root.unmount());
   globalThis.fetch = originalFetch;Date.now = originalNow;dom.window.close();

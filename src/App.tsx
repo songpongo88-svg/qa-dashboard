@@ -5857,6 +5857,7 @@ export default function App() {
       setInboxTasks(nextTasks);
     } catch (error) {
       // Preserve the last verified Inbox while a source-case check is unavailable.
+      noteFirestoreReadError(error);
       console.warn("Inbox refresh failed", error);
     }
   };
@@ -6225,13 +6226,22 @@ export default function App() {
   }, [activeTab, dashboardSubTab, currentUser, maintenanceBlocked]);
 
   const lastInboxPolledAtRef = useRef(0);
+  const inboxPollIdentityRef = useRef("");
   useEffect(() => {
     if (!currentUser || maintenanceBlocked) {
       setInboxTasks([]);
       lastInboxPolledAtRef.current = 0;
+      inboxPollIdentityRef.current = "";
       return;
     }
+    // Account/role changes need a new projection; incidental object changes do not.
+    const identity = currentUser.username + ":" + currentUser.role;
+    if (inboxPollIdentityRef.current !== identity) {
+      inboxPollIdentityRef.current = identity;
+      lastInboxPolledAtRef.current = 0;
+    }
     const refreshInbox = () => {
+      if (firestoreReadWaitMs() > 0 || navigator.onLine === false) return;
       lastInboxPolledAtRef.current = Date.now();
       void loadInboxTasks();
     };
@@ -6240,7 +6250,9 @@ export default function App() {
       if (Date.now() - lastInboxPolledAtRef.current < INBOX_POLL_INTERVAL_MS) return;
       refreshInbox();
     };
-    refreshInbox();
+    // A profile/directory update can re-run this effect without any new Inbox data.
+    // Reuse the cadence rather than issuing a new full projection on each render.
+    pollIfDue();
     const timer = window.setInterval(pollIfDue, INBOX_POLL_INTERVAL_MS);
     // Explicit QA/appeal updates remain immediate even during the background cooldown.
     window.addEventListener("qa-dashboard-data-refresh", refreshInbox);
