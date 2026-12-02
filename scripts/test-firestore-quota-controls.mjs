@@ -147,6 +147,15 @@ try {
   const dashboardReadPolicy=await readFile(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
   assert.match(appReadPolicy,/if \(firestoreReadWaitMs\(\) > 0\) return;/,
     "non-authoritative Inbox polling pauses during shared quota exhaustion");
+  const passwordReadPolicy=await readFile(new URL("../src/passwordResetStore.ts",import.meta.url),"utf8");
+  assert.match(appReadPolicy,/void loadPasswordResetRequests\(true\);\s*let lastBackgroundCheck/,
+    "initial password badge fetch uses background quota protection");
+  assert.match(appReadPolicy,/\[currentUser\?\.username, currentUser\?\.role, currentUser\?\.loginAt, maintenanceBlocked, passwordResetShortcutAllowed\]/,
+    "password badge polling is stable across incidental profile object changes");
+  assert.match(passwordReadPolicy,/if \(options\.background\) assertFirestoreReadAllowed\(\);/,
+    "password badge store honors shared cooldown before any query");
+  assert.match(passwordReadPolicy,/if \(isFirestoreQuotaError\(error\)\) throw error;/,
+    "quota rejection of password revision probe never falls back to full history");
   assert.match(appReadPolicy,/themes:decorative-profile-summary/,
     "Theme profile collection reads are individually measured");
   assert.match(dashboardReadPolicy,/assertFirestoreReadAllowed\(\);/,
