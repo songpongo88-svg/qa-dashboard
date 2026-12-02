@@ -2,7 +2,7 @@
 // Does not open Firestore, PostgreSQL, Cloudflare, or any user account.
 // This is a BLOCKER report, not proof that all write paths have been found.
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 
 const root=new URL('../',import.meta.url);
 const writers=Object.freeze({
@@ -16,7 +16,7 @@ const writers=Object.freeze({
  qa_role_definitions:['src/userRoleStore.ts'],
  qa_system_settings:['src/userRoleStore.ts'],
  qa_signature_library:['src/signatureStore.ts'],
- qa_evaluation_progress:['src/qaEvaluationProgressStore.ts','src/evaluationStore.ts'],
+ qa_evaluation_progress:['src/qaEvaluationProgressStore.ts','src/evaluationStore.ts','src/evaluationEditingStore.ts'],
 });
 const mutation=/(?:(?:await\s+)?(?:setDoc|updateDoc|addDoc|deleteDoc|runTransaction)\s*\(|transaction\.(?:set|update|delete)\s*\()/g;
 const records=[];
@@ -35,11 +35,37 @@ for(const [collection,paths] of Object.entries(writers)){
 assert.equal(records.length,11);
 assert.ok(records.every(row=>row.files.some(file=>file.candidateMutations>0)),
  'Direct-writer inventory changed: re-audit all 11 datasets');
+// Broader discovery is a candidate inventory, not proof of interception.
+// Inspect local source only; never print code, document values or credentials.
+const knownPaths=new Set(Object.values(writers).flat());
+const candidates=[];
+const omittedDirectories=[];
+const scanMutation=/(?:\b(?:setDoc|updateDoc|addDoc|deleteDoc|runTransaction|writeBatch)\s*\(|\b(?:transaction|batch|writer|bulkWriter)\s*\.\s*(?:set|update|delete|create|commit)\s*\(|\b(?:db|firestore|adminDb)\s*\.\s*(?:collection|doc|runTransaction|batch|bulkWriter)\s*\()/g;
+async function scanDirectory(relative){
+ let entries;
+ try{entries=await readdir(new URL(relative+'/',root),{withFileTypes:true});}
+ catch(error){if(error?.code==='ENOENT'){omittedDirectories.push(relative);return;}throw error;}
+ for(const entry of entries){
+  const file=relative+'/'+entry.name;
+  if(entry.isDirectory()){
+   if(!['node_modules','dist','coverage','.git','.next'].includes(entry.name))await scanDirectory(file);
+   continue;
+  }
+  if(!entry.isFile()||! /\.(?:[cm]?js|jsx|ts|tsx)$/.test(entry.name)||knownPaths.has(file)||/\.(?:test|spec)\.[^.]+$/.test(entry.name)||/^test-/.test(entry.name)||file==='scripts/check-qa-no-billing-source-writers.mjs')continue;
+  const source=await readFile(new URL(file,root),'utf8');
+  const count=[...source.matchAll(scanMutation)].length;
+  if(count&&/firestore|firebase-admin/i.test(source))candidates.push({path:file,candidateMutations:count});
+ }
+}
+for(const directory of ['src','server','api','scripts','functions'])await scanDirectory(directory);
+candidates.sort((a,b)=>a.path.localeCompare(b.path));
+assert.ok(knownPaths.has('src/evaluationEditingStore.ts'),'Evaluation edit lock writer must be inventoried');
 const report={
  status:'BLOCKED',firebaseBillingRequired:false,
  guarantee:'NOT_PROVEN',
  reason:'client_side_firestore_writes_and_no_durable_non_google_outbox',
  collectionCount:records.length,records,
+ broaderDiscovery:{status:'REQUIRES_MANUAL_REVIEW',candidateFileCount:candidates.length,candidates,missingDirectories:omittedDirectories},
  assertions:{
   eventarcProducerDeployed:false,
   trustedDurableWriteGateway:false,
@@ -53,6 +79,8 @@ const report={
 if(process.argv.includes('--json'))console.log(JSON.stringify(report,null,2));
 else{
  console.log('QA_NO_BILLING_SOURCE_WRITERS='+records.length);
+ console.log('QA_ADDITIONAL_WRITER_CANDIDATES='+candidates.length);
+ for(const candidate of candidates)console.log('QA_WRITER_CANDIDATE='+candidate.path+':'+candidate.candidateMutations);
  console.log('QA_NO_BILLING_MIRROR_STATUS=BLOCKED');
  console.log('QA_NO_BILLING_GUARANTEE=NOT_PROVEN');
  console.log('QA_FAILOVER=OFF');
