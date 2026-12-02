@@ -6,7 +6,8 @@ on:
       - 'src/finalCollectionAnnouncement.mjs'
       - 'src/AnnouncementHub.tsx'
       - 'src/QASparks.tsx'
-      - 'scripts/test-final-collection-announcement.mjs'
+      - 'scripts/test-final-collection-announcement*.mjs'
+      - 'src/finalCollectionAnnouncementArt.mjs'
       - '.github/workflows/final-collection-announcement.yml'
 permissions:
   contents: read
@@ -24,6 +25,8 @@ jobs:
       - run: node scripts/test-final-collection-announcement.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/check-user-guide.mjs
+      - name: Approved premium layout in real Chrome
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node scripts/test-final-collection-announcement-browser.mjs
       - name: Existing QA Sparks and announcement behavior
         env:
           npm_lifecycle_event: "test:qa-sparks"
