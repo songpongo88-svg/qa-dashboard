@@ -11,7 +11,7 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
   const root="qa_sparks_reward_settings",key=u=>path(root,EVENT+"-player-"+u),codeKey=c=>path(root,EVENT+"-code-"+c);
   const opKey=(u,id)=>path(root,EVENT+"-op-"+u+"-"+id);
   const write=(p,v,d)=>d?updateWrite(p,v,d):createWrite(p,v);
-  const publicState=(s,balance,now)=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,balance,owned:s.owned,reserved:s.reserved,crafted:s.crafted,saleUnits:s.saleUnits,draws:s.draws,junk:s.junk||0,salePaid:s.salePaid||0,last:s.last||[],shareCodes:(s.shareCodes||[]).map(c=>({...c,status:now>=END&&c.status==="pending"?"expired":c.status})),logs:s.logs||[]});
+  const publicState=(s,balance,now,wallet={})=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,balance,owned:s.owned,reserved:now>=END?s.reserved.map(()=>0):s.reserved,crafted:s.crafted,carriedAt:String(wallet.finalCollection2026CarriedAt||""),carriedAmount:wallet.finalCollection2026CarriedAt?num(wallet.finalCollection2026CarriedAmount):null,saleUnits:now>=END?0:s.saleUnits,draws:s.draws,junk:s.junk||0,salePaid:s.salePaid||0,last:s.last||[],shareCodes:(s.shareCodes||[]).map(c=>({...c,status:now>=END&&c.status==="pending"?"expired":c.status})),logs:s.logs||[]});
   const log=(s,text,at)=>({...s,logs:[{text,at},...(s.logs||[])].slice(0,50)});
   const retain=codes=>[...codes.filter(c=>c.status==="pending"),...codes.filter(c=>c.status!=="pending").slice(-50)];
   const closeCode=(s,code,status)=>({...s,shareCodes:retain((s.shareCodes||[]).map(c=>c.code===code?{...c,status}:c))});
@@ -44,7 +44,8 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
     const wp=walletDocumentPath(user),sp=key(user);
     if(readOnly){
       const [wd,sd]=await Promise.all([readDoc(wp),readDoc(sp)]);
-      return publicState(getState(sd),spendableBalance(recordValue(wd),currentMemberYear()),now);
+      const wallet=recordValue(wd);
+      return publicState(getState(sd),spendableBalance(wallet,currentMemberYear()),now,wallet);
     }
     const id=String(body.requestId||"");
     guard(/^[a-zA-Z0-9_-]{16,80}$/.test(id),"requestId ไม่ถูกต้อง",400);
