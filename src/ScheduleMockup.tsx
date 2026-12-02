@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import PageHero from "./PageHero";
+import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
 import { createDisplayedScheduleWorkbook, displayedScheduleExportFileName } from "./scheduleExport";
 import {
   fetchScheduleMonths,
@@ -47,19 +48,7 @@ const MONTH_LOOKUP: Record<string, number> = {
 };
 
 const STATUS_CODES = new Set(["OFF", "AL", "SL", "PL", "BL", "LW", "AB", "WFH"]);
-const EDIT_OPTIONS = [
-  "07:30-16:30",
-  "08:00-17:00",
-  "08:30-17:30",
-  "09:00-18:00",
-  "10:00-19:00",
-  "11:00-20:00",
-  "11:30-20:30",
-  "12:00-21:00",
-  "OFF", "AL", "SL", "PL", "BL", "LW", "AB",
-];
-
-const AUTO_WFH_START_TIMES = new Set(["07:30", "11:00", "12:00"]);
+const EDIT_STATUSES = ["OFF", "AL", "SL", "PL", "BL", "LW", "AB"];
 
 const SCHEDULE_PUBLIC_HOLIDAY_DATES_2026 = new Set([
   "2026-01-01",
@@ -86,17 +75,6 @@ const SCHEDULE_PUBLIC_HOLIDAY_DATES_2026 = new Set([
 function isKnownSchedulePublicHoliday(date: string) {
   return SCHEDULE_PUBLIC_HOLIDAY_DATES_2026.has(String(date || "").trim());
 }
-
-const SHIFT_SUMMARY_ROWS = [
-  { start: "07:30", end: "16:30" },
-  { start: "08:00", end: "17:00" },
-  { start: "08:30", end: "17:30" },
-  { start: "09:00", end: "18:00" },
-  { start: "10:00", end: "19:00" },
-  { start: "11:00", end: "20:00" },
-  { start: "11:30", end: "20:30" },
-  { start: "12:00", end: "21:00" },
-];
 
 const EMPLOYEE_SUMMARY_COLUMNS = ["BL", "AL", "SL", "PL", "LW", "AB", "TDO", "TWD", "TD"] as const;
 
@@ -458,7 +436,7 @@ function mergeImportedScheduleMonth(
       (
         !explicitWorkModeOverride &&
         current.workMode === "WFH" &&
-        !AUTO_WFH_START_TIMES.has(current.shiftStart) &&
+        !isAutomaticScheduleWfh(current.shiftStart, current.date) &&
         !isPinkishHex(current.sourceFill || "")
       );
 
@@ -491,7 +469,7 @@ function mergeImportedScheduleMonth(
         ? ""
         : inferredManualWfh
           ? "WFH"
-          : manualShift && AUTO_WFH_START_TIMES.has(effectiveShift.shiftStart)
+          : manualShift && isAutomaticScheduleWfh(effectiveShift.shiftStart, incoming.date)
             ? "WFH"
             : incoming.workMode || "";
 
@@ -671,7 +649,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string)
         holidayDays.has(day) ||
         isKnownSchedulePublicHoliday(date);
       const workMode =
-        !parsed.status && (forcedWfhDate || AUTO_WFH_START_TIMES.has(parsed.shiftStart) || isPinkishHex(appearance.fill))
+        !parsed.status && (forcedWfhDate || isAutomaticScheduleWfh(parsed.shiftStart, date) || isPinkishHex(appearance.fill))
           ? "WFH"
           : "";
       entries.push({
@@ -850,7 +828,7 @@ function isWfhEntry(entry: ShiftScheduleEntry | null) {
   if (entry.workModeOverride === "WFH") return true;
   return Boolean(
     entry.workMode === "WFH" ||
-    AUTO_WFH_START_TIMES.has(base.shiftStart) ||
+    isAutomaticScheduleWfh(base.shiftStart, entry.date) ||
     (!entry.workMode && isPinkishHex(entry.sourceFill || ""))
   );
 }
@@ -1204,6 +1182,15 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
     return map;
   }, [month]);
 
+  // Both imported baseline and current edits remain selectable for this month.
+  // Headcount counts the full range, not merely the start time.
+  const shiftRanges = useMemo(() => collectShiftRanges((month?.entries || []).flatMap(entry => {
+    if (isScheduleTemplatePerson(entry.agentName, entry.nickname)) return [];
+    return [entryBaseShift(entry), entryExcelBaseShift(entry)].flatMap(shift =>
+      shift ? [{start: shift.shiftStart, end: shift.shiftEnd}] : []);
+  })), [month]);
+  const editOptions = useMemo(() => [...shiftRanges.map(shift => shift.start+"-"+shift.end), ...EDIT_STATUSES], [shiftRanges]);
+
   const daysInMonth = useMemo(() => {
     const match = selectedMonthKey.match(/^(\d{4})-(\d{2})$/);
     return match ? new Date(Number(match[1]), Number(match[2]), 0).getDate() : 31;
@@ -1382,7 +1369,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
         nextWorkModeOverride === "WFH" ||
         (
           nextWorkModeOverride !== "Workspace" &&
-          (AUTO_WFH_START_TIMES.has(parsed.shiftStart) || isPinkishHex(editEntry.sourceFill || ""))
+          (isAutomaticScheduleWfh(parsed.shiftStart, editEntry.date) || isPinkishHex(editEntry.sourceFill || ""))
         )
       )
         ? "WFH"
@@ -1795,15 +1782,15 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                         Shift Headcount
                       </td>
                     </tr>
-                    {SHIFT_SUMMARY_ROWS.map((shift) => (
-                      <tr key={shift.start} className="bg-white">
+                    {shiftRanges.map((shift) => (
+                      <tr key={shift.start+"-"+shift.end} className="bg-white">
                         <td className="sticky left-0 z-[8] min-w-[230px] border-b border-r-2 border-slate-300 bg-amber-50 px-3 py-2 font-bold text-slate-800">
                           {shift.start}–{shift.end}
                         </td>
                         {Array.from({ length: daysInMonth }, (_, index) => {
                           const day = index + 1;
                           const date = `${selectedMonthKey}-${String(day).padStart(2, "0")}`;
-                          const count = (workingEntriesByDate.get(date) || []).filter((entry) => entryBaseShift(entry)?.shiftStart === shift.start).length;
+                          const count = (workingEntriesByDate.get(date) || []).filter((entry) => { const base = entryBaseShift(entry); return base?.shiftStart === shift.start && base?.shiftEnd === shift.end; }).length;
                           return (
                             <td key={date} className="border-b border-r border-slate-200 bg-white px-2 py-2 text-center font-bold text-slate-700">
                               {count}
@@ -1884,16 +1871,16 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                   onChange={(event) => setEditShift(event.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"
                 >
-                  {!EDIT_OPTIONS.includes(editShift) && editShift ? (
+                  {!editOptions.includes(editShift) && editShift ? (
                     <option value={editShift}>{editShift}</option>
                   ) : null}
                   <optgroup label="กะทำงาน">
-                    {EDIT_OPTIONS.filter((option) => option.includes("-")).map((option) => (
+                    {editOptions.filter((option) => option.includes("-")).map((option) => (
                       <option key={option} value={option}>{option}</option>
                     ))}
                   </optgroup>
                   <optgroup label="สถานะ">
-                    {EDIT_OPTIONS.filter((option) => !option.includes("-")).map((option) => (
+                    {editOptions.filter((option) => !option.includes("-")).map((option) => (
                       <option key={option} value={option}>{option}</option>
                     ))}
                   </optgroup>
