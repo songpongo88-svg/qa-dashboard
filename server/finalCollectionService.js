@@ -11,7 +11,10 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
   const root="qa_sparks_reward_settings",key=u=>path(root,EVENT+"-player-"+u),codeKey=c=>path(root,EVENT+"-code-"+c);
   const opKey=(u,id)=>path(root,EVENT+"-op-"+u+"-"+id);
   const write=(p,v,d)=>d?updateWrite(p,v,d):createWrite(p,v);
-  const publicState=(s,balance,now)=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,balance,owned:s.owned,reserved:s.reserved,crafted:s.crafted,saleUnits:s.saleUnits,draws:s.draws});
+  const publicState=(s,balance,now)=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,balance,owned:s.owned,reserved:s.reserved,crafted:s.crafted,saleUnits:s.saleUnits,draws:s.draws,junk:s.junk||0,salePaid:s.salePaid||0,last:s.last||[],shareCodes:(s.shareCodes||[]).map(c=>({...c,status:now>=END&&c.status==="pending"?"expired":c.status})),logs:s.logs||[]});
+  const log=(s,text,at)=>({...s,logs:[{text,at},...(s.logs||[])].slice(0,50)});
+  const retain=codes=>[...codes.filter(c=>c.status==="pending"),...codes.filter(c=>c.status!=="pending").slice(-50)];
+  const closeCode=(s,code,status)=>({...s,shareCodes:retain((s.shareCodes||[]).map(c=>c.code===code?{...c,status}:c))});
   const getState=d=>d?recordValue(d):initialCollection();
   async function transact(work){
     for(let attempt=0;attempt<4;attempt++){
@@ -68,7 +71,10 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
         updates={balance:after,balanceYear:year,totalSpent:num(wallet.totalSpent)+x.cost};
       }else if(action==="final-collection-share"){
         const existing=await readDoc(codeKey(code),tx);guard(!existing,"ไม่สามารถสร้างโค้ด กรุณาลองใหม่",409);
+        guard((state.shareCodes||[]).filter(c=>c.status==="pending").length<100,"มีโค้ดที่รอรับจำนวนมาก กรุณายกเลิกหรือให้เพื่อนรับก่อน");
         next=reserveShare(state,body.item,timestamp);
+        next={...next,shareCodes:retain([...(state.shareCodes||[]),{code,item:body.item,status:"pending"}])};
+        next=log(next,"สร้างโค้ด "+ITEMS[body.item]+" ×1",new Date(timestamp).toISOString());
         extra.push(createWrite(codeKey(code),{from:user,item:body.item,status:"pending",createdAt:new Date(timestamp).toISOString(),expiresAt:END}));
         receipt={code,item:body.item};
       }else if(action==="final-collection-redeem"||action==="final-collection-cancel"){
@@ -76,21 +82,27 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
         guard(cd&&c.status==="pending"&&c.expiresAt===END&&timestamp<END&&usernameOK(c.from),"โค้ดไม่พร้อมใช้งาน");
         if(action==="final-collection-cancel"){
           guard(c.from===user,"ไม่สามารถยกเลิกโค้ดของผู้อื่น",403);
-          next=cancelShare(state,c.item,timestamp);
+          next=closeCode(cancelShare(state,c.item,timestamp),code,"cancelled");
+          next=log(next,"ยกเลิกโค้ด "+ITEMS[c.item],new Date(timestamp).toISOString());
           extra.push(updateWrite(cp,{status:"cancelled",closedAt:new Date(timestamp).toISOString()},cd));
         }else{
           guard(c.from!==user,"ไม่สามารถใช้โค้ดของตนเอง",403);
           const senderKey=key(c.from),senderDoc=await readDoc(senderKey,tx);
           guard(senderDoc,"ไม่พบไอเทมของผู้แชร์");
-          const x=redeemShare(getState(senderDoc),state,c.item,timestamp);next=x.receiver;
-          extra.push(updateWrite(senderKey,x.sender,senderDoc),updateWrite(cp,{status:"used",to:user,closedAt:new Date(timestamp).toISOString()},cd));
+          const x=redeemShare(getState(senderDoc),state,c.item,timestamp);
+          const at=new Date(timestamp).toISOString();
+          next=log(x.receiver,"รับ "+ITEMS[c.item]+" ×1 จากสมาชิก",at);
+          const sender=log(closeCode(x.sender,code,"used"),"แชร์ "+ITEMS[c.item]+" ×1 สำเร็จ",at);
+          extra.push(updateWrite(senderKey,sender,senderDoc),updateWrite(cp,{status:"used",to:user,closedAt:at},cd),
+            createWrite(walletDocumentPath(c.from)+"/history/"+EVENT+"-share-"+code,{createdAt:at,source:EVENT,performedBy:user,status:"Completed",type:"event",title:"Final Collection · แชร์ไอเทม",detail:"แชร์ "+ITEMS[c.item]+" ×1 สำเร็จ",amount:0,itemName:ITEMS[c.item],itemId:String(c.item)}));
         }
         receipt={item:c.item,code};
       }else if(action==="final-collection-sell"){
         const x=sellCollection(state,body.item,body.qty,timestamp);next=x.state;after=balance+x.paid;receipt={item:body.item,qty:body.qty,amount:x.paid};
+        next=log(next,"ขาย "+ITEMS[body.item]+" ×"+body.qty+" · รับ "+x.paid+" Sparks",new Date(timestamp).toISOString());
         if(x.paid)updates={balance:after,balanceYear:year,finalCollectionSaleRefunded:num(wallet.finalCollectionSaleRefunded)+x.paid};
       }else if(action==="final-collection-craft"){
-        next=craftCollection(state,timestamp);
+        next=log(craftCollection(state,timestamp),"สร้าง Sparks Transfer 2027 ×1",new Date(timestamp).toISOString());
         guard(wallet.finalCollection2026Crafted!==true,"ได้รับสิทธิ์แล้ว");
         updates={finalCollection2026Crafted:true,finalCollection2026CraftedAt:new Date(timestamp).toISOString()};
         receipt={crafted:true};
@@ -100,7 +112,7 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
       const writes=[write(sp,next,sd),...extra,createWrite(op,{fingerprint,receipt,createdAt:at})];
       if(Object.keys(updates).length)writes.push(updateWrite(wp,{...updates,updatedAt:at},wd));
       // Record every action, including zero-point shares and crafting, once.
-      writes.push(createWrite(wp+"/history/"+EVENT+"-"+id,{createdAt:at,source:EVENT,performedBy:user,status:"Completed",type:receipt.amount<0?"spend":receipt.amount>0?"earn":"item",title:"The Final Collection 2026",detail:action,amount:receipt.amount||0,balanceAfter:after,...(Number.isInteger(receipt.item)?{itemName:ITEMS[receipt.item],itemId:receipt.item}:{}),...(receipt.rewards?{items:receipt.rewards.map(i=>ITEMS[i])}:{})}));
+      writes.push(createWrite(wp+"/history/"+EVENT+"-"+id,{createdAt:at,source:EVENT,performedBy:user,status:"Completed",type:receipt.amount<0?"spend":"event",title:"The Final Collection 2026",detail:action,amount:receipt.amount||0,balanceAfter:after,...(Number.isInteger(receipt.item)?{itemName:ITEMS[receipt.item],itemId:String(receipt.item)}:{}),...(receipt.rewards?{items:receipt.rewards.map(i=>ITEMS[i])}:{})}));
       return {writes,result:{...publicState(next,after,last),...receipt,alreadyApplied:false}};
     });
   }
