@@ -38,6 +38,47 @@ assert.ok(records.every(row=>row.files.some(file=>file.candidateMutations>0)),
 // Broader discovery is a candidate inventory, not proof of interception.
 // Inspect local source only; never print code, document values or credentials.
 const knownPaths=new Set(Object.values(writers).flat());
+// Every broader candidate must have an explicit review class. This registry
+// does not claim interception; it prevents a newly introduced writer from
+// silently hiding inside the generic candidate count.
+const reviewedCandidateClass=new Map(Object.entries({
+ 'scripts/generate-temp-passwords-for-access.mjs':'admin_tool',
+ 'scripts/patch-process-file-activation-v86.mjs':'build_patch',
+ 'scripts/patch-process-firestore-storage-v71.mjs':'build_patch',
+ 'scripts/patch-process-multifile-v84.mjs':'build_patch',
+ 'scripts/patch-process-reference-ui-v78.mjs':'build_patch',
+ 'scripts/patch-process-slide-title-memory-v90.mjs':'build_patch',
+ 'scripts/reset-signature-documents.mjs':'admin_tool',
+ 'scripts/set-test-password.mjs':'admin_tool',
+ 'src/announcementStore.ts':'runtime_writer',
+ 'src/App.tsx':'runtime_writer',
+ 'src/characterThemes/account.ts':'runtime_writer',
+ 'src/chatRealtimeStore.ts':'runtime_writer',
+ 'src/coachingScheduleStore.ts':'runtime_writer',
+ 'src/coachingStore.ts':'runtime_writer',
+ 'src/CorporateUserDirectoryProfile.tsx':'runtime_writer',
+ 'src/evaluationTagStore.ts':'runtime_writer',
+ 'src/knowledge/guideStore.ts':'runtime_writer',
+ 'src/knowledge/termsStore.ts':'runtime_writer',
+ 'src/lineDrawing/account.ts':'runtime_writer',
+ 'src/lineDrawing/release.ts':'runtime_writer',
+ 'src/maintenanceControlStore.ts':'runtime_writer',
+ 'src/monthlyPaymentBatchStore.ts':'runtime_writer',
+ 'src/monthlyResultLockStore.ts':'runtime_writer',
+ 'src/passwordResetStore.ts':'runtime_writer',
+ 'src/paymentCarryOverStore.ts':'runtime_writer',
+ 'src/processLibrary.tsx':'runtime_writer',
+ 'src/profileHistoryStore.ts':'runtime_writer',
+ 'src/profilePhotoStore.ts':'runtime_writer',
+ 'src/qaSparksStore.ts':'runtime_writer',
+ 'src/qaTypingChallengeHistoryStore.ts':'runtime_writer',
+ 'src/qaTypingChallengeStore.ts':'runtime_writer',
+ 'src/scheduleStore.ts':'runtime_writer',
+ 'src/specialThemes/usage.ts':'runtime_writer',
+ 'src/stickyNoteStore.ts':'runtime_writer',
+ 'src/usageLog.ts':'runtime_writer',
+ 'src/usernamePolicyMigrationStore.ts':'runtime_writer',
+}));
 const candidates=[];
 const omittedDirectories=[];
 const scanMutation=/(?:\b(?:setDoc|updateDoc|addDoc|deleteDoc|runTransaction|writeBatch)\s*\(|\b(?:transaction|batch|writer|bulkWriter)\s*\.\s*(?:set|update|delete|create|commit)\s*\(|\b(?:db|firestore|adminDb)\s*\.\s*(?:collection|doc|runTransaction|batch|bulkWriter)\s*\()/g;
@@ -59,6 +100,10 @@ async function scanDirectory(relative){
 }
 for(const directory of ['src','server','api','scripts','functions'])await scanDirectory(directory);
 candidates.sort((a,b)=>a.path.localeCompare(b.path));
+const candidatePaths=new Set(candidates.map(item=>item.path));
+assert.deepEqual([...candidatePaths].sort(),[...reviewedCandidateClass.keys()].sort(),
+ 'Writer candidate registry changed: classify every added/removed direct writer');
+for(const candidate of candidates)candidate.reviewClass=reviewedCandidateClass.get(candidate.path);
 assert.ok(knownPaths.has('src/evaluationEditingStore.ts'),'Evaluation edit lock writer must be inventoried');
 const report={
  status:'BLOCKED',firebaseBillingRequired:false,
@@ -80,6 +125,9 @@ if(process.argv.includes('--json'))console.log(JSON.stringify(report,null,2));
 else{
  console.log('QA_NO_BILLING_SOURCE_WRITERS='+records.length);
  console.log('QA_ADDITIONAL_WRITER_CANDIDATES='+candidates.length);
+ console.log('QA_WRITER_FILES_CLASSIFIED='+reviewedCandidateClass.size);
+ console.log('QA_RUNTIME_WRITER_CANDIDATES='+candidates.filter(row=>row.reviewClass==='runtime_writer').length);
+ console.log('QA_ADMIN_BUILD_WRITER_CANDIDATES='+candidates.filter(row=>row.reviewClass!=='runtime_writer').length);
  for(const candidate of candidates)console.log('QA_WRITER_CANDIDATE='+candidate.path+':'+candidate.candidateMutations);
  console.log('QA_NO_BILLING_MIRROR_STATUS=BLOCKED');
  console.log('QA_NO_BILLING_GUARANTEE=NOT_PROVEN');
