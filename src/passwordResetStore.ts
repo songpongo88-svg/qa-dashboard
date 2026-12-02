@@ -1,7 +1,7 @@
 import { collection, doc, getDocs, orderBy, query, setDoc, serverTimestamp } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import * as FirestoreApi from "firebase/firestore";
-import { recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 
 const PASSWORD_RESET_REQUEST_COLLECTION = "qa_password_reset_requests";
 const PASSWORD_RESET_REQUEST_CACHE_KEY = "qa-dashboard:password-reset-requests-cache";
@@ -94,6 +94,7 @@ async function passwordRequestsUnchanged(reference: ReturnType<typeof collection
 
 export async function fetchStoredPasswordResetRequests(options: { background?: boolean } = {}) {
   try {
+    if (options.background) assertFirestoreReadAllowed();
     const reference = collection(firebaseDb, PASSWORD_RESET_REQUEST_COLLECTION);
     if (options.background && recentPasswordRequests && lastCompletePasswordReadAt &&
         Date.now() - lastCompletePasswordReadAt < PASSWORD_FULL_RECHECK_MS) {
@@ -101,7 +102,9 @@ export async function fetchStoredPasswordResetRequests(options: { background?: b
         if (await passwordRequestsUnchanged(reference, recentPasswordRequests)) {
           return recentPasswordRequests;
         }
-      } catch {
+      } catch (error) {
+        // A quota failure must never trigger a full collection fallback.
+        if (isFirestoreQuotaError(error)) throw error;
         // If the revision probe cannot be trusted, keep the original full read.
       }
     }
@@ -115,6 +118,8 @@ export async function fetchStoredPasswordResetRequests(options: { background?: b
     writeCache(rows);
     return rows;
   } catch (error) {
+    if (options.background) noteFirestoreReadError(error);
+    if (options.background && isFirestoreQuotaError(error)) throw error;
     const cached = readCache();
     if (cached.length) return cached;
     throw error;
