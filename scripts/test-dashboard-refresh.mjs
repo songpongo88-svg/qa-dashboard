@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import ts from 'typescript';
 import {JSDOM} from 'jsdom';
 import {IDBFactory} from 'fake-indexeddb';
 
-const rootDir = new URL('../', import.meta.url).pathname;
+const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const temp = await fs.mkdtemp(path.join(rootDir, '.refresh-test-'));
 const dom = new JSDOM('<div id="root"></div>', {url:'https://qa.test', pretendToBeVisual:true});
 for (const key of ['window','document','HTMLElement','HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement','Event','MouseEvent','MutationObserver','sessionStorage','localStorage']) globalThis[key] = dom.window[key];
@@ -23,16 +23,16 @@ function replaceFunction(source,name,body) {
   assert.ok(node?.body,name);
   return source.slice(0,node.body.pos)+' '+body+source.slice(node.body.end);
 }
-const bundle=await build({stdin:{contents:`import React,{act} from 'react'; import {Simulate} from 'react-dom/test-utils'; import {createRoot} from 'react-dom/client'; import Dashboard,{loadCanonicalReportData} from './src/DashboardMockup'; import Summary from './src/SummaryMockup'; export {React,act,Simulate,createRoot,Dashboard,Summary,loadCanonicalReportData}; export * from './src/useDashboardAutoRefresh';`,resolveDir:rootDir,loader:'tsx'},bundle:true,jsx:'automatic',define:{'import.meta.env':'{}'},platform:'node',format:'esm',write:false,logLevel:'silent',loader:{'.css':'empty'},external:['react','react-dom','react-dom/*','jspdf'],banner:{js:"import {createRequire as testRequire} from 'node:module'; const require=testRequire(import.meta.url);"},plugins:[{name:'isolated-data',setup(b){
-  b.onLoad({filter:/\/evaluationStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchStoredEvaluations',`{ globalThis.__dashboardRefreshFixture.calls++; return globalThis.__dashboardRefreshFixture.read(options); }`)}));
-  b.onLoad({filter:/\/appealStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchAppealEvents','{ return []; }')}));
-  b.onLoad({filter:/\/userRoleStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchStoredRolePermissions','{ return []; }')}));
+const bundle=await build({stdin:{contents:`import React,{act} from 'react'; import {Simulate} from 'react-dom/test-utils'; import {createRoot} from 'react-dom/client'; import Dashboard,{loadCanonicalReportData} from './src/DashboardMockup'; import Summary from './src/SummaryMockup'; export {React,act,Simulate,createRoot,Dashboard,Summary,loadCanonicalReportData}; export * from './src/useDashboardAutoRefresh'; export {noteFirestoreDisplayReadSuccess} from './src/firestoreReadPolicy';`,resolveDir:rootDir,loader:'tsx'},bundle:true,jsx:'automatic',define:{'import.meta.env':'{}'},platform:'node',format:'esm',write:false,logLevel:'silent',loader:{'.css':'empty'},external:['react','react-dom','react-dom/*','jspdf'],banner:{js:"import {createRequire as testRequire} from 'node:module'; const require=testRequire(import.meta.url);"},plugins:[{name:'isolated-data',setup(b){
+  b.onLoad({filter:/[\\\/]evaluationStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchStoredEvaluations',`{ globalThis.__dashboardRefreshFixture.calls++; return globalThis.__dashboardRefreshFixture.read(options); }`)}));
+  b.onLoad({filter:/[\\\/]appealStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchAppealEvents','{ return []; }')}));
+  b.onLoad({filter:/[\\\/]userRoleStore\.ts$/},async args=>({loader:'ts',contents:replaceFunction(await fs.readFile(args.path,'utf8'),'fetchStoredRolePermissions','{ return []; }')}));
   b.onResolve({filter:/^\.\/PageHero$/},()=>({path:'hero',namespace:'fixture'}));
   b.onResolve({filter:/\?url$/},()=>({path:'asset',namespace:'fixture'}));
   b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path==='asset'?'export default "/test-worker.mjs";':'export default function Hero(){return null;}',loader:'js'}));
 }}]});
 const bundlePath=path.join(temp,'test.mjs');await fs.writeFile(bundlePath,bundle.outputFiles[0].text);
-const {React,act,Simulate,createRoot,Dashboard,Summary,loadCanonicalReportData,useDashboardAutoRefresh}=await import(pathToFileURL(bundlePath));
+const {React,act,Simulate,createRoot,Dashboard,Summary,loadCanonicalReportData,useDashboardAutoRefresh,noteFirestoreDisplayReadSuccess}=await import(pathToFileURL(bundlePath));
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async url=>{
   const fileName=decodeURIComponent(String(url).split('?')[0].replace(/^\//,''));
@@ -122,7 +122,7 @@ try {
   const latestPublish=fixture.publishes.at(-1);
   fixture.read=()=>new Promise(resolve=>{resolveRead=resolve;});
   await render(2);await settle();
-  assert.equal(status().dataset.dashboardRefreshState,'loading');
+  assert.equal(status().dataset.dashboardRefreshState,'refreshing','a mounted snapshot refreshes without re-entering initial loading');
   assert.ok(table().includes('AA900001'),'data stays visible during a refresh');
   assert.equal(fixture.unmounts,0,'refresh must not remount Summary');
   await act(async()=>{resolveRead([sample('AA900001'),sample('AA900002')]);await flush();});await settle();
@@ -176,10 +176,16 @@ try {
   assert.equal(fixture.calls,beforeRecovery+1,'offline recovery must not read Firestore again');
   assert.ok(!table().includes('Gen All Case PDF'),'an incomplete recovery cannot generate an official report');
   assert.equal(window.sessionStorage.getItem('qa-dashboard:recovery-snapshot:v1:'+encodeURIComponent('qa-recovery|quality assurance|')),null,'partial recovery never overwrites a complete backup');
+  const callsAfterQuota=fixture.calls;
+  await render(102,{currentUser:{username:'qa-recovery',displayName:'QA Reviewer',role:'Quality Assurance'},externalSelectedMonthKey:'2026-11'});await settle();
+  assert.equal(fixture.calls,callsAfterQuota,'a refresh event during shared quota backoff performs no additional Firestore read');
+  assert.equal(status()?.dataset.dashboardRefreshState,'error','quota backoff keeps the mounted snapshot stable instead of flashing through loading');
+  assert.ok(table().includes('AA910101'),'quota backoff retains the visible case without remounting the Dashboard');
   await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
   await render(101,{currentUser:{username:'agent-recovery',displayName:'Agent A',agentName:'Agent A',role:'Admin Live Chat'},externalSelectedMonthKey:'2026-11',roleScopedAgentNames:['Agent A'],canViewAgentsInOverview:false});await settle();
   assert.ok(!table().includes('AA910101'),'a legacy QA cache is never reused by another role/account');
   assert.ok(status()?.textContent.includes('ข้อมูลสำรอง'),'official workbooks remain available without a personal cache');
+  noteFirestoreDisplayReadSuccess();
   console.log('PASS first-load quota recovery: real cached cases and official workbooks, visible read-only status, no extra server read, no formal export, no cross-account legacy cache');
   await assert.rejects(loadCanonicalReportData(),/Quota exceeded/,'official reports still require a successful live read');
   const localDisplay=await loadCanonicalReportData({cachedEvaluations:[savedNovember]});
