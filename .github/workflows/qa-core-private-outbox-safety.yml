@@ -18,6 +18,10 @@ on:
       - "scripts/check-qa-no-billing-source-writers.mjs"
       - "migration/qa-windows-signed-receiver-inactive.sql"
       - "migration/qa-hard-delete-evidence-stage.sql"
+      - "migration/qa-failover-authority-fence-stage.sql"
+      - "server/qaFailoverAuthorityFence.js"
+      - "scripts/test-qa-failover-authority-fence.mjs"
+      - "scripts/test-qa-failover-authority-fence-integration.mjs"
       - "scripts/Install-QA-Windows-Signed-Receiver-Inactive.ps1"
       - "scripts/test-qa-windows-signed-receiver-inactive-integration.mjs"
       - "scripts/Test-QA-Windows-Backup-Restore.ps1"
@@ -45,6 +49,7 @@ jobs:
           node scripts/test-qa-core-outbox-uncertainty.mjs
           node --check server/qaCoreMutationCoordinatorStage.js
           node scripts/test-qa-core-mutation-coordinator.mjs
+          node scripts/test-qa-failover-authority-fence.mjs
       - name: Parse inactive Windows receiver installer without execution
         shell: pwsh
         run: |
@@ -107,3 +112,4 @@ jobs:
           node scripts/test-qa-core-mutation-coordinator-integration.mjs
           node scripts/test-qa-windows-signed-receiver-inactive-integration.mjs
           node scripts/test-qa-hard-delete-evidence.mjs
+          node scripts/test-qa-failover-authority-fence-integration.mjs
