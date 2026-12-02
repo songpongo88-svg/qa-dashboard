@@ -35,6 +35,8 @@ export type MaintenanceControlState = {
   autoOpenEnabled: boolean;
   updatedAt: string;
   updatedBy: string;
+  lastCancelledStartAt?: string;
+  lastCancelledAt?: string;
 };
 
 export const DEFAULT_MAINTENANCE_REASONS: MaintenanceReasonTemplate[] = [
@@ -144,6 +146,8 @@ function normalizeState(row: any): MaintenanceControlState {
     autoOpenEnabled: row?.autoOpenEnabled === true,
     updatedAt: String(row?.updatedAt || ""),
     updatedBy: String(row?.updatedBy || ""),
+    lastCancelledStartAt: String(row?.lastCancelledStartAt || ""),
+    lastCancelledAt: String(row?.lastCancelledAt || ""),
   };
 }
 
@@ -224,6 +228,30 @@ export async function advanceMaintenanceSchedule(): Promise<{ state: Maintenance
     }, { merge: true });
     return { state: next, changed: next !== current };
   });
+}
+
+// Cancel only the exact, still-future schedule; a concurrent start or replacement must not be overwritten.
+export async function cancelScheduledMaintenance(expectedStartAt: string, updatedBy: string) {
+  const result = await runTransaction(firebaseDb, async transaction => {
+    const ref = doc(firebaseDb, SYSTEM_SETTINGS_COLLECTION, GLOBAL_MAINTENANCE_DOCUMENT);
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.exists() ? normalizeState(snapshot.data()) : DEFAULT_MAINTENANCE_CONTROL_STATE;
+    const start = Date.parse(current.scheduledStartAt);
+    const now = Date.now();
+    if (current.status !== "scheduled" || current.enabled || !Number.isFinite(start) || start <= now || current.scheduledStartAt !== expectedStartAt) {
+      throw new Error("กำหนดการเปลี่ยนแปลงหรือเริ่มทำงานแล้ว กรุณารีเฟรชสถานะ");
+    }
+    const stamp = new Date(now).toISOString();
+    const state: MaintenanceControlState = { ...current, enabled: false, status: "open",
+      scheduledStartAt: "", scheduledEndAt: "", autoOpenEnabled: false,
+      lastCancelledStartAt: current.scheduledStartAt, lastCancelledAt: stamp,
+      updatedAt: stamp, updatedBy };
+    transaction.set(ref, { ...state, updatedAtServer: serverTimestamp() }, { merge: true });
+    return { state, previous: current };
+  });
+  invalidateFirestoreReads("maintenance:global");
+  safeWriteLocal(STATE_CACHE_KEY, result.state);
+  return result;
 }
 
 export async function saveMaintenanceControlState(

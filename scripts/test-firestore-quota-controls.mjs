@@ -173,7 +173,7 @@ try {
   const settingsPath = "qa_system_settings/global";
   const open = { enabled: false, status: "open", scheduledStartAt: "", scheduledEndAt: "", autoOpenEnabled: false };
   fixture.documents.set(settingsPath, open);
-  const maintenance = await bundle("maintenance", 'export {default as Runtime} from "./MaintenanceRuntime";export {maintenanceStateAt,advanceMaintenanceSchedule} from "./maintenanceControlStore";');
+  const maintenance = await bundle("maintenance", 'export {default as Runtime} from "./MaintenanceRuntime";export {maintenanceStateAt,advanceMaintenanceSchedule,cancelScheduledMaintenance} from "./maintenanceControlStore";');
   await render(React.createElement(maintenance.Runtime));
   assert.equal(fixture.listeners.size, 1);
   for (let i = 0; i < 10; i++) await focus();
@@ -187,7 +187,20 @@ try {
   const transitions = await Promise.all([maintenance.advanceMaintenanceSchedule(), maintenance.advanceMaintenanceSchedule()]);
   assert.equal(transitions.filter(r => r.changed).length, 1);
   assert.equal(fixture.writes, 1, "concurrent scheduled transitions persist once");
-  console.log("PASS Maintenance: one listener, no focus polling, exact schedule boundaries and atomic transition");
+  const future = {...open, status:"scheduled", scheduledStartAt:new Date(clock+60_000).toISOString(), scheduledEndAt:new Date(clock+120_000).toISOString(), autoOpenEnabled:true};
+  fixture.documents.set(settingsPath,future);
+  await assert.rejects(()=>maintenance.cancelScheduledMaintenance("wrong-schedule","QA Owner"));
+  const cancelled=await maintenance.cancelScheduledMaintenance(future.scheduledStartAt,"QA Owner");
+  assert.equal(cancelled.state.status,"open");
+  assert.equal(cancelled.state.enabled,false);
+  assert.equal(cancelled.state.scheduledStartAt,"");
+  assert.equal(cancelled.state.scheduledEndAt,"");
+  assert.equal(cancelled.state.lastCancelledStartAt,future.scheduledStartAt);
+  assert.equal(maintenance.maintenanceStateAt(cancelled.state,clock+120_001).enabled,false);
+  assert.equal((await maintenance.advanceMaintenanceSchedule()).changed,false);
+  fixture.documents.set(settingsPath,scheduled);
+  await assert.rejects(()=>maintenance.cancelScheduledMaintenance(scheduled.scheduledStartAt,"QA Owner"));
+  console.log("PASS Maintenance: one listener, no focus polling, exact schedule boundaries, atomic transition and guarded cancellation");
 
   resetFixture();
   const wallet = { username: "Songpon", balance: 500, totalEarned: 500, totalSpent: 0, memberYear: 2026, memberYearEarned: 500, rewardOrders: 0 };

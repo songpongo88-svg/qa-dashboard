@@ -21,3 +21,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-QA-Windows-Ba
 
 The verification database is removed after the test. The script uses the
 existing DPAPI-protected local PostgreSQL credential and never prints it.
+
+## 2 December 2026 — evening checkpoint (Bangkok)
+
+- GitHub Actions run 46837073198 passed both no-network-unit and isolated-postgres jobs on commit 77e9e03.
+- The offline inventory returned 11 known core collections and 36 additional candidate files. These are candidates, not certified unique collections or proof of intercepted writes. Review authentication, locking, password reset, coaching, schedules, announcements, admin scripts and other writers before cutover.
+- No new Windows reconciliation evidence was present in PR #273 at this checkpoint. A clock passing the Pacific reset is not evidence of a completed reconciliation or available quota. The previously reported 7,114 documents are not proof of full parity.
+- Next operator gate: run the existing Windows zero-read preflight, use only the previously reviewed bounded reconciliation procedure if eligible, and record source counts, local counts, missing/extra paths, read ledger, backup hash and restore results. Stop on quota or mismatch; preserve the frozen baseline.
+- No production deployment, schema change, credentials change or failover activation is authorized by this checkpoint. Keep QA_FAILOVER=OFF until all gates pass.

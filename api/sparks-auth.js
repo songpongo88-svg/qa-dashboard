@@ -67,7 +67,7 @@ export default async function handler(req, res) {
         const host=String(req.headers?.host||"");
         if(origin&&(!host||origin!=="https://"+host))
           return res.status(403).json({error:"Same-origin owner request required"});
-        if(!["schedule","close"].includes(body.operation))
+        if(!["schedule","close","cancel"].includes(body.operation))
           return res.status(400).json({error:"Invalid maintenance compensation operation"});
         const key=String(body.key||"");
         if(!/^dashboard-[0-9TZ:.-]{15,45}$/.test(key))

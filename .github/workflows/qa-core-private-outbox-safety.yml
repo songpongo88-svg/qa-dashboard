@@ -10,6 +10,9 @@ on:
       - "server/qaLiveMirrorStage.js"
       - "server/qaCorePrivateOutbox.js"
       - "server/qaCoreOutboxUncertainty.js"
+      - "server/qaCoreMutationCoordinatorStage.js"
+      - "scripts/test-qa-core-mutation-coordinator*.mjs"
+      - "scripts/Invoke-QA-Failover-Windows-Preflight.ps1"
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
       - "scripts/check-qa-no-billing-source-writers.mjs"
@@ -39,6 +42,8 @@ jobs:
           node --check server/qaCoreOutboxUncertainty.js
           node scripts/test-qa-core-private-outbox.mjs
           node scripts/test-qa-core-outbox-uncertainty.mjs
+          node --check server/qaCoreMutationCoordinatorStage.js
+          node scripts/test-qa-core-mutation-coordinator.mjs
       - name: Parse inactive Windows receiver installer without execution
         shell: pwsh
         run: |
@@ -58,6 +63,14 @@ jobs:
             [ref]$errors
           ) | Out-Null
           if ($errors.Count -gt 0) { throw 'Restore verifier PowerShell syntax invalid' }
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            'scripts/Invoke-QA-Failover-Windows-Preflight.ps1',
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) { throw 'Windows preflight PowerShell syntax invalid' }
   isolated-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 7

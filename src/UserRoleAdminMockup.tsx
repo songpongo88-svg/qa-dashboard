@@ -1404,7 +1404,7 @@ export default function UserRoleAdminMockup({
     setMessage(`Saved changes for ${permissionChanges.map((item) => item.roleName).join(", ")}.`);
   };
 
-  const saveMaintenanceMode = async (enabled: boolean) => {
+  const saveMaintenanceMode = async (enabled: boolean, cancellation?: {startAt: string; endAt: string; cancelledAt: string}) => {
     setSaving(true);
     setMessage("");
     const updatedAt = new Date().toISOString();
@@ -1420,13 +1420,14 @@ export default function UserRoleAdminMockup({
     } catch {
       // Legacy log fallback keeps maintenance mode usable before the new table exists.
     }
-    await logUsageEventBestEffort(currentUser, "system_maintenance_saved", {
+    await logUsageEventBestEffort(currentUser, cancellation ? "system_maintenance_schedule_cancelled" : "system_maintenance_saved", {
       tab: "user-roles",
       details: {
         enabled,
         message,
         updatedBy,
         updatedAt,
+        ...(cancellation ? { cancellation } : {}),
       },
     });
     await onMaintenanceChanged();
@@ -2548,7 +2549,7 @@ function MaintenancePanel({
   maintenanceState: MaintenanceState;
   maintenanceMessage: string;
   onMessageChange: (value: string) => void;
-  onSaveMaintenanceMode: (enabled: boolean) => void | Promise<void>;
+  onSaveMaintenanceMode: (enabled: boolean, cancellation?: {startAt: string; endAt: string; cancelledAt: string}) => void | Promise<void>;
 }) {
   const currentUserRaw =
     typeof window !== "undefined"
@@ -2909,6 +2910,41 @@ function MaintenancePanel({
     }
   };
 
+  const cancelMaintenanceSchedule = async () => {
+    if (saving || savingLocal || controlState.status !== "scheduled" || active) return;
+    if (!window.confirm("ยืนยันยกเลิกการตั้งเวลา Maintenance? ระบบจะยังเปิดใช้งานตามปกติ")) return;
+    setSavingLocal(true);
+    try {
+      const {state, previous} = await cancelScheduledMaintenance(controlState.scheduledStartAt, currentUserName);
+      setControlState(state);
+      setConfirmOpen(false);
+      setStartMode("now");
+      setScheduledStartAt(toLocalDateTimeValue(new Date(Date.now() + 5 * 60_000)));
+      setScheduledEndAt(toLocalDateTimeValue(new Date(Date.now() + 60 * 60_000)));
+      window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", { detail: state }));
+      let warning = "";
+      try {
+        await onSaveMaintenanceMode(false, {startAt: previous.scheduledStartAt, endAt: previous.scheduledEndAt, cancelledAt: state.updatedAt});
+      } catch {
+        warning += " · โปรดรีเฟรชตรวจสอบสถานะและ Audit Log";
+      }
+      if (currentUserUsername === "songpon") {
+        try {
+          await recordDashboardMaintenance("cancel", previous);
+        } catch {
+          warning += " · ยังยกเลิกรายการชดเชยไม่สำเร็จ กรุณายืนยันเจ้าของและซิงก์ด้านล่าง";
+        }
+      } else {
+        warning += " · ให้เจ้าของ QA Sparks ตรวจสอบและยกเลิกรายการชดเชย";
+      }
+      setToast("ยกเลิกการตั้งเวลา Maintenance แล้ว" + warning);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "ยกเลิกการตั้งเวลาไม่สำเร็จ");
+    } finally {
+      setSavingLocal(false);
+    }
+  };
+
   const turnOffMaintenance = async () => {
     const nextState: AdvancedMaintenanceState = {
       ...controlState,
@@ -3079,6 +3115,15 @@ function MaintenancePanel({
                 >
                   เปิดระบบตอนนี้
                 </button>
+              ) : controlState.status === "scheduled" ? (
+                <button
+                  type="button"
+                  disabled={busy || Date.parse(controlState.scheduledStartAt) <= now}
+                  onClick={() => void cancelMaintenanceSchedule()}
+                  className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  ยกเลิกการตั้งเวลา Maintenance
+                </button>
               ) : null}
             </div>
           </div>
@@ -3089,7 +3134,7 @@ function MaintenancePanel({
         scheduledStartAt={controlState.scheduledStartAt}
         scheduledEndAt={controlState.scheduledEndAt}
         autoOpenEnabled={controlState.autoOpenEnabled}
-        active={active}/>
+        active={active} cancelledStartAt={controlState.lastCancelledStartAt}/>
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
         <div className="space-y-5">
           <section className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
@@ -4834,6 +4879,7 @@ function TeamManagementPanel({
 // data-role-permission-readable-font-v58
 import {
   DEFAULT_MAINTENANCE_REASONS,
+  cancelScheduledMaintenance,
   fetchMaintenanceControlState,
   fetchMaintenanceReasonTemplates,
   MaintenanceControlState as AdvancedMaintenanceState,
