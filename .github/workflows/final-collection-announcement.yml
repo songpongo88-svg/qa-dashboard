@@ -1,0 +1,36 @@
+name: Final Collection announcement regression
+on:
+  pull_request:
+    paths:
+      - 'src/FinalCollectionAnnouncement.*'
+      - 'src/finalCollectionAnnouncement.mjs'
+      - 'src/AnnouncementHub.tsx'
+      - 'src/QASparks.tsx'
+      - 'scripts/test-final-collection-announcement.mjs'
+      - '.github/workflows/final-collection-announcement.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node scripts/test-final-collection-announcement.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/check-user-guide.mjs
+      - name: Existing QA Sparks and announcement behavior
+        env:
+          npm_lifecycle_event: "test:qa-sparks"
+          SPARKS_AUTH_MODE: legacy
+          SPARKS_WRITES_PAUSED: "0"
+          SPARKS_MIGRATED_DOCUMENTS: "301"
+        run: |
+          node scripts/test-spark-quest-announcement.mjs
+          node scripts/test-qa-sparks-ui.mjs
+          node scripts/test-qa-sparks-quest-ui.mjs
