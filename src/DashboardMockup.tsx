@@ -1,4 +1,4 @@
-import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
+import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold } from "./evaluationActivity";
@@ -6264,6 +6264,7 @@ export default function DashboardMockup({
   };
   const [noCaseEvaluations, setNoCaseEvaluations] = useState<StoredEvaluation[]>(() => initialDashboardCache?.noCaseEvaluations || []);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [readOnlyRecovery, setReadOnlyRecovery] = useState(false);
   const [lastLoadedAt, setLastLoadedAt] = useState(() => initialDashboardCache?.cachedAt || 0);
@@ -6634,8 +6635,6 @@ export default function DashboardMockup({
       let cached = dashboardWorkbookCacheV155?.accountScope === dashboardAccountScope
         ? dashboardWorkbookCacheV155 : initialDashboardCache;
       try {
-        setIsLoading(true);
-        setLoadError("");
         // Large complete snapshots live only in IndexedDB. Web Storage may
         // still contain a smaller, older copy: check both before reusing it.
         const persisted = await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
@@ -6648,6 +6647,30 @@ export default function DashboardMockup({
               auditDateObj:item.auditDateObj?new Date(String(item.auditDateObj)):null})),
           };
         }
+        const hasVisibleSnapshot = sourceCases.length > 0 || Boolean(cached?.cases.length);
+        const currentQuotaWaitMs = firestoreReadWaitMs();
+        // A refresh event can be emitted by several mounted Dashboard helpers.
+        // During the shared quota cooldown, keep the complete mounted snapshot
+        // entirely stable instead of toggling loading-dependent filters and
+        // case-detail effects on every event (which appears as rapid flashing).
+        if (hasVisibleSnapshot && currentQuotaWaitMs > 0) {
+          if (cached && (cached.cachedAt > lastLoadedAt ||
+            (cached.cachedAt === lastLoadedAt && cached.cases.length > sourceCases.length))) {
+            setAllCases(cached.cases);
+            setNoCaseEvaluations(cached.noCaseEvaluations);
+            setAppealMergeCount(cached.appealMergeCount);
+            setLastLoadedAt(cached.cachedAt);
+          }
+          setIsLoading(false);
+          setIsRefreshing(false);
+          setLoadError("Firestore จำกัดการอ่านข้อมูลชั่วคราว · หลีกเลี่ยงการกดอัปเดตซ้ำ และตรวจสอบโควตาที่ Firebase Console");
+          setReadOnlyRecovery(true);
+          setQuotaReadWaitMs(currentQuotaWaitMs);
+          return;
+        }
+        setIsLoading(!hasVisibleSnapshot);
+        setIsRefreshing(hasVisibleSnapshot);
+        setLoadError("");
         // If any tab has already hit the shared display-read quota, do not
         // treat a fresh local snapshot as live or open another full-history scan.
         // The catch path below restores account-scoped read-only data.
@@ -6674,6 +6697,7 @@ export default function DashboardMockup({
         loadRetriesRef.current.count = 0;
       } catch (error: any) {
         if (cancelled) return;
+        noteFirestoreReadError(error);
         console.error("Dashboard refresh failed; keeping the last complete result", error);
         setLoadError(isFirestoreQuotaError(error)
           ? "Firestore จำกัดการอ่านข้อมูลชั่วคราว · หลีกเลี่ยงการกดอัปเดตซ้ำ และตรวจสอบโควตาที่ Firebase Console"
@@ -6707,7 +6731,10 @@ export default function DashboardMockup({
           retryTimer = window.setTimeout(() => setLoadRetryNonce((value) => value + 1), 15_000);
         }
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
     };
     void loadWorkbook();
@@ -8050,9 +8077,9 @@ export default function DashboardMockup({
   ) : null;
 
   const refreshStatus = (
-    <div data-dashboard-refresh-state={isLoading ? "loading" : loadError ? "error" : "idle"} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs text-slate-600">
+    <div data-dashboard-refresh-state={isLoading ? "loading" : isRefreshing ? "refreshing" : loadError ? "error" : "idle"} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs text-slate-600">
       <span role="status" aria-live="polite">
-        {isLoading ? "กำลังอัปเดตข้อมูล · แสดงข้อมูลล่าสุดที่โหลดสำเร็จ" : loadError ? `${loadError}${sourceCases.length ? " · ยังแสดงข้อมูลเดิมอยู่ (ข้อมูลสำรอง ไม่ใช่ข้อมูลสด) · ดูอย่างเดียว อาจยังไม่ครบล่าสุด" : ""}${lastLoadedAt ? " · สำเนาวันที่ " + new Date(lastLoadedAt).toLocaleString("th-TH", {timeZone:"Asia/Bangkok"}) : ""}` : `ตรวจข้อมูลล่าสุด ${Math.max(lastLoadedAt, dataCheckedAt) ? new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(Math.max(lastLoadedAt, dataCheckedAt)) : "—"} · ตรวจอัปเดตอัตโนมัติทุก 15 นาที`}
+        {isLoading || isRefreshing ? "กำลังอัปเดตข้อมูล · แสดงข้อมูลล่าสุดที่โหลดสำเร็จ" : loadError ? `${loadError}${sourceCases.length ? " · ยังแสดงข้อมูลเดิมอยู่ (ข้อมูลสำรอง ไม่ใช่ข้อมูลสด) · ดูอย่างเดียว อาจยังไม่ครบล่าสุด" : ""}${lastLoadedAt ? " · สำเนาวันที่ " + new Date(lastLoadedAt).toLocaleString("th-TH", {timeZone:"Asia/Bangkok"}) : ""}` : `ตรวจข้อมูลล่าสุด ${Math.max(lastLoadedAt, dataCheckedAt) ? new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(Math.max(lastLoadedAt, dataCheckedAt)) : "—"} · ตรวจอัปเดตอัตโนมัติทุก 15 นาที`}
       </span>
       <div className="flex flex-wrap items-center gap-2">
         {quotaReadWaitMs > 0 ? (
@@ -8064,7 +8091,7 @@ export default function DashboardMockup({
           <button type="button" onClick={() => { setReadDiagnosticsOpen(value => !value); setReadDiagnostics(getFirestoreReadDiagnostics()); }}
             className="rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700">ตรวจ Reads</button>
         ) : null}
-        <button type="button" disabled={isLoading || quotaReadWaitMs > 0}
+        <button type="button" disabled={isLoading || isRefreshing || quotaReadWaitMs > 0}
           title={quotaReadWaitMs > 0 ? "พักการอ่านข้อมูลขณะ Firestore จำกัดโควต้า" : "ตรวจข้อมูลล่าสุดจากระบบ"}
           onClick={() => { loadRetriesRef.current.count = 0; if (onRefreshData) onRefreshData(); else setLoadRetryNonce((value) => value + 1); }}
           className="rounded-lg border border-sky-200 px-3 py-1.5 font-bold text-sky-700 disabled:opacity-50">อัปเดตข้อมูล</button>
