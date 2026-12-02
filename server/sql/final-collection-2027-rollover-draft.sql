@@ -124,6 +124,9 @@ SELECT cron.schedule('final-collection-2027-rollover-evening','*/5 17-23 31 12 *
   'SELECT sparks_runtime.final_collection_rollover_all()');
 SELECT cron.schedule('final-collection-2027-rollover-day','*/5 0-16 1 1 *',
   'SELECT sparks_runtime.final_collection_rollover_all()');
+-- Retry daily during 2027 in case a prolonged maintenance exceeds Jan 1.
+SELECT cron.schedule('final-collection-2027-rollover-recovery','5 17 * * *',
+  'SELECT sparks_runtime.final_collection_rollover_all()');
 COMMIT;
 -- Review cron.job_run_details at Jan 1 and manually retry the function if required.
 -- Must be tested in staging with simultaneous native transfer and bridge writes
