@@ -210,7 +210,18 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
     ...(adminAccess && (!emailAuthEnabled || (verifiedActor?.role === "Quality Assurance" && verifiedActor?.username === "songpon")) && import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? [{ key: "admin" as SparksView, label: "Sparks Admin", icon: "crown" as SparksIconName }] : []),
   ];
   const walletLoaded = Boolean(lastAccountLoadAt && lastAccountUsername.toLowerCase() === username.toLowerCase());
-  const questToday = bangkokQuestToday();
+  const [questToday,setQuestToday] = useState(()=>bangkokQuestToday());
+  // Only update local date, never poll the wallet for the scheduled quest.
+  useEffect(()=>{
+    if(!active)return;
+    const check=()=>setQuestToday(bangkokQuestToday());
+    check();
+    const id=window.setInterval(check,30_000);
+    window.addEventListener("focus",check);
+    return()=>{window.clearInterval(id);window.removeEventListener("focus",check)};
+  },[active]);
+  const finalCollectionQuestVisible = import.meta.env?.VITE_SPARKS_FINAL_COLLECTION_2026_ENABLED === "1" &&
+    import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" && questToday >= "2026-12-15" && questToday <= "2026-12-30";
   const dailyQuestVisible = questToday <= "2026-12-31";
   const profileQuestVisible = questToday <= "2026-12-15";
   const christmasQuestVisible = questToday <= "2026-12-25";
@@ -298,13 +309,19 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
         {view !== "overview" && view !== "admin" && view !== "games" && walletLoaded ? <section className="qa-sparks-membership qa-sparks-wallet-strip" aria-label="ยอด Sparks ของคุณ"><SparksWalletSummary balance={account.balance} rewardOrders={account.rewardOrders} compact/></section> : null}
         {(view==="overview"||view==="quests")?<div className={view==="overview"?"qa-premium-unified-center":"qa-premium-top-shell"} data-premium-overview={view==="overview"?"true":"false"}>
         {(view === "overview" || view === "quests") ? <section className="qa-sparks-compact-section qa-sparks-quest-center" aria-label="Quest Center">
-          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={26}/> Quest Center</h2><span>ทำภารกิจ รับ Sparks เพิ่มทุกวัน</span>{view==="overview"?<button type="button" className="qa-premium-more" onClick={()=>setView("quests")}>ดูภารกิจทั้งหมด ›</button>:<span>{1+Number(dailyQuestVisible)+Number(profileQuestVisible)+Number(christmasQuestVisible)+welcomePending} Quests</span>}</div>
+          <div className="qa-sparks-compact-header"><h2><SparksIcon name="calendar" size={26}/> Quest Center</h2><span>ทำภารกิจ รับ Sparks เพิ่มทุกวัน</span>{view==="overview"?<button type="button" className="qa-premium-more" onClick={()=>setView("quests")}>ดูภารกิจทั้งหมด ›</button>:<span>{1+Number(dailyQuestVisible)+Number(profileQuestVisible)+Number(christmasQuestVisible)+Number(finalCollectionQuestVisible)+welcomePending} Quests</span>}</div>
           <div className="qa-sparks-mini-grid qa-sparks-quest-grid">
             {dailyQuestVisible ? (questToday >= "2026-12-01" ? <DecemberCheckinQuest key={username+":"+sparksSessionId} username={username} sessionId={sparksSessionId} claimedDays={account.dailyCheckinDecemberClaimedDays || []} loaded={walletLoaded}/> : <DailyCheckinQuest username={username} sessionId={sparksSessionId}
               claimedDays={account.dailyCheckinClaimedDays || []} claimedDaysPhase2={account.dailyCheckinPhase2ClaimedDays || []}
               loaded={walletLoaded}/>) : null}
             {profileQuestVisible ? <ProfileMakeoverQuest username={username} claimedAt={account.profileMakeoverClaimedAt} loaded={walletLoaded}/> : null}
             <QALottery username={username} sessionId={sparksSessionId} balance={account.balance} loaded={walletLoaded}/>
+            {finalCollectionQuestVisible ? <a href="/games/final-collection/index.html" className="qa-sparks-mini-item" data-quest-item="final-collection-2026" aria-label="The Final Collection 2026 · สะสม 9 ไอเทมเพื่อโอน Sparks ข้ามปี" style={{textDecoration:"none"}}>
+              <span className="qa-sparks-mini-art" style={{background:"linear-gradient(145deg,#284c39,#102b21)",borderColor:"#d8b266"}}><img alt="" src="/games/final-collection/relic.svg" style={{width:"96%",height:"96%",objectFit:"contain"}}/></span>
+              <strong className="qa-sparks-mini-name">The Final Collection</strong>
+              <span className="qa-sparks-mini-value">1 Spark/ไอเทม</span>
+              <span className="qa-sparks-mini-hint">15–30 ธ.ค. · โอนคะแนนข้ามปี</span>
+            </a> : null}
             {/* Christmas event uses the authenticated full-page game. */}
             {christmasQuestVisible ? <a href="/games/christmas-lucky-draw/index.html" className="qa-sparks-mini-item qa-sparks-christmas-event-item" data-quest-item="christmas-lucky-draw" aria-label="เปิด Christmas Lucky Draw · 2 Sparks ต่อใบ · รับ 100 Sparks" style={{textDecoration:"none"}}>
               <span className="qa-sparks-mini-art" style={{background:"linear-gradient(145deg,#9c263e,#39101d)",borderColor:"#d8b266"}}><img alt="" src="/games/christmas-lucky-draw/gift.svg" style={{width:"80%",height:"80%",objectFit:"contain"}}/><span className="qa-sparks-mini-corner">2</span></span>
