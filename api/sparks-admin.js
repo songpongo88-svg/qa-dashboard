@@ -5,6 +5,7 @@ import { createSign, createHash, randomUUID, timingSafeEqual } from "node:crypto
 import { createFruitMatchService } from "../server/fruitMatchService.js";
 import { createChristmasLuckyDrawService } from "../server/christmasLuckyDrawService.js";
 import { createFinalCollectionService } from "../server/finalCollectionService.js";
+import { eligibleCarryover } from "../server/finalCollectionRules.js";
 import { createAngelNumberService } from "../server/angelNumberService.js";
 import { createMiningService } from "../server/sparksMiningService.js";
 import { createSparkJourneyService } from "../server/sparkJourneyService.js";
@@ -463,7 +464,7 @@ function annualEarnedFromWallet(wallet, year = currentMemberYear()) {
 // into another calendar year. Reading balances does not write to Firestore.
 function spendableBalance(wallet, year = currentMemberYear()) {
   const balanceYear = intCount(wallet.balanceYear) || 2026;
-  return balanceYear === year ? intCount(wallet.balance) : 0;
+  return balanceYear === year ? intCount(wallet.balance) : eligibleCarryover(wallet,year);
 }
 const walletDocumentPath = (username) => path("qa_sparks_wallets", walletKey(username));
 const resourceName = (docPath) => DOCUMENTS_RESOURCE + "/" + docPath;
@@ -1443,7 +1444,7 @@ async function loadUsers() {
           truncated: false,
         }))
       : listCollection("qa_user_profiles", ["username", "displayName", "agentName", "role", "status", "teamName", "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate"]),
-    listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear"]),
+    listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear", "finalCollection2026Crafted"]),
   ]);
   const wallets = new Map(walletPages.documents.map((doc) => {
     const v = recordValue(doc);
@@ -1468,7 +1469,7 @@ async function loadUsers() {
 // was available. Only wallet/history reads use this fallback; authorization for
 // every mutation remains the live QA session + role + policy check.
 async function loadUsersFromReadGrant(grant) {
-  const wallets = await listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear"]);
+  const wallets = await listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear", "finalCollection2026Crafted"]);
   const walletMap = new Map(wallets.documents.map((doc) => {
     const v = recordValue(doc);
     const name = normalize(v.username) || normalize(decodeURIComponent(doc.name.split("/").pop()));
