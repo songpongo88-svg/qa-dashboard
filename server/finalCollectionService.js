@@ -88,7 +88,7 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
         receipt={item:c.item,code};
       }else if(action==="final-collection-sell"){
         const x=sellCollection(state,body.item,body.qty,timestamp);next=x.state;after=balance+x.paid;receipt={item:body.item,qty:body.qty,amount:x.paid};
-        if(x.paid)updates={balance:after,balanceYear:year,totalEarned:num(wallet.totalEarned)+x.paid,memberYear:year,memberYearEarned:annualEarnedFromWallet(wallet,year)+x.paid};
+        if(x.paid)updates={balance:after,balanceYear:year,finalCollectionSaleRefunded:num(wallet.finalCollectionSaleRefunded)+x.paid};
       }else if(action==="final-collection-craft"){
         next=craftCollection(state,timestamp);
         guard(wallet.finalCollection2026Crafted!==true,"ได้รับสิทธิ์แล้ว");
