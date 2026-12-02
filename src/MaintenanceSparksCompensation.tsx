@@ -8,7 +8,7 @@ type Incident={
 };
 const isOwner=(username:string)=>username.trim().toLowerCase()==="songpon";
 export async function recordDashboardMaintenance(
-  operation:"schedule"|"close",
+  operation:"schedule"|"close"|"cancel",
   interval:{scheduledStartAt:string;scheduledEndAt?:string;autoOpenEnabled?:boolean}
 ){
   if(!interval.scheduledStartAt)throw Error("ไม่พบเวลาเริ่ม Maintenance");
@@ -35,10 +35,10 @@ const localDate=(iso:string)=>{
     new Intl.DateTimeFormat("th-TH",{timeZone:"Asia/Bangkok",dateStyle:"short",timeStyle:"short"}).format(date);
 };
 export default function MaintenanceSparksCompensation({
-  username,scheduledStartAt,scheduledEndAt,autoOpenEnabled,active,
+  username,scheduledStartAt,scheduledEndAt,autoOpenEnabled,active,cancelledStartAt,
 }:{
   username:string;scheduledStartAt:string;scheduledEndAt:string;
-  autoOpenEnabled:boolean;active:boolean;
+  autoOpenEnabled:boolean;active:boolean;cancelledStartAt?:string;
 }){
   const owner=isOwner(username);
   const [verified,setVerified]=useState(false);
@@ -81,7 +81,15 @@ export default function MaintenanceSparksCompensation({
     }catch(reason){setError(reason instanceof Error?reason.message:"ไม่สามารถซิงก์ Maintenance ได้")}
     finally{setBusy(false);}
   };
-  const label=(state:string)=>state==="settled"?"จ่ายชดเชยแล้ว":state==="scheduled"?"รอเปิดระบบ":
+  const pendingCancellation=!!cancelledStartAt && incidents.some(i=>i.source==="dashboard"&&i.incident_key==="dashboard-"+cancelledStartAt&&i.state==="scheduled");
+  const retryCancellation=async()=>{
+    if(busy||!cancelledStartAt)return;
+    setBusy(true);setError("");
+    try{await recordDashboardMaintenance("cancel",{scheduledStartAt:cancelledStartAt});await refresh()}
+    catch(reason){setError(reason instanceof Error?reason.message:"ยังยกเลิกรายการชดเชยไม่ได้ กรุณาตรวจสอบกับเจ้าของระบบ")}
+    finally{setBusy(false)}
+  };
+  const label=(state:string)=>state==="cancelled"?"ยกเลิกแล้ว (ไม่จ่ายชดเชย)":state==="settled"?"จ่ายชดเชยแล้ว":state==="scheduled"?"รอเปิดระบบ":
     state==="review"?"ต้องตรวจสอบ":state==="closed"?"รอประมวลผล":state;
   return <section data-maintenance-compensation="true"
     className="mt-5 rounded-[24px] border border-indigo-200 bg-white p-5 shadow-sm" aria-label="QA Sparks Compensation">
@@ -115,6 +123,10 @@ export default function MaintenanceSparksCompensation({
         if(actor.username.toLowerCase()==="songpon"&&actor.role==="Quality Assurance"){setVerified(true);void refresh()}
       }}/>
     </div>:<>
+      {pendingCancellation&&<div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <p className="text-sm text-amber-900">ยกเลิกกำหนดการแล้ว แต่รายการชดเชยยังรอซิงก์</p>
+        <button type="button" disabled={busy} onClick={()=>void retryCancellation()} className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">ซิงก์การยกเลิกรายการชดเชย</button>
+      </div>}
       {active&&scheduledStartAt&&!registered&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
         <p className="text-sm text-amber-900">ช่วง Maintenance นี้ยังไม่ได้ลงทะเบียนชดเชย</p>
         <button type="button" disabled={busy} onClick={()=>void retry()}

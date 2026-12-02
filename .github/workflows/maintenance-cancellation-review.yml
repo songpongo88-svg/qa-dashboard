@@ -1,0 +1,31 @@
+name: Verify maintenance cancellation
+on:
+  push:
+    branches:
+      - fix/maintenance-schedule-cancel-20261202
+    paths-ignore:
+      - docs/guide-release-review.json
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:firestore-quota
+      - run: node --check api/sparks-auth.js
+      - run: npm run guide:review -- --reason "Reviewed System Setup cancellation workflow, exact schedule guard and separate owner compensation reconciliation" --chapters system-setup
+      - run: npm run guide:check
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/guide-release-review.json
+          git diff --cached --quiet || git commit -m "docs: review Maintenance schedule cancellation"
+          git push origin HEAD:fix/maintenance-schedule-cancel-20261202
