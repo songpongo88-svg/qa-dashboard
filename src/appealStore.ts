@@ -86,28 +86,44 @@ type CachedAppealEventRequest = {
 const appealEventReadCache = new Map<string, CachedAppealEventRequest>();
 // Share identical unscoped Firestore snapshots across consumers with different
 // event-type filters. Explicit approval/request checks remain server-scoped.
-const appealCollectionSnapshotCache = new Map<number, {
+type RecentAppealSnapshot = Pick<Awaited<ReturnType<typeof getDocs>>, "docs">;
+type RecentAppealRead = {
   expiresAt: number;
-  promise: ReturnType<typeof getDocs>;
-}>();
+  pending: boolean;
+  forced: boolean;
+  promise: Promise<RecentAppealSnapshot>;
+};
+const appealCollectionSnapshotCache = new Map<number, RecentAppealRead>();
 
-function recentAppealSnapshot(maxDocs: number, forceRefresh: boolean) {
+function recentAppealSnapshot(maxDocs: number, forceRefresh: boolean): Promise<RecentAppealSnapshot> {
   const now = Date.now();
-  const cached = appealCollectionSnapshotCache.get(maxDocs);
-  if (!forceRefresh && cached && cached.expiresAt > now) return cached.promise;
-  const request = getDocs(query(
-    collection(firebaseDb, APPEAL_EVENTS_COLLECTION),
-    orderBy("created_at", "desc"),
-    firestoreLimit(maxDocs)
-  )).then(snapshot => {
-    recordFirestoreSnapshotDocs("appeal:recent-collection", snapshot.docs.length);
-    return snapshot;
-  }).catch(error => {
-    if (appealCollectionSnapshotCache.get(maxDocs)?.promise === request) appealCollectionSnapshotCache.delete(maxDocs);
-    throw error;
-  });
-  appealCollectionSnapshotCache.set(maxDocs, { expiresAt: now + APPEAL_EVENT_READ_CACHE_TTL_MS, promise: request });
-  return request;
+  // A larger ordered snapshot covers the same prefix. Never widen a
+  // request's returned document range or use this for scoped approval checks.
+  const reusable = [...appealCollectionSnapshotCache.entries()]
+    .filter(([limit, entry]) => limit >= maxDocs &&
+      (forceRefresh ? entry.pending && entry.forced : entry.pending || entry.expiresAt > now))
+    .sort(([a], [b]) => a - b)[0];
+  if (reusable) return reusable[1].promise.then(snapshot => ({ docs: snapshot.docs.slice(0, maxDocs) }));
+  assertFirestoreReadAllowed();
+  const entry: RecentAppealRead = {
+    expiresAt: 0, pending: true, forced: forceRefresh,
+    promise: Promise.resolve().then(() => getDocs(query(
+      collection(firebaseDb, APPEAL_EVENTS_COLLECTION),
+      orderBy("created_at", "desc"),
+      firestoreLimit(maxDocs)
+    ))).then(snapshot => {
+      recordFirestoreSnapshotDocs("appeal:recent-collection", snapshot.docs.length);
+      entry.pending = false;
+      entry.expiresAt = Date.now() + APPEAL_EVENT_READ_CACHE_TTL_MS;
+      return { docs: snapshot.docs };
+    }).catch(error => {
+      noteFirestoreReadError(error);
+      if (appealCollectionSnapshotCache.get(maxDocs) === entry) appealCollectionSnapshotCache.delete(maxDocs);
+      throw error;
+    }),
+  };
+  appealCollectionSnapshotCache.set(maxDocs, entry);
+  return entry.promise;
 }
 
 export function isAppealEventType(eventType: string) {
