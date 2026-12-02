@@ -24,7 +24,7 @@ export function profileFor(username){
   p.splice(FISH,0,1);
   return [...p,...GENERAL.map(()=>20)];
 }
-export function initialCollection(){return {owned:ITEMS.map(()=>0),reserved:ITEMS.map(()=>0),draws:0,crafted:false,saleUnits:0};}
+export function initialCollection(){return {owned:ITEMS.map(()=>0),reserved:ITEMS.map(()=>0),draws:0,crafted:false,saleUnits:0,seen:TARGETS.map(()=>false),junk:0,salePaid:0,last:[],shareCodes:[],logs:[]};}
 function check(s){
   guard(s&&Array.isArray(s.owned)&&s.owned.length===49&&s.owned.every(validCount)&&Array.isArray(s.reserved)&&s.reserved.length===49&&s.reserved.every((n,i)=>validCount(n)&&n<=s.owned[i])&&validCount(s.draws)&&validCount(s.saleUnits)&&s.saleUnits<5&&typeof s.crafted==="boolean","ข้อมูลคลังไม่ถูกต้อง",503);
 }
@@ -34,18 +34,18 @@ function active(now){guard(phase(now)==="open","กิจกรรมยัง�
 export function drawCollection(s,{username,count,balance,now=Date.now(),random=randomInt}){
   active(now);check(s);guard(count===1||count===5,"จำนวนสุ่มไม่ถูกต้อง",400);
   guard(validCount(balance)&&balance>=count,"Sparks ไม่เพียงพอ");
-  const next={...s,owned:[...s.owned],reserved:[...s.reserved]},rewards=[],base=profileFor(username);
+  const next={...s,owned:[...s.owned],reserved:[...s.reserved],seen:TARGETS.map((_,i)=>Boolean(s.seen?.[i]||s.owned[i])),junk:s.junk||0},rewards=[],base=profileFor(username);
   for(let j=0;j<count;j++){
-    const missing=TARGETS.map((_,i)=>next.owned[i]===0?i:-1).filter(i=>i>=0);
+    const missing=TARGETS.map((_,i)=>!next.seen[i]?i:-1).filter(i=>i>=0);
     const force=!next.crafted&&missing.length>0&&next.draws<LIMIT&&missing.length>=LIMIT-next.draws;
     const w=force?base.map((v,i)=>missing.includes(i)?v:0):base;
     const total=w.reduce((a,b)=>a+b,0);
     let r=random(total),item=-1;
     guard(Number.isInteger(r)&&r>=0&&r<total,"ระบบสุ่มไม่ถูกต้อง",503);
     for(let i=0;i<w.length;i++){r-=w[i];if(r<0){item=i;break}}
-    next.owned[item]++;next.draws++;rewards.push(item);
+    next.owned[item]++;next.draws++;if(item<9)next.seen[item]=true;else next.junk++;rewards.push(item);
   }
-  return {state:next,balance:balance-count,rewards,cost:count};
+  next.last=rewards;return {state:next,balance:balance-count,rewards,cost:count};
 }
 export function reserveShare(s,i,now=Date.now()){
   active(now);check(s);checkItem(i);guard(available(s,i)>0,"ไอเทมไม่เพียงพอ");
@@ -59,13 +59,13 @@ export function cancelShare(s,i,now=Date.now()){
 // authenticated users, and commit BOTH inventory updates in one transaction.
 export function redeemShare(sender,receiver,i,now=Date.now()){
   active(now);check(sender);check(receiver);checkItem(i);guard(sender.reserved[i]>0,"โค้ดไม่พร้อมใช้งาน");
-  const from={...sender,owned:[...sender.owned],reserved:[...sender.reserved]},to={...receiver,owned:[...receiver.owned]};
-  from.owned[i]--;from.reserved[i]--;to.owned[i]++;return {sender:from,receiver:to};
+  const from={...sender,owned:[...sender.owned],reserved:[...sender.reserved]},to={...receiver,owned:[...receiver.owned],seen:TARGETS.map((_,j)=>Boolean(receiver.seen?.[j]||receiver.owned[j]))};
+  from.owned[i]--;from.reserved[i]--;to.owned[i]++;if(i<9)to.seen[i]=true;return {sender:from,receiver:to};
 }
 export function sellCollection(s,i,qty,now=Date.now()){
   active(now);check(s);checkItem(i);guard(Number.isSafeInteger(qty)&&qty>0&&qty<=available(s,i),"จำนวนไม่ถูกต้อง");
   const units=qty*(i<9?2:1);guard(Number.isSafeInteger(units+s.saleUnits),"จำนวนไม่ถูกต้อง");
-  const sum=units+s.saleUnits,paid=Math.floor(sum/5),next={...s,owned:[...s.owned],saleUnits:sum%5};
+  const sum=units+s.saleUnits,paid=Math.floor(sum/5),next={...s,owned:[...s.owned],saleUnits:sum%5,salePaid:(s.salePaid||0)+paid};
   next.owned[i]-=qty;return {state:next,paid};
 }
 export function craftCollection(s,now=Date.now()){
