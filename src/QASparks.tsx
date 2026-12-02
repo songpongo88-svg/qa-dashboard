@@ -186,17 +186,22 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
     return () => { alive = false; window.removeEventListener("qa:sparks-updated", changed); window.removeEventListener("focus", focused); };
   }, [username, active, historyLimit, sparksSessionId, retryTick, sparksAllowed]);
 
-  // Local-only midnight rollover: do not poll Firestore or create quota pressure.
-  // The next normal refresh loads the current year's actual wallet.
+  // Fetch once at Bangkok year change. Never zero a carried wallet locally.
+  // This is not periodic network polling; only a calendar-year transition refreshes.
   useEffect(() => {
     if (!active) return;
-    const id = window.setInterval(() => {
-      const year = sparksCalendarYear();
-      setAccount(current => current.memberYear === year ? current :
-        { ...current, memberYear: year, memberYearEarned: 0, balance: 0 });
-    }, 60_000);
-    return () => window.clearInterval(id);
-  }, [active]);
+    let lastYear=sparksCalendarYear();
+    const refreshYear=()=>{
+      const year=sparksCalendarYear();
+      if(year===lastYear)return;
+      lastYear=year;
+      invalidateSparksAccount(username);
+      setRetryTick(n=>n+1);
+    };
+    const id=window.setInterval(refreshYear,60_000);
+    window.addEventListener("focus",refreshYear);
+    return()=>{window.clearInterval(id);window.removeEventListener("focus",refreshYear)};
+  }, [active,username]);
 
   const ownAccountSnapshot = useMemo(() => lastAccountLoadAt && lastAccountUsername.toLowerCase() === username.toLowerCase()
     ? { ...account, lastLoadedAt: lastAccountLoadAt } : null, [account, lastAccountLoadAt, lastAccountUsername, username]);
