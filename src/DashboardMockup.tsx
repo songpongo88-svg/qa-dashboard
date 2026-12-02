@@ -8246,9 +8246,6 @@ export default function DashboardMockup({
                   <div className="text-sm font-bold tracking-wide text-white">QA Dashboard</div>
                   <div className="mt-1 text-[11px] font-medium text-violet-100">คะแนน ผลงาน และรายการประเมินในพื้นที่ทำงานเดียว</div>
                 </div>
-                {canViewAnalytics && reportGeneratorContent ? (
-                  <button type="button" onClick={() => setReportGeneratorOpen(true)} className="rounded-xl border border-white/50 bg-white px-4 py-2.5 text-sm font-bold text-violet-800 shadow-sm transition hover:bg-violet-50">Generate Report</button>
-                ) : null}
               </div>
               {canViewAnalytics && analyticsContent ? (
                 <div id="qa-dashboard-control-center-performance-v163" className="mt-4 min-w-0" />
