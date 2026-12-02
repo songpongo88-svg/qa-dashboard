@@ -348,6 +348,33 @@ try {
   assert.match(qaSessionApp,/inboxPollIdentityRef\.current !== identity/);
   assert.match(qaSessionApp,/pollIfDue\(\);\s*const timer = window\.setInterval\(pollIfDue, INBOX_POLL_INTERVAL_MS\)/);
   console.log("PASS Coaching quota: no fallback full scan, shared pause, authoritative refresh preserved");
+  // Invalid legacy rows are excluded from display, but must not make every
+  // background revision look changed and trigger another full download.
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  resetFixture();
+  const coachingLegacy = await bundle("coaching-legacy-quota", 'export {fetchStoredCoachingRecords} from "./coachingStore";', {
+    monthlyPaymentBatchStore: 'export const monthlyPaymentBatchReference=()=>({});',
+    evaluationStore: 'export const getStoredEvaluationMonthKey=()=>"2026-12";',
+  });
+  fixture.documents.set("qa_coaching_records/legacy", {updatedAt:"2026-12-01T00:00:00Z"});
+  await coachingLegacy.fetchStoredCoachingRecords();
+  const beforeLegacyProbe = fixture.queries.length;
+  clock += 5 * 60_000 + 1;
+  await coachingLegacy.fetchStoredCoachingRecords();
+  assert.equal(fixture.queries.length, beforeLegacyProbe + 1, "legacy excluded rows do not force another full Coaching scan");
+  resetFixture();
+  const announcementsQuota = await bundle("announcement-quota", 'export {subscribeStoredAnnouncements,subscribeAnnouncementReceipts} from "./announcementStore";');
+  const stopAnnouncements = announcementsQuota.subscribeStoredAnnouncements(()=>{});
+  assert.equal(fixture.listeners.size, 1);
+  const activeAnnouncement = [...fixture.listeners][0];
+  activeAnnouncement.error(Object.assign(new Error("quota exceeded"),{code:"resource-exhausted"}));
+  assert.equal(fixture.listeners.size, 0, "quota failure detaches the old listener");
+  const stopReceipts = announcementsQuota.subscribeAnnouncementReceipts(()=>{}, undefined, "Agent");
+  assert.equal(fixture.listeners.size, 0, "shared quota pause prevents new receipt subscriptions");
+  stopAnnouncements();stopReceipts();
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  console.log("PASS Announcement quota pause and Coaching raw revision");
+
 
   window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
   resetFixture();
