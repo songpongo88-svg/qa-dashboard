@@ -147,6 +147,15 @@ try {
   const dashboardReadPolicy=await readFile(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
   assert.match(appReadPolicy,/if \(firestoreReadWaitMs\(\) > 0\) return;/,
     "non-authoritative Inbox polling pauses during shared quota exhaustion");
+  const passwordReadPolicy=await readFile(new URL("../src/passwordResetStore.ts",import.meta.url),"utf8");
+  assert.match(appReadPolicy,/void loadPasswordResetRequests\(true\);\s*let lastBackgroundCheck/,
+    "initial password badge fetch uses background quota protection");
+  assert.match(appReadPolicy,/\[currentUser\?\.username, currentUser\?\.role, currentUser\?\.loginAt, maintenanceBlocked, passwordResetShortcutAllowed\]/,
+    "password badge polling is stable across incidental profile object changes");
+  assert.match(passwordReadPolicy,/if \(options\.background\) assertFirestoreReadAllowed\(\);/,
+    "password badge store honors shared cooldown before any query");
+  assert.match(passwordReadPolicy,/if \(isFirestoreQuotaError\(error\)\) throw error;/,
+    "quota rejection of password revision probe never falls back to full history");
   assert.match(appReadPolicy,/themes:decorative-profile-summary/,
     "Theme profile collection reads are individually measured");
   assert.match(dashboardReadPolicy,/assertFirestoreReadAllowed\(\);/,
@@ -271,7 +280,7 @@ try {
   resetFixture();
   fixture.documents.set("qa_appeal_events/a", { event_type: "appeal_request_submitted", created_at: "2026-11-05", details: { requestId: "request-1" } });
   fixture.documents.set("qa_appeal_events/b", { event_type: "appeal_internal_message", created_at: "2026-11-05", details: { requestId: "request-1", seniorUsername: "Senior" } });
-  const inbox = await bundle("inbox", 'export {fetchAppealInboxSnapshot,clearAppealEventReadCache} from "./appealStore";', {
+  const inbox = await bundle("inbox", 'export {fetchAppealEvents,fetchAppealInboxSnapshot,clearAppealEventReadCache} from "./appealStore";', {
     dashboardRevision: `export async function fetchDashboardRevision(){const f=globalThis.__quotaControlFixture;f.probes++;return f.revision}`,
     appealCaseAvailability: 'export const checkAppealSourceCases=async rows=>rows;',
     evaluationStore: 'export const fetchStoredEvaluationsForCases=async()=>[];',
@@ -304,6 +313,19 @@ try {
   reloadedInbox.clearAppealEventReadCache();
   assert.equal(window.sessionStorage.getItem("qa-dashboard:appeal-inbox-session:v1"), null,
     "an explicit appeal mutation invalidates both memory and tab-local data");
+  inbox.clearAppealEventReadCache();
+  const beforeConcurrentAppeal = fixture.queries.length;
+  const [large, alsoLarge] = await Promise.all([
+    inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 2000, forceRefresh: true}),
+    inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 2000, forceRefresh: true}),
+  ]);
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 1, "concurrent forced recent Appeal reads share one server query");
+  assert.deepEqual(large, alsoLarge);
+  const small = await inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 1});
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 1, "smaller recent Appeal reads reuse a covering snapshot");
+  assert.equal(small.length, 1, "covering snapshot preserves requested result limit");
+  await inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 1, forceRefresh: true});
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 2, "explicit fresh read does not reuse completed snapshot");
   console.log("PASS Inbox: revision sharing, tab-reload cache, changed revision, and explicit invalidation");
 
   window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
@@ -326,6 +348,33 @@ try {
   assert.match(qaSessionApp,/inboxPollIdentityRef\.current !== identity/);
   assert.match(qaSessionApp,/pollIfDue\(\);\s*const timer = window\.setInterval\(pollIfDue, INBOX_POLL_INTERVAL_MS\)/);
   console.log("PASS Coaching quota: no fallback full scan, shared pause, authoritative refresh preserved");
+  // Invalid legacy rows are excluded from display, but must not make every
+  // background revision look changed and trigger another full download.
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  resetFixture();
+  const coachingLegacy = await bundle("coaching-legacy-quota", 'export {fetchStoredCoachingRecords} from "./coachingStore";', {
+    monthlyPaymentBatchStore: 'export const monthlyPaymentBatchReference=()=>({});',
+    evaluationStore: 'export const getStoredEvaluationMonthKey=()=>"2026-12";',
+  });
+  fixture.documents.set("qa_coaching_records/legacy", {updatedAt:"2026-12-01T00:00:00Z"});
+  await coachingLegacy.fetchStoredCoachingRecords();
+  const beforeLegacyProbe = fixture.queries.length;
+  clock += 5 * 60_000 + 1;
+  await coachingLegacy.fetchStoredCoachingRecords();
+  assert.equal(fixture.queries.length, beforeLegacyProbe + 1, "legacy excluded rows do not force another full Coaching scan");
+  resetFixture();
+  const announcementsQuota = await bundle("announcement-quota", 'export {subscribeStoredAnnouncements,subscribeAnnouncementReceipts} from "./announcementStore";');
+  const stopAnnouncements = announcementsQuota.subscribeStoredAnnouncements(()=>{});
+  assert.equal(fixture.listeners.size, 1);
+  const activeAnnouncement = [...fixture.listeners][0];
+  activeAnnouncement.error(Object.assign(new Error("quota exceeded"),{code:"resource-exhausted"}));
+  assert.equal(fixture.listeners.size, 0, "quota failure detaches the old listener");
+  const stopReceipts = announcementsQuota.subscribeAnnouncementReceipts(()=>{}, undefined, "Agent");
+  assert.equal(fixture.listeners.size, 0, "shared quota pause prevents new receipt subscriptions");
+  stopAnnouncements();stopReceipts();
+  window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
+  console.log("PASS Announcement quota pause and Coaching raw revision");
+
 
   window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
   resetFixture();

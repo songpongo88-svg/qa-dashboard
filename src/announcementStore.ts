@@ -11,7 +11,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
-import { recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import { THANK_YOU_SUPPORT_ANNOUNCEMENT_ID, thankYouSupportAnnouncementFor } from "./thankYouSupport2026.mjs";
 
 const ANNOUNCEMENT_COLLECTION = "qa_announcements";
@@ -212,19 +212,55 @@ function normalizeAnnouncementSnapshot(
     );
 }
 
+// Display subscriptions respect the same browser-wide quota cooldown.
+// A terminal quota error reconnects once the shared pause ends; other errors
+// keep the original failure semantics. Unmount always cancels pending retries.
+function subscribeWithQuotaPause(
+  attach: (onError: (error: Error) => void) => () => void,
+  onError?: (error: Error) => void
+) {
+  let stopped = false;
+  let unsubscribe: (() => void) | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const connect = () => {
+    if (stopped) return;
+    const wait = firestoreReadWaitMs();
+    if (wait > 0) {
+      retry = setTimeout(connect, wait + 100);
+      return;
+    }
+    unsubscribe = attach(error => {
+      if (stopped) return;
+      onError?.(error);
+      if (!isFirestoreQuotaError(error)) return;
+      noteFirestoreReadError(error);
+      unsubscribe?.();
+      unsubscribe = undefined;
+      if (retry !== undefined) clearTimeout(retry);
+      retry = setTimeout(connect, Math.max(1000, firestoreReadWaitMs() + 100));
+    });
+  };
+  connect();
+  return () => {
+    stopped = true;
+    if (retry !== undefined) clearTimeout(retry);
+    unsubscribe?.();
+  };
+}
+
 export function subscribeStoredAnnouncements(
   onChange: (items: StoredAnnouncement[]) => void,
   onError?: (error: Error) => void
 ) {
-  return onSnapshot(
+  return subscribeWithQuotaPause(handleError => onSnapshot(
     collection(firebaseDb, ANNOUNCEMENT_COLLECTION),
     (snapshot) => {
       recordFirestoreSnapshotDocs("announcement:listener-snapshot",
         typeof snapshot.docChanges === "function" ? snapshot.docChanges().length : snapshot.docs.length);
       onChange(normalizeAnnouncementSnapshot(snapshot.docs));
     },
-    (error) => onError?.(error)
-  );
+    handleError
+  ), onError);
 }
 
 export async function upsertStoredAnnouncement(
@@ -273,15 +309,15 @@ export function subscribeAnnouncementReceipts(
   // the manager's analytics view so counts/export are not truncated.
   const receipts = collection(firebaseDb, RECEIPT_COLLECTION);
   const normalizedUsername = String(username || "").trim().toLowerCase();
-  return onSnapshot(
+  return subscribeWithQuotaPause(handleError => onSnapshot(
     normalizedUsername ? query(receipts, where("username", "==", normalizedUsername)) : receipts,
     (snapshot) => {
       recordFirestoreSnapshotDocs(normalizedUsername ? "announcement:personal-receipts" : "announcement:analytics-receipts",
         typeof snapshot.docChanges === "function" ? snapshot.docChanges().length : snapshot.docs.length);
       onChange(normalizeReceiptSnapshot(snapshot.docs));
     },
-    (error) => onError?.(error)
-  );
+    handleError
+  ), onError);
 }
 
 export async function upsertAnnouncementReceipt(
