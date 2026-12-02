@@ -33,7 +33,7 @@ export function sparksCalendarYear(date: Date = new Date()): number {
  */
 export function spendableSparksFromWallet(wallet: Record<string, unknown>, year = sparksCalendarYear()): number {
   const balanceYear = positiveWhole(wallet.balanceYear) || 2026;
-  return balanceYear === year ? positiveWhole(wallet.balance) : 0;
+  return balanceYear === year || (year===2027 && balanceYear===2026 && wallet.finalCollection2026Crafted===true) ? positiveWhole(wallet.balance) : 0;
 }
 
 /** 2026 legacy totals are used only for launch-era wallets. */
