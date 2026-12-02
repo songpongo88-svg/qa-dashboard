@@ -155,7 +155,7 @@ try {
     "Dashboard visibly explains why retry is paused");
   assert.match(dashboardReadPolicy,/data-firestore-read-diagnostics/,
     "QA can identify heavy read paths without sensitive data or new Firestore reads");
-  assert.match(dashboardReadPolicy,/disabled=\{isLoading \|\| quotaReadWaitMs > 0\}/,
+  assert.match(dashboardReadPolicy,/disabled=\{isLoading \|\| isRefreshing \|\| quotaReadWaitMs > 0\}/,
     "manual refresh cannot bypass the shared display-read cooldown");
   console.log("PASS Firestore quota: cross-tab bounded backoff, no repeated display reads, UI recovery and per-route diagnostics");
   console.log("PASS shared reads: concurrent dedup, TTL, invalidation and recoverable quota cooldown");
