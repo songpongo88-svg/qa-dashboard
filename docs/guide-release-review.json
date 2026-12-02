@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-02T15:50:00.000Z",
-  "reason": "Reviewed Final Collection V9 Quest Center, 49 approved images, sharing and resale workflow, December event dates and one-time carryover; documented user rules only. Release gated pending CI and migration.",
+  "reason": "Reviewed Final Collection V9 Quest Center, 49 approved images, sharing and resale workflow, December event dates and one-time carryover; documented user rules only. Release gated pending CI and migration. Regression runner now uses existing isolated npm fixture access; no production permission change.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -18,7 +18,7 @@
     ".github/workflows/cloud-status-guide-review.yml": "fc02a5de1bacbeb288b6b8a116d3632e0d8d364c632ac845463e884d6cdcea59",
     ".github/workflows/daily-v13-excel-sync.yml": "b26e2be9ad8bb7b36ad13ae3a4a75e9a2bfb9623ddd1135c0f6ab77855fcb391",
     ".github/workflows/diagnose-jan-feb-workbook-v2.yml": "b2f09486af6706bcc48b47728cf74eb71f0f272be5ad51dd9a22f94e59451b3f",
-    ".github/workflows/final-collection.yml": "d7a5114ea337aacad85257c57d73b8edbe60c27da9d1f00a4da230e8bc6e1e85",
+    ".github/workflows/final-collection.yml": "0c7f167003bbb13addd5bbef76fc90434c88e8efd311d2979c63de3940884ac7",
     ".github/workflows/finalize-clean-guide-review.yml": "ae7fe55619dfe6e653da0d8ba40667b5b33720bf5e37ca50624facd5433aa0cd",
     ".github/workflows/fix-appeal-submit-fallback.yml": "0631240497880c45c648ec3252780206de2c0f31db0870f2403b2cac3e13e4b8",
     ".github/workflows/maintenance-cancellation-review.yml": "3c32c7f4be963549948fbde436d67aeb4af7de7e01b5fc4c66db15ea5280cca6",
