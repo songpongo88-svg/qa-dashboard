@@ -17,6 +17,7 @@ on:
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
       - "scripts/check-qa-no-billing-source-writers.mjs"
       - "migration/qa-windows-signed-receiver-inactive.sql"
+      - "migration/qa-hard-delete-evidence-stage.sql"
       - "scripts/Install-QA-Windows-Signed-Receiver-Inactive.ps1"
       - "scripts/test-qa-windows-signed-receiver-inactive-integration.mjs"
       - "scripts/Test-QA-Windows-Backup-Restore.ps1"
@@ -105,3 +106,4 @@ jobs:
           node scripts/test-qa-core-private-outbox-stage-integration.mjs
           node scripts/test-qa-core-mutation-coordinator-integration.mjs
           node scripts/test-qa-windows-signed-receiver-inactive-integration.mjs
+          node scripts/test-qa-hard-delete-evidence.mjs

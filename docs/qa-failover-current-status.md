@@ -40,3 +40,11 @@ existing DPAPI-protected local PostgreSQL credential and never prints it.
 - A post-sync backup restored successfully: 7,666 source documents, 684 evaluations, 570 historical rows, 32 tables, 42 indexes, SHA-256 `4353A8162B43C0A33C8B0027409077BE83A1E4BF31045644514CE42B4C6A7EB6`.
 - Offline writer discovery still reports 11 known core writers plus 36 additional candidate files. `QA_NO_BILLING_MIRROR_STATUS=BLOCKED` and `QA_NO_BILLING_GUARANTEE=NOT_PROVEN` remain in force.
 - Safety result: standby mode remains `disabled`, `write_frozen=true`, the candidate snapshot is not approved for failover, and `QA_FAILOVER=OFF`. Automatic failover, outage writes, delivery, failback and Production deployment are blocked until writer interception, hard-delete reconciliation, authentication/Storage coverage, fencing and replay tests pass.
+
+## Hard-delete authority checkpoint
+
+- The single extra local path was an expired, non-persistent `qa_evaluation_progress` record (`workflowEdit=false`, mode `evaluation`) last updated on 9 November 2026. It was absent from the complete authoritative 11-dataset snapshot and had expired on the same day.
+- The record was not discarded. A transaction first copied its path, path hash, complete original JSON, original hash, source provenance, export batch, authoritative snapshot ID/read time and reason into the private `qa_failover_v1.hard_delete_evidence` table, then removed it from the active local mirror.
+- The transaction verified standby mode `disabled`, `write_frozen=true`, an unapproved authoritative snapshot, an expired transient record and source absence before deletion. It rolled back on any mismatch.
+- Post-transaction path parity for the 11 staged collections is 2,769 authoritative paths, zero missing and zero extra. The evidence row remains reversible and is inaccessible to `PUBLIC`.
+- This closes only the identified stale transient path. It does not certify general hard-delete replication; all-writer interception and durable delete events remain required before failover.
