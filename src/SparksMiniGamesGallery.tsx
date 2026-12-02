@@ -36,7 +36,7 @@ const data:{id:Game;category:string;name:string;description:string;stats:[string
 {id:"fruit",category:"MEMORY CHALLENGE",name:"Fruit Match",description:"เปิดการ์ดจับคู่ให้ครบ 12 คู่ ภายในเวลาที่กำหนด",stats:[["เวลาเล่น","2:30 นาที"],["รางวัล / รอบ","20 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]},
 {id:"fifteen",category:"LOGIC CHALLENGE",name:"15-Puzzle",description:"เลื่อนตัวเลข 1–15 ให้เรียงลำดับบนกระดาน 4×4",stats:[["กระดาน","4 × 4"],["ค่าเข้า","1 Spark"],["เวลาเล่น","2:30 นาที"]]},
 {id:"angel",category:"LUCKY CHALLENGE",name:"Angel Number",description:"เลือกเลขปลอดภัย 0–100 ลุ้นโบนัส Sparks และ Jackpot",stats:[["ค่าเข้า","5 Sparks"],["โบนัสสุ่ม","5–50 Sparks"],["เริ่มกิจกรรม","6 ธ.ค. 2569"]]},
-{id:"crab",category:"COLOR MEMORY CHALLENGE",name:"ปูน้อยระบายสี",description:"จำสีปูน้อยแล้วระบายให้เหมือน · ถูกจุดละ 2 Sparks",stats:[["ค่าเข้า","2 Sparks"],["รางวัลสูงสุด","28 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]}];
+{id:"crab",category:"COLOR MEMORY CHALLENGE",name:"ปูน้อยระบายสี",description:"สุ่มปูน้อย 12 ชนิด · 4 ระดับ · ระบาย 16 จุด รวมดวงตา",stats:[["ค่าเข้า","2 Sparks"],["รางวัลสูงสุด","32 Sparks"],["สิทธิ์ต่อวัน","2 ครั้ง"]]}];
 export default function SparksMiniGamesGallery({onSelect,adminAngel=false}:{onSelect:(game:SparksGameChoice)=>void;privateSnakes?:boolean;adminAngel?:boolean}){
  const before=Date.now()<Date.parse("2026-12-06T00:00:00+07:00");
  const matchTheme=matchThemeAt(), monthly=matchRankingPeriod().kind==="monthly";

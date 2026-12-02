@@ -13,7 +13,7 @@ export default function CrabColorMemoryGame({username,sessionId}:Props){
    const id=m.id;
    const send=(payload:object)=>{if(active&&frame.current?.contentWindow===win)win.postMessage({type:"crab-response",id,...payload},"*");};
    try{
-    const extra=m.action==="crab-start"?{requestId:m.payload?.requestId}:m.action==="crab-finish"?{roundId:m.payload?.roundId,answer:m.payload?.answer}:{};
+    const extra=m.action==="crab-start"?{requestId:m.payload?.requestId,gameVersion:m.payload?.gameVersion}:m.action==="crab-finish"?{roundId:m.payload?.roundId,answer:m.payload?.answer}:{};
     const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({...extra,action:m.action,actorUsername:username,sessionId})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok){send({ok:false,error:data.error||"เชื่อมต่อเกมไม่สำเร็จ",status:response.status});return;}
