@@ -4,6 +4,7 @@ import {appendKnownItemExpirations} from "../src/sparksItemHistory.mjs";
 import { createSign, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createFruitMatchService } from "../server/fruitMatchService.js";
 import { createChristmasLuckyDrawService } from "../server/christmasLuckyDrawService.js";
+import { createFinalCollectionService } from "../server/finalCollectionService.js";
 import { createAngelNumberService } from "../server/angelNumberService.js";
 import { createMiningService } from "../server/sparksMiningService.js";
 import { createSparkJourneyService } from "../server/sparkJourneyService.js";
@@ -1855,6 +1856,7 @@ const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,up
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
 const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
+const finalCollection=createFinalCollectionService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
@@ -2141,6 +2143,16 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         :body.action==="puzzle15-start"?await fifteenPuzzle.start(body,actor)
         :await fifteenPuzzle.finish(body,actor,receivedAt);
       return res.status(200).json({...result,serverNow:Date.now()});
+    }
+    if (typeof body.action==="string" && body.action.startsWith("final-collection-")) {
+      // Default off until full wallet rollover integration and regression tests pass.
+      if(process.env.SPARKS_FINAL_COLLECTION_2026_ENABLED!=="1"||process.env.SPARKS_DATA_BACKEND!=="supabase")
+        fail("The Final Collection ยังไม่เปิดใช้งาน",423);
+      const site=String(req.headers?.["sec-fetch-site"]||""),origin=String(req.headers?.origin||"");
+      if((site&&site!=="same-origin"&&site!=="none")||(origin&&origin!=="https://"+req.headers.host))fail("Cross-origin game request denied",403);
+      const actor=await getSparksRequestActor();
+      if(actor.username!==safeUsername(body.actorUsername))fail("บัญชี QA Sparks ไม่ตรงกัน",403);
+      return res.status(200).json(await finalCollection.run(body,actor));
     }
     if (["christmas-draw-state","christmas-draw-open"].includes(body.action)) {
       if(process.env.VERCEL_ENV!=="production"||process.env.SPARKS_DATA_BACKEND!=="supabase")fail("Christmas Lucky Draw ยังไม่เปิดใช้งานในระบบนี้",423);
