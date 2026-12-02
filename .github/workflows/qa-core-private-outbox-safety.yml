@@ -10,6 +10,7 @@ on:
       - "server/qaLiveMirrorStage.js"
       - "server/qaCorePrivateOutbox.js"
       - "server/qaCoreOutboxUncertainty.js"
+      - "server/qaCoreOutboxDelivery.js"
       - "server/qaCoreMutationCoordinatorStage.js"
       - "scripts/test-qa-core-mutation-coordinator*.mjs"
       - "scripts/Invoke-QA-Failover-Windows-Preflight.ps1"
@@ -113,3 +114,4 @@ jobs:
           node scripts/test-qa-windows-signed-receiver-inactive-integration.mjs
           node scripts/test-qa-hard-delete-evidence.mjs
           node scripts/test-qa-failover-authority-fence-integration.mjs
+          node scripts/test-qa-core-outbox-delivery-integration.mjs
