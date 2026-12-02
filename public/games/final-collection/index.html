@@ -94,7 +94,7 @@ function render(){
  $("statusLine").textContent=error?(error+" · กดอัปเดตเพื่อตรวจสอบรายการ"):pending?"มีรายการที่ยังไม่ยืนยัน · กดอัปเดต":loading?"กำลังโหลดข้อมูล…":"";
  $("gateRetry").disabled=loading||busy;$("refresh").disabled=loading||busy;
  if(!state)return;
- const a=p(),n=9-missing(a).length,ids=names.map((_,i)=>i),special=a.crafted&&a.serverNow<Date.parse("2027-01-01T00:00:00+07:00")?1:0;
+ const a=p(),n=9-missing(a).length,ids=names.map((_,i)=>i),special=a.crafted&&!a.carriedAt?1:0;
  $("balance").textContent="ϟ "+fmt(a.balance);$("draw1").disabled=blocked()||a.balance<1;$("draw5").disabled=blocked()||a.balance<5;
  $("openStatus").textContent=closed?"กิจกรรมสิ้นสุด":"ไม่จำกัดครั้ง";$("drawCount").textContent=fmt(a.draws);$("spent").textContent=fmt(a.draws);$("junkCount").textContent=fmt(a.junk);
  $("pityNote").textContent=a.crafted?"สร้างไอเทมพิเศษแล้ว":n===9?"พบครบทั้ง 9 ชนิดแล้ว!":"ตามหาไอเทมที่กำหนดให้ครบ แล้วนำไปผสมใน Crafting Center";
@@ -109,8 +109,8 @@ function render(){
  $("codes").innerHTML=(a.shareCodes||[]).slice().reverse().filter(c=>ITEMS[c.item]&&/^[0-9A-F]{32}$/.test(c.code)).map(c=>`<div class="code-row"><div class="row"><b>${ITEMS[c.item].n} ×1</b><span class="small">${esc(({pending:"รอรับ",used:"รับแล้ว",cancelled:"ยกเลิก",expired:"หมดอายุ"})[c.status]||"")}</span></div><div class="code">${c.code}</div>${c.status==="pending"?`<div class="row"><button data-copy="${c.code}">คัดลอกโค้ด</button><button data-cancel="${c.code}" ${blocked()?"disabled":""}>ยกเลิก</button></div>`:""}</div>`).join("")||'<div class="empty">ยังไม่มีโค้ดแชร์</div>';
  $("logs").innerHTML=(a.logs||[]).map(l=>'<div class="code-row">'+esc(l.text)+'</div>').join("")||'<div class="empty">ยังไม่มีประวัติ</div>';
  $("craftBtn").disabled=!canCraft()||blocked();$("craftNote").textContent=a.crafted?"สร้างสำเร็จแล้ว ไม่สามารถสร้างซ้ำได้":`พร้อมใช้ ${ids.filter(i=>avail(0,i)>0).length}/9 ชนิด (ไม่รวมไอเทมสำรองในโค้ดแชร์)`;
- $("transferStatus").textContent=a.crafted?(special?"ได้รับไอเทมพิเศษแล้ว ✓":"ตรวจสอบผลการโอนในประวัติคะแนน"):"ยังไม่ปลดล็อก";
- $("craftBalance").textContent=fmt(a.balance);$("specialCount").textContent=String(special);$("carry").textContent=a.crafted?"ตามยอดสิ้นปี":"—";$("viewSpecial").disabled=!special;
+ $("transferStatus").textContent=a.crafted?(a.carriedAt?"โอนคะแนนสำเร็จ ✓":a.serverNow>=Date.parse("2027-01-01T00:00:00+07:00")?"รอตรวจสอบผลการโอนคะแนน":"ได้รับไอเทมพิเศษแล้ว ✓"):"ยังไม่ปลดล็อก";
+ $("craftBalance").textContent=fmt(a.balance);$("specialCount").textContent=String(special);$("carry").textContent=a.carriedAt?fmt(a.carriedAmount):a.crafted?"ตามยอดสิ้นปี":"—";$("viewSpecial").disabled=!special;
  $("relicCard").classList.toggle("locked",!a.crafted);$("relicCard").classList.toggle("used",!special&&a.crafted);
  if(selling!==null&&$("saleDialog").open)updateSale();
 }
