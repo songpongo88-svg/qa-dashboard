@@ -1,5 +1,8 @@
 ﻿import { initializeApp } from "firebase/app";
 import { getFirestore, collection, getDocs, doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { assertQaAdminWriterSafe } from "./qa-admin-writer-guard.mjs";
+
+assertQaAdminWriterSafe({script:"generate-temp-passwords-for-access"});
 
 const firebaseConfig = {
   apiKey: "AIzaSyBn03smavKzc0l761okJQqCSyT0Wq022DQ",

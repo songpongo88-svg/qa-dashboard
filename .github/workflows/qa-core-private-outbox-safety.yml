@@ -17,6 +17,8 @@ on:
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
       - "scripts/check-qa-no-billing-source-writers.mjs"
+      - "scripts/qa-admin-writer-guard.mjs"
+      - "scripts/test-qa-admin-writer-guard.mjs"
       - "migration/qa-windows-signed-receiver-inactive.sql"
       - "migration/qa-hard-delete-evidence-stage.sql"
       - "migration/qa-failover-authority-fence-stage.sql"
@@ -41,7 +43,9 @@ jobs:
         with:
           node-version: "22"
       - name: Verify source coverage guard (no live data calls)
-        run: node scripts/check-qa-no-billing-source-writers.mjs
+        run: |
+          node scripts/check-qa-no-billing-source-writers.mjs
+          node scripts/test-qa-admin-writer-guard.mjs
       - name: Test stage-only outbox authorization and quarantine
         run: |
           node --check server/qaCorePrivateOutbox.js
