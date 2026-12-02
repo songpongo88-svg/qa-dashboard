@@ -17,6 +17,7 @@ import {
 } from "./announcementStore";
 import "./announcementTicker.css";
 import { SparkQuestAnnouncementPopup, SparkQuestAnnouncementInbox } from "./SparkQuestAnnouncement";
+import { FinalCollectionAnnouncementSlot, FinalCollectionAnnouncementInbox, startFinalCollectionFromAnnouncement } from "./FinalCollectionAnnouncement";
 import { THANK_YOU_SUPPORT_ANNOUNCEMENT_ID, thankYouSupportAnnouncementFor } from "./thankYouSupport2026.mjs";
 
 type HubUser = {
@@ -1432,10 +1433,14 @@ function AnnouncementWorkspace({
 
   return (
     <>
-      <SparkQuestAnnouncementPopup username={currentUsername}
-        sessionId={currentUser.sessionId || ""}
+      <FinalCollectionAnnouncementSlot username={currentUsername} sessionId={currentUser.sessionId || ""}
         blocked={!shortcutVisible || hubOpen || Boolean(popupMessage)}
-        onJoin={() => { setHubOpen(false); onNavigateToSparks(); }}/>
+        onJoin={()=>startFinalCollectionFromAnnouncement(currentUsername,currentUser.sessionId||"",()=>{setHubOpen(false);onNavigateToSparks()})}>
+        <SparkQuestAnnouncementPopup username={currentUsername}
+          sessionId={currentUser.sessionId || ""}
+          blocked={!shortcutVisible || hubOpen || Boolean(popupMessage)}
+          onJoin={() => { setHubOpen(false); onNavigateToSparks(); }}/>
+      </FinalCollectionAnnouncementSlot>
       {/* data-announcement-media-spotlight-v4 */}
       {tickerTarget && tickerItems.length ? createPortal(
         <section
@@ -1817,6 +1822,7 @@ function AnnouncementWorkspace({
                         </div>
                       ) : null}
                     </div>
+                    <FinalCollectionAnnouncementInbox onJoin={()=>startFinalCollectionFromAnnouncement(currentUsername,currentUser.sessionId||"",()=>{setHubOpen(false);onNavigateToSparks()})}/>
                     <SparkQuestAnnouncementInbox onJoin={() => { setHubOpen(false); onNavigateToSparks(); }}/>
                     {myAnnouncements.length ? (
                       myAnnouncements.map((item) => {

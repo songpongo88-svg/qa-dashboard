@@ -6,6 +6,7 @@ import "./qaSparksProductCards.css";
 import SparksHistory from "./SparksHistory";
 import SparksTransfer from "./SparksTransfer";
 import SparksWelcomeQuests, { SPARKS_WELCOME_OPEN_EVENT } from "./SparksWelcomeQuests";
+import { FINAL_COLLECTION_GAME, FINAL_COLLECTION_JOIN_EVENT, takeFinalCollectionJoin } from "./finalCollectionAnnouncement.mjs";
 import SparksEmailAuth, { type SparksVerifiedActor } from "./SparksEmailAuth";
 import SparksAdminPanel from "./SparksAdminPanel";
 import SparksQaCredentialMigration from "./SparksQaCredentialMigration";
@@ -227,6 +228,17 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
   },[active]);
   const finalCollectionQuestVisible = import.meta.env?.VITE_SPARKS_FINAL_COLLECTION_2026_ENABLED === "1" &&
     import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" && questToday >= "2026-12-15" && questToday <= "2026-12-30";
+  // A dashboard announcement carries only a same-account navigation intent.
+  // Do not launch until the existing Sparks access gate and verified Active session succeed.
+  useEffect(()=>{
+    if(!active||!finalCollectionQuestVisible||authBootstrap!=="done"||verifiedActor?.status!=="Active"||verifiedActor.username.trim().toLowerCase()!==normalizedSparksUser)return;
+    const open=()=>{
+      let storage:Storage|undefined;try{storage=window.sessionStorage}catch{}
+      if(takeFinalCollectionJoin(normalizedSparksUser,adminSessionId,storage))window.location.assign(FINAL_COLLECTION_GAME);
+    };
+    open();window.addEventListener(FINAL_COLLECTION_JOIN_EVENT,open);
+    return()=>window.removeEventListener(FINAL_COLLECTION_JOIN_EVENT,open);
+  },[active,finalCollectionQuestVisible,authBootstrap,verifiedActor,normalizedSparksUser,adminSessionId]);
   const dailyQuestVisible = questToday <= "2026-12-31";
   const profileQuestVisible = questToday <= "2026-12-15";
   const christmasQuestVisible = questToday <= "2026-12-25";
