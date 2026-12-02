@@ -36,24 +36,7 @@ BEGIN
    WHERE source='dashboard' AND incident_key=p_key;
   RETURN jsonb_build_object('id',row_data.id,'state',row_data.state,'startAt',row_data.start_at);
  ELSIF p_action='cancel' THEN
-  IF p_key IS NULL OR p_key !~ '^dashboard-[0-9TZ:.-]{15,45}
-  IF p_key IS NULL OR length(p_key)>150 THEN RAISE EXCEPTION 'Missing maintenance key' USING ERRCODE='22023'; END IF;
-  UPDATE sparks_runtime.maintenance_incidents SET actual_end_at=clock_timestamp(),updated_at=clock_timestamp()
-    WHERE source='dashboard' AND incident_key=p_key AND state='scheduled' AND actual_end_at IS NULL
-    RETURNING * INTO row_data;
-  IF row_data.id IS NULL THEN
-    SELECT * INTO row_data FROM sparks_runtime.maintenance_incidents WHERE source='dashboard' AND incident_key=p_key;
-  END IF;
-  IF row_data.id IS NULL THEN RAISE EXCEPTION 'Maintenance incident not registered' USING ERRCODE='22023'; END IF;
-  RETURN jsonb_build_object('id',row_data.id,'state',row_data.state,'actualEndAt',row_data.actual_end_at);
- END IF;
- RAISE EXCEPTION 'Unsupported compensation action' USING ERRCODE='22023';
-END;
-$$;
-REVOKE ALL ON FUNCTION public.qa_sparks_maintenance_compensation_v1(text,text,timestamptz,timestamptz,boolean)
- FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.qa_sparks_maintenance_compensation_v1(text,text,timestamptz,timestamptz,boolean)
- TO authenticated; THEN
+  IF p_key IS NULL OR p_key !~ '^dashboard-[0-9TZ:.-]{15,45}$' THEN
     RAISE EXCEPTION 'Invalid maintenance key' USING ERRCODE='22023'; END IF;
   SELECT * INTO row_data FROM sparks_runtime.maintenance_incidents
    WHERE source='dashboard' AND incident_key=p_key FOR UPDATE;
