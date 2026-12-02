@@ -1,0 +1,50 @@
+name: Final Collection V9 regression
+on:
+  pull_request:
+    paths:
+      - 'server/finalCollection*.js'
+      - 'server/sql/final-collection-*.sql'
+      - 'public/games/final-collection/**'
+      - 'src/QASparks.tsx'
+      - 'src/qaSparksMemberLevels.ts'
+      - 'api/sparks-admin.js'
+      - 'scripts/test-final-collection-*.mjs'
+      - 'scripts/test-qa-sparks-member-levels.mjs'
+      - '.github/workflows/final-collection.yml'
+  push:
+    branches: ['feat/final-collection-2026']
+permissions:
+  contents: read
+concurrency:
+  group: final-collection-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test server and service without production credentials
+        run: npm run test:final-collection
+      - name: Test approved HTML in real Chromium
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium)" node scripts/test-final-collection-browser.mjs
+      - name: Verify guide hashes
+        run: node scripts/check-user-guide.mjs
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Wallet and Quest Center regressions
+        env:
+          npm_lifecycle_event: "test:qa-sparks"
+          SPARKS_AUTH_MODE: legacy
+          SPARKS_WRITES_PAUSED: "0"
+          SPARKS_MIGRATED_DOCUMENTS: "301"
+        run: |
+          node scripts/test-qa-sparks-member-levels.mjs
+          node scripts/test-qa-sparks-ui.mjs
+          node scripts/test-qa-sparks-quest-ui.mjs
+          node scripts/test-sparks-supabase-bridge.mjs
