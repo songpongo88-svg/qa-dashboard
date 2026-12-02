@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-02T07:57:17.315Z",
+  "reviewedAt": "2026-12-02T07:58:00.999Z",
   "reason": "Reviewed System Setup cancellation workflow, exact schedule guard and separate owner compensation reconciliation",
   "contentChanged": true,
   "reviewedChapters": [
