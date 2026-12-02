@@ -6279,10 +6279,10 @@ export default function App() {
       return;
     }
 
-    void loadPasswordResetRequests();
+    void loadPasswordResetRequests(true);
     let lastBackgroundCheck = Date.now();
     const checkIfDue = () => {
-      if (document.visibilityState !== "visible" || navigator.onLine === false) return;
+      if (document.visibilityState !== "visible" || navigator.onLine === false || firestoreReadWaitMs() > 0) return;
       const now = Date.now();
       if (now - lastBackgroundCheck < PASSWORD_RESET_POLL_INTERVAL_MS) return;
       lastBackgroundCheck = now;
@@ -6297,7 +6297,7 @@ export default function App() {
       window.removeEventListener("focus", checkIfDue);
       document.removeEventListener("visibilitychange", checkIfDue);
     };
-  }, [currentUser, maintenanceBlocked, passwordResetShortcutAllowed]);
+  }, [currentUser?.username, currentUser?.role, currentUser?.loginAt, maintenanceBlocked, passwordResetShortcutAllowed]);
 
   // data-password-reset-badge-cleanup-v1
   useEffect(() => {
@@ -7540,8 +7540,14 @@ export default function App() {
 
   const loadPasswordResetRequests = async (background = false) => {
     if (background && firestoreReadWaitMs() > 0) return;
-    const requests = await fetchStoredPasswordResetRequests({ background });
-    setPasswordResetRequests(requests);
+    try {
+      const requests = await fetchStoredPasswordResetRequests({ background });
+      setPasswordResetRequests(requests);
+    } catch (error) {
+      if (!background) throw error;
+      noteFirestoreReadError(error);
+      console.warn("Password reset badge refresh unavailable", error);
+    }
   };
 
   const handleApproveResetRequest = async (request: PasswordResetRequest) => {
