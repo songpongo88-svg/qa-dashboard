@@ -280,7 +280,7 @@ try {
   resetFixture();
   fixture.documents.set("qa_appeal_events/a", { event_type: "appeal_request_submitted", created_at: "2026-11-05", details: { requestId: "request-1" } });
   fixture.documents.set("qa_appeal_events/b", { event_type: "appeal_internal_message", created_at: "2026-11-05", details: { requestId: "request-1", seniorUsername: "Senior" } });
-  const inbox = await bundle("inbox", 'export {fetchAppealInboxSnapshot,clearAppealEventReadCache} from "./appealStore";', {
+  const inbox = await bundle("inbox", 'export {fetchAppealEvents,fetchAppealInboxSnapshot,clearAppealEventReadCache} from "./appealStore";', {
     dashboardRevision: `export async function fetchDashboardRevision(){const f=globalThis.__quotaControlFixture;f.probes++;return f.revision}`,
     appealCaseAvailability: 'export const checkAppealSourceCases=async rows=>rows;',
     evaluationStore: 'export const fetchStoredEvaluationsForCases=async()=>[];',
@@ -313,6 +313,19 @@ try {
   reloadedInbox.clearAppealEventReadCache();
   assert.equal(window.sessionStorage.getItem("qa-dashboard:appeal-inbox-session:v1"), null,
     "an explicit appeal mutation invalidates both memory and tab-local data");
+  inbox.clearAppealEventReadCache();
+  const beforeConcurrentAppeal = fixture.queries.length;
+  const [large, alsoLarge] = await Promise.all([
+    inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 2000, forceRefresh: true}),
+    inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 2000, forceRefresh: true}),
+  ]);
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 1, "concurrent forced recent Appeal reads share one server query");
+  assert.deepEqual(large, alsoLarge);
+  const small = await inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 1});
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 1, "smaller recent Appeal reads reuse a covering snapshot");
+  assert.equal(small.length, 1, "covering snapshot preserves requested result limit");
+  await inbox.fetchAppealEvents(["appeal_request_submitted", "appeal_request_reviewed"], {limit: 1, forceRefresh: true});
+  assert.equal(fixture.queries.length, beforeConcurrentAppeal + 2, "explicit fresh read does not reuse completed snapshot");
   console.log("PASS Inbox: revision sharing, tab-reload cache, changed revision, and explicit invalidation");
 
   window.localStorage.removeItem("qa-dashboard:firestore-display-read-backoff:v2");
