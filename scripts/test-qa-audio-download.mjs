@@ -33,7 +33,7 @@ const username="audio.qa",sessionId=username+"-12345678-1234-4123-8123-123456789
 const now=Date.now(),past=new Date(now-60000).toISOString(),future=new Date(now+60*60000).toISOString();
 const session={username,role:"Quality Assurance",status:"active",policyVersion:"qa-session-policy-2026-07-15-v1",createdAt:past,lastActivityAt:past,expiresAt:future};
 const profile={username,role:"Quality Assurance",status:"Active",displayName:"QA Fixture"};
-let control=null,sourceReads=0,logWrites=0,lastLog,failLog=false;
+let control=null,sourceReads=0,logWrites=0,lastLog,failLog=false,roleSettings=null,permissionUnavailable=false;
 const wrap=v=>Array.isArray(v)?{arrayValue:{values:v.map(wrap)}}:v&&typeof v==="object"?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,wrap(x)]))}}:typeof v==="number"?{integerValue:String(v)}:{stringValue:String(v)};
 const doc=v=>({fields:wrap(v).mapValue.fields});
 const savedFetch=globalThis.fetch;
@@ -41,6 +41,7 @@ globalThis.fetch=async(input,init={})=>{
   const url=String(input);
   if(url==="https://oauth2.googleapis.com/token")return new Response(JSON.stringify({access_token:"fixture",expires_in:3600}));
   const path=decodeURIComponent(url.split("/documents/")[1]||"");
+  if(path==="qa_role_permissions/Quality Assurance"){return new Response(JSON.stringify(roleSettings?doc(roleSettings):{}),{status:permissionUnavailable?429:roleSettings?200:404});}
   if(path==="qa_access_logs"){logWrites++;lastLog=JSON.parse(init.body);return new Response("{}",{status:failLog?429:200});}
   if(path==="qa_evaluations/fixture"){sourceReads++;return new Response(JSON.stringify(doc(row)));}
   const data=path==="qa_user_sessions/"+sessionId?session:path==="qa_user_profiles/"+username?profile:path==="qa_user_session_controls/"+username?control:null;
@@ -68,6 +69,14 @@ try{
   assert.equal((await request({},{"sec-fetch-site":"cross-site"})).status,403);
   assert.equal((await request({sessionId:"wrong"})).status,401);
   assert.equal(sourceReads,1);assert.equal(logWrites,1);
+  roleSettings={permissions:{downloadCaseAudio:false}};
+  assert.equal((await request({downloadCaseAudio:true})).status,403,"saved role setting disables audio even with a claimed client grant");
+  assert.equal(sourceReads,1);assert.equal(logWrites,1);
+  permissionUnavailable=true;
+  assert.equal((await request()).status,503,"permission source outage must fail closed");
+  permissionUnavailable=false;roleSettings={permissions:{downloadCaseAudio:true}};
+  assert.equal((await request()).status,200,"saved role setting re-enables QA audio");
+  assert.equal(sourceReads,2);assert.equal(logWrites,2);
   failLog=true;assert.equal((await request()).status,503);
   console.log("PASS actual handler: QA-only, revoked/suspended sessions denied, cross-origin rejected, server log and fail-closed quota");
 }finally{globalThis.fetch=savedFetch;}
