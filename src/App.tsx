@@ -1103,7 +1103,6 @@ const PERMISSION_KEYS: RolePermissionKey[] = [
   "viewUsageLog",
   "exportPdf",
   "generateAllCasePdf",
-  "useTeamChat",
   ...WORKSPACE_PERMISSION_KEYS as RolePermissionKey[],
   "exportAppealRawdata",
   "viewUserDirectory",
