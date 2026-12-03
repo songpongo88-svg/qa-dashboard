@@ -224,7 +224,6 @@ const PERMISSION_DEFINITIONS: Array<{
   { key: "manageTeams", label: "Manage Teams", category: "System", description: "Create team names, assign team leads, and move users between teams." },
   { key: "manageRoles", label: "Manage Roles", category: "System", description: "Create roles and edit role permissions." },
   { key: "manageMaintenance", label: "Maintenance Mode", category: "System", description: "Turn system maintenance on/off and bypass it." },
-  { key: "useTeamChat", label: "Use Team Chat", category: "System", description: "Use team chat and calls when the system-wide chat feature is enabled." },
 ];
 
 const PERMISSION_KEYS = PERMISSION_DEFINITIONS.map((item) => item.key);
@@ -5110,7 +5109,7 @@ function RoleManagementPanel({
         category = "Learning & Training";
       } else if (["viewReportCenter", "viewQaSlides", "exportPdf", "generateAllCasePdf", "downloadCaseAudio", "exportAppealRawdata"].includes(permission.key)) {
         category = "Reports & Exports";
-      } else if (["viewSchedule", "manageSchedule", "viewQaSparks", "useTeamChat"].includes(permission.key)) {
+      } else if (["viewSchedule", "manageSchedule", "viewQaSparks"].includes(permission.key)) {
         category = "Workspace & Rewards";
       } else if (["viewDashboard", "viewAgentsInOverview", "viewAllAgents", "viewSummary", "viewCoaching"].includes(permission.key)) {
         category = "Performance";
