@@ -27,6 +27,7 @@ import {
 } from "./userRoleStore";
 
 import { buildRolePermissionPatches } from "./lib/rolePermissionIsolation.mjs";
+import { defaultWorkspacePermissions, effectiveWorkspacePermission, workspacePermissionEligible, WORKSPACE_PERMISSION_KEYS } from "./lib/workspaceRolePermissions.mjs";
 
 type UserRole = string;
 type UserStatus = "Active" | "Suspended";
@@ -57,6 +58,13 @@ type RolePermissionKey =
   | "exportTrainingAttendance"
   | "viewUsageLog"
   | "exportPdf"
+  | "generateAllCasePdf"
+  | "viewReportCenter"
+  | "viewQaSlides"
+  | "viewSchedule"
+  | "manageSchedule"
+  | "viewQaSparks"
+  | "downloadCaseAudio"
   | "exportAppealRawdata"
   | "viewUserDirectory"
   | "viewAllTeams"
@@ -69,6 +77,8 @@ type RolePermissionKey =
   | "manageMaintenance"
   | "useTeamChat";
 
+// bulk-case-pdf-permission-v1
+// bulk-case-pdf-role-scopes-v2 — maintained directly in this permission catalog.
 type RolePermissions = Record<RolePermissionKey, boolean>;
 type RolePermissionMap = Record<string, RolePermissions>;
 
@@ -196,7 +206,14 @@ const PERMISSION_DEFINITIONS: Array<{
   { key: "manualUpdateTrainingAttendance", label: "Manual Training Attendance", category: "Review", description: "Manually adjust participant attendance with a reason." },
   { key: "exportTrainingAttendance", label: "Export Training Attendance", category: "Review", description: "Export attendance report including all roster members." },
   { key: "viewUsageLog", label: "View Usage Log", category: "Account", description: "Open system usage log and export logs." },
-  { key: "exportPdf", label: "Export PDF", category: "Account", description: "Generate PDF reports where available." },
+  { key: "exportPdf", label: "Export PDF / Excel", category: "Account", description: "Export reports where permitted; report data scope still applies." },
+  { key: "generateAllCasePdf", label: "Gen All Case PDF", category: "Account", description: "Generate the bulk Case Detail PDF from Dashboard." },
+  { key: "viewReportCenter", label: "View Report Center", category: "Performance", description: "Open Report Center; export requires a separate permission." },
+  { key: "viewQaSlides", label: "View QA Slides", category: "Performance", description: "Open QA Slides; export requires a separate permission." },
+  { key: "viewSchedule", label: "View SCH", category: "Performance", description: "Open the schedule workspace and sidebar summary." },
+  { key: "manageSchedule", label: "Manage SCH", category: "System", description: "Manage schedule for eligible existing manager roles." },
+  { key: "viewQaSparks", label: "Open QA Sparks", category: "Performance", description: "Open the QA Sparks page; wallet eligibility is separate." },
+  { key: "downloadCaseAudio", label: "Download Case Audio", category: "Account", description: "QA-only single and ZIP audio downloads; playback is unchanged." },
   { key: "exportAppealRawdata", label: "Export Appeal ROWDATA", category: "Account", description: "Export reviewed appeal data for RawData update." },
   { key: "viewUserDirectory", label: "View User Directory", category: "Account", description: "Open Corporate User Directory in read-only mode." },
   { key: "viewAllTeams", label: "View All Teams", category: "Account", description: "Use All Teams and open every Team Performance scope in Analytics and directory views." },
@@ -207,48 +224,103 @@ const PERMISSION_DEFINITIONS: Array<{
   { key: "manageTeams", label: "Manage Teams", category: "System", description: "Create team names, assign team leads, and move users between teams." },
   { key: "manageRoles", label: "Manage Roles", category: "System", description: "Create roles and edit role permissions." },
   { key: "manageMaintenance", label: "Maintenance Mode", category: "System", description: "Turn system maintenance on/off and bypass it." },
+  { key: "useTeamChat", label: "Use Team Chat", category: "System", description: "Use team chat and calls when the system-wide chat feature is enabled." },
 ];
 
 const PERMISSION_KEYS = PERMISSION_DEFINITIONS.map((item) => item.key);
 
 const PERMISSION_THAI_HELP: Record<RolePermissionKey, string> = {
-  viewDashboard: "อนุญาตให้เปิดหน้า Dashboard และดูภาพรวมคะแนน เกรด KPI และผลการทำงานของเคส",
-  viewAgentsInOverview: "อนุญาตให้แสดง All Agents และตัวเลือกรายชื่อ Agent ในหน้า Overview ของเดือนปัจจุบัน โดยรายชื่อที่เห็นยังอ้างอิง Scope ของ Role",
-  viewAllAgents: "อนุญาตให้เลือก All Agents และดู Agent รายบุคคลในหน้า Analytics ส่วนหน้า Overview ใช้สิทธิ์ View Agents in Overview แยกต่างหาก",
-  viewSummary: "อนุญาตให้เปิดหน้า Analytics เพื่อดูผลสรุป เปรียบเทียบ ทีม Agent และ Incentive รายสัปดาห์ รายเดือน และรายปี",
-  viewCoaching: "อนุญาตให้เปิดหน้า Coaching เพื่อดูและติดตามข้อมูลการโค้ชของพนักงาน",
-  viewAppeal: "อนุญาตให้เปิดหน้า Appeal Cases และดูข้อมูลการอุทธรณ์ของเคส",
-  submitAppeal: "อนุญาตให้ส่งคำขออุทธรณ์จากหน้า Case Detail",
-  reviewAppeals: "อนุญาตให้เปิด Appeal Review และอนุมัติหรือปฏิเสธคำขออุทธรณ์",
-  appealOverride: "อนุญาตให้เปิดสิทธิ์ยื่นอุทธรณ์ให้เคสที่หมดเวลายื่นตามปกติ",
-  viewRubric: "อนุญาตให้เปิดดูเกณฑ์และมาตรฐานการประเมิน QA",
-  manageRubric: "อนุญาตให้สร้าง แก้ไข จัดการเวอร์ชัน และสิ้นสุดการใช้งาน Rubric",
-  createEvaluation: "อนุญาตให้เปิดหน้า Evaluate และสร้างผลประเมิน QA ใหม่",
-  takePreTest: "อนุญาตให้เปิดและทำแบบทดสอบ Pre-Test ที่ได้รับมอบหมาย",
-  managePreTest: "อนุญาตให้สร้าง แก้ไข ปิดใช้งาน ลบ และแชร์ชุดข้อสอบ Pre-Test",
-  viewPreTestResults: "อนุญาตให้ดูประวัติและผลการทำแบบทดสอบ Pre-Test",
-  resetPreTestRetake: "อนุญาตให้เปิดรอบทำ Pre-Test ครั้งถัดไปโดยยังเก็บประวัติเดิมไว้",
-  exportPreTestResults: "อนุญาตให้ส่งออกผล Pre-Test เป็นไฟล์ PDF หรือ Excel",
-  viewTrainingCheckIn: "อนุญาตให้เปิดหน้า Training และดู Session ที่เปิดให้ Check-in",
-  viewTrainingAttendance: "อนุญาตให้ดูรายชื่อ สถานะเข้าอบรม และประวัติการเข้าอบรม",
-  checkInTrainingSelf: "อนุญาตให้ผู้ใช้ Check-in และ Check-out เฉพาะรายการของตนเอง",
-  manageTrainingSessions: "อนุญาตให้สร้าง แก้ไข เปิด และปิด Training Session",
-  manageTrainingRoster: "อนุญาตให้เพิ่มหรือลบรายชื่อผู้เข้าร่วม Training Session",
-  manualUpdateTrainingAttendance: "อนุญาตให้แก้ไขสถานะการเข้าอบรมด้วยตนเองพร้อมระบุเหตุผล",
-  exportTrainingAttendance: "อนุญาตให้ส่งออกรายงานการเข้าอบรมของผู้เข้าร่วมทั้งหมด",
-  viewUsageLog: "อนุญาตให้เปิด Login Log และดูประวัติการเข้าใช้งานระบบ",
-  exportPdf: "อนุญาตให้สร้างหรือดาวน์โหลดรายงาน PDF ในหน้าที่รองรับ",
-  exportAppealRawdata: "อนุญาตให้ส่งออกข้อมูล Appeal ที่ตรวจสอบแล้วสำหรับอัปเดต RawData",
-  viewUserDirectory: "อนุญาตให้ดูรายชื่อผู้ใช้และข้อมูลบัญชีในโหมดอ่านอย่างเดียว",
-  viewAllTeams: "อนุญาตให้เลือก All Teams และดู Team Performance ของทุกทีมใน Analytics รวมถึงหน้าที่มีตัวเลือก Team",
-  viewOwnTeam: "อนุญาตให้ดู Team Performance และสมาชิกเฉพาะทีมที่ผู้ใช้สังกัด เมื่อไม่ได้เปิดสิทธิ์ View All Teams",
-  qaEvaluationTarget: "อนุญาตให้ผู้ใช้ใน Role นี้ถูกเลือกเป็นผู้รับการประเมิน QA และรับแจ้งผลประเมิน",
-  resetPassword: "อนุญาตให้อนุมัติคำขอและรีเซ็ตรหัสผ่านให้ผู้ใช้งานอื่น",
-  manageUsers: "อนุญาตให้สร้างผู้ใช้ แก้ไขข้อมูลบัญชี ระงับ และเปิดใช้งานบัญชี",
-  manageTeams: "อนุญาตให้สร้างทีม กำหนดหัวหน้าทีม และย้ายผู้ใช้ระหว่างทีม",
-  manageRoles: "อนุญาตให้สร้าง แก้ไข เปิดหรือปิด Role และกำหนดสิทธิ์ของแต่ละ Role",
-  manageMaintenance: "อนุญาตให้เปิดหรือปิด Maintenance Mode และแก้ไขข้อความแจ้งผู้ใช้",
-  useTeamChat: "อนุญาตให้ใช้งาน Team Chat ข้อความส่วนตัว การส่งไฟล์ และ Call Invite",
+  viewDashboard: "เปิด QA Dashboard เพื่อดูคะแนน เคส เกรด และ KPI (หน้าเริ่มต้นของระบบ)",
+  viewAgentsInOverview: "ดูตัวเลือก Agent ใน Overview โดยระบบจำกัดขอบเขตตาม Role เดิม",
+  viewAllAgents: "เลือก All Agents หรือรายบุคคลใน Analytics ตามขอบเขต Role เดิม",
+  viewSummary: "ดูผลสรุปและเปรียบเทียบคะแนนรายสัปดาห์ เดือน ปี ทีม และ Agent",
+  viewCoaching: "เปิดหน้าติดตามการโค้ช งานที่ได้รับมอบหมายยังเปิดได้ตามเงื่อนไขเดิม",
+  viewAppeal: "ดูเคสและผลอุทธรณ์ที่มีสิทธิ์เข้าถึงตาม Role",
+  submitAppeal: "ส่งเหตุผลอุทธรณ์จาก Case Detail ภายในเวลาที่ระบบกำหนด",
+  reviewAppeals: "อนุมัติหรือปฏิเสธคำขออุทธรณ์ได้เฉพาะ Role QA; Role อื่นติดตามเคสได้ตามสิทธิ์",
+  appealOverride: "เปิดให้เคสที่หมดเวลายื่นอุทธรณ์กลับมายื่นได้",
+  viewRubric: "เปิดดูหัวข้อ เกณฑ์ และวิธีหักคะแนน QA",
+  manageRubric: "สร้าง แก้ไข และกำหนดช่วงเวลาที่ใช้เกณฑ์ประเมิน",
+  createEvaluation: "เปิด Evaluate สร้างและบันทึกผลประเมินตามเงื่อนไขของระบบ",
+  takePreTest: "ทำ Pre-Test ที่ได้รับมอบหมายและส่งคำตอบ",
+  managePreTest: "สร้าง แก้ไข แชร์ ปิดใช้งาน หรือลบชุดข้อสอบ",
+  viewPreTestResults: "ดูคะแนนและประวัติการทำ Pre-Test",
+  resetPreTestRetake: "เปิดรอบสอบครั้งถัดไปโดยไม่ลบประวัติเดิม",
+  exportPreTestResults: "ดาวน์โหลดผล Pre-Test เป็น PDF หรือ Excel",
+  viewTrainingCheckIn: "ดูรอบอบรมที่เปิดให้ลงเวลา",
+  viewTrainingAttendance: "ดูรายชื่อและสถานะเข้าอบรม",
+  checkInTrainingSelf: "เช็กอินและเช็กเอาต์เฉพาะชื่อของตนเอง",
+  manageTrainingSessions: "สร้าง แก้ไข เปิด หรือปิดรอบอบรม",
+  manageTrainingRoster: "เพิ่มหรือลบผู้เข้าร่วมในรอบอบรม",
+  manualUpdateTrainingAttendance: "แก้สถานะการเข้าอบรมพร้อมระบุเหตุผล",
+  exportTrainingAttendance: "ดาวน์โหลดรายงานการเข้าอบรมตามสิทธิ์",
+  viewUsageLog: "เปิด Login Log เพื่อดูประวัติเข้าและออกจากระบบ",
+  exportPdf: "สร้างไฟล์รายงาน PDF / Excel และสไลด์ในหน้าที่รองรับ โดยต้องมีสิทธิ์เปิดหน้านั้นด้วย",
+  generateAllCasePdf: "สร้าง PDF หลายเคสจาก Dashboard ตามเงื่อนไขและตัวกรองเดิม; Senior มี Gen My Case PDF เพิ่ม",
+  viewReportCenter: "เปิดหน้ารวมรายงาน QA; การส่งออกต้องมีสิทธิ์ Export PDF / Excel เพิ่ม",
+  viewQaSlides: "เปิดหน้าสร้างและดูตัวอย่างสไลด์; การส่งออกยังใช้สิทธิ์รายงานเดิม",
+  viewSchedule: "เปิดหน้าตารางกะและดูการ์ดกะวันนี้; ไม่รวมการแก้ไขหรืออัปโหลด",
+  manageSchedule: "อัปโหลด Excel แก้กะ/OT และส่งออกตารางกะ เฉพาะ Role ที่เป็นผู้จัดการตารางเดิม",
+  viewQaSparks: "เปิดหน้าแต้มและรางวัลใน Dashboard; ไม่เปลี่ยนสถานะบัญชีหรือสิทธิ์กระเป๋า Sparks",
+  downloadCaseAudio: "ดาวน์โหลดไฟล์เสียงทีละไฟล์ รายเคส หรือ ZIP ตามตัวกรอง เฉพาะ Role QA; การฟังเสียงไม่เปลี่ยน",
+  exportAppealRawdata: "ส่งออกผลอุทธรณ์สำหรับอัปเดต RawData",
+  viewUserDirectory: "เปิดรายชื่อผู้ใช้แบบอ่านอย่างเดียวตามขอบเขตที่ระบบกำหนด",
+  viewAllTeams: "เลือกทุกทีมและดูข้อมูลทีมตามขอบเขตที่ Role ได้รับ",
+  viewOwnTeam: "ดูข้อมูลทีมที่ตนเองสังกัด เมื่อไม่ได้เปิดดูทุกทีม",
+  qaEvaluationTarget: "ให้สมาชิก Role นี้ถูกเลือกเป็นผู้รับการประเมินและรับงานแจ้งผล",
+  resetPassword: "อนุมัติคำขอหรือรีเซ็ตรหัสผ่านตามสิทธิ์ผู้ดูแลเดิม",
+  manageUsers: "สร้าง แก้ไข เปิด หรือระงับบัญชี ตามสิทธิ์เจ้าของระบบ",
+  manageTeams: "สร้างทีม กำหนดหัวหน้าทีม และย้ายสมาชิก ตามสิทธิ์เจ้าของระบบ",
+  manageRoles: "สร้าง Role และกำหนดสิทธิ์การเข้าถึงของสมาชิกใน Role นั้น",
+  manageMaintenance: "เปิด ปิด หรือตั้งเวลาปิดปรับปรุงระบบ",
+  useTeamChat: "ใช้ Team Chat ข้อความ ไฟล์ และการโทร เมื่อระบบเปิดฟีเจอร์แชทไว้",
+};
+
+const PERMISSION_THAI_LABEL: Record<RolePermissionKey, string> = {
+  viewDashboard: "ดูแดชบอร์ด",
+  viewAgentsInOverview: "เลือกรายชื่อ Agent ใน Overview",
+  viewAllAgents: "ดู Agent ใน Analytics",
+  viewSummary: "ดู Analytics",
+  viewCoaching: "ดู Coaching",
+  viewAppeal: "ดูเคสอุทธรณ์",
+  submitAppeal: "ยื่นอุทธรณ์",
+  reviewAppeals: "พิจารณาอุทธรณ์",
+  appealOverride: "เปิดอุทธรณ์เกินเวลา",
+  viewRubric: "ดูเกณฑ์ QA",
+  manageRubric: "จัดการเกณฑ์ QA",
+  createEvaluation: "สร้างผลประเมิน QA",
+  takePreTest: "ทำแบบทดสอบ",
+  managePreTest: "จัดการชุดข้อสอบ",
+  viewPreTestResults: "ดูผลแบบทดสอบ",
+  resetPreTestRetake: "เปิดให้สอบใหม่",
+  exportPreTestResults: "ส่งออกผลแบบทดสอบ",
+  viewTrainingCheckIn: "ดูหน้าเช็กชื่ออบรม",
+  viewTrainingAttendance: "ดูประวัติอบรม",
+  checkInTrainingSelf: "ลงเวลาอบรมของตนเอง",
+  manageTrainingSessions: "จัดการรอบอบรม",
+  manageTrainingRoster: "จัดรายชื่อผู้เข้าอบรม",
+  manualUpdateTrainingAttendance: "แก้ไขการเข้าอบรม",
+  exportTrainingAttendance: "ส่งออกรายงานอบรม",
+  viewUsageLog: "ดูประวัติเข้าใช้งาน",
+  exportPdf: "ส่งออกรายงาน QA",
+  generateAllCasePdf: "รวม Case Detail เป็น PDF",
+  viewReportCenter: "เปิด Report Center",
+  viewQaSlides: "เปิด QA Slides",
+  viewSchedule: "ดูตารางกะ (SCH)",
+  manageSchedule: "จัดการตารางกะ (SCH)",
+  viewQaSparks: "เปิดหน้า QA Sparks",
+  downloadCaseAudio: "ดาวน์โหลดไฟล์เสียงเคส",
+  exportAppealRawdata: "ส่งออกข้อมูลอุทธรณ์",
+  viewUserDirectory: "ดูรายชื่อผู้ใช้",
+  viewAllTeams: "ดูทุกทีม",
+  viewOwnTeam: "ดูทีมของตนเอง",
+  qaEvaluationTarget: "เป็นผู้รับการประเมิน QA",
+  resetPassword: "รีเซ็ตรหัสผ่านผู้ใช้",
+  manageUsers: "จัดการบัญชีผู้ใช้",
+  manageTeams: "จัดการทีม",
+  manageRoles: "จัดการ Role และสิทธิ์",
+  manageMaintenance: "จัดการ Maintenance",
+  useTeamChat: "ใช้แชทและโทร",
 };
 
 const PERMISSION_CATEGORY_META: Record<string, { title: string; thai: string; description: string }> = {
@@ -276,6 +348,7 @@ const PERMISSION_CATEGORY_META: Record<string, { title: string; thai: string; de
 
 const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
   "Admin Live Chat": {
+    ...defaultWorkspacePermissions("Admin Live Chat"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -302,6 +375,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -315,6 +389,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   "Virtual Rider": {
+    ...defaultWorkspacePermissions("Virtual Rider"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -341,6 +416,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -354,6 +430,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Senior: {
+    ...defaultWorkspacePermissions("Senior"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -380,6 +457,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -393,6 +471,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Supervisor: {
+    ...defaultWorkspacePermissions("Supervisor"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -419,6 +498,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: true,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: true,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -442,6 +522,7 @@ function getDefaultRolePermissions(role: UserRole): RolePermissions {
   return {
     ...ROLE_PERMISSION_DEFAULTS["Admin Live Chat"],
     ...(ROLE_PERMISSION_DEFAULTS[normalizedRole] || {}),
+    ...defaultWorkspacePermissions(normalizedRole),
     // SKY CC is a separate head-office role, not a QA evaluation target.
     ...(normalizedRole === "SKY CC" ? { qaEvaluationTarget: false } : {}),
   };
@@ -1314,6 +1395,10 @@ export default function UserRoleAdminMockup({
 
   const updateRolePermission = (roleName: string, key: RolePermissionKey, value: boolean) => {
     const normalizedRoleName = normalizeRoleName(roleName);
+    if (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(normalizedRoleName, key)) {
+      setMessage("Role นี้ไม่มีสิทธิ์เปิดฟังก์ชันตามนโยบายเดิมของระบบ");
+      return;
+    }
     if (normalizedRoleName === "Quality Assurance" && (key === "viewUserDirectory" || key === "manageUsers" || key === "manageRoles" || key === "manageRubric" || key === "manageMaintenance")) {
       setMessage("Quality Assurance admin permissions are locked for system safety.");
       return;
@@ -4959,6 +5044,8 @@ function RoleManagementPanel({
     "Learning & Training",
     "Performance",
     "QA & Evaluation",
+    "Reports & Exports",
+    "Workspace & Rewards",
     "System",
     "User & Team",
   ] as const;
@@ -4971,6 +5058,8 @@ function RoleManagementPanel({
     "Learning & Training": { thai: "การเรียนรู้และการฝึกอบรม", icon: "✦" },
     Performance: { thai: "การจัดการผลงาน", icon: "▥" },
     "QA & Evaluation": { thai: "การประเมินคุณภาพ", icon: "★" },
+    "Reports & Exports": { thai: "รายงานและดาวน์โหลด", icon: "▤" },
+    "Workspace & Rewards": { thai: "พื้นที่ทำงานและรางวัล", icon: "◈" },
     System: { thai: "การตั้งค่าระบบ", icon: "⚙" },
     "User & Team": { thai: "ผู้ใช้และทีมงาน", icon: "◉" },
   };
@@ -5003,7 +5092,11 @@ function RoleManagementPanel({
         ].includes(permission.key)
       ) {
         category = "Learning & Training";
-      } else if (["viewDashboard", "viewAllAgents", "viewSummary", "viewCoaching"].includes(permission.key)) {
+      } else if (["viewReportCenter", "viewQaSlides", "exportPdf", "generateAllCasePdf", "downloadCaseAudio", "exportAppealRawdata"].includes(permission.key)) {
+        category = "Reports & Exports";
+      } else if (["viewSchedule", "manageSchedule", "viewQaSparks", "useTeamChat"].includes(permission.key)) {
+        category = "Workspace & Rewards";
+      } else if (["viewDashboard", "viewAgentsInOverview", "viewAllAgents", "viewSummary", "viewCoaching"].includes(permission.key)) {
         category = "Performance";
       } else if (
         [
@@ -5086,14 +5179,15 @@ function RoleManagementPanel({
   }, 0);
 
   const isPermissionLocked = (roleName: string, key: RolePermissionKey) =>
-    roleName === "Quality Assurance" &&
+    (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(roleName, key)) ||
+    (roleName === "Quality Assurance" &&
     (
       key === "viewUserDirectory" ||
       key === "manageUsers" ||
       key === "manageRoles" ||
       key === "manageRubric" ||
       key === "manageMaintenance"
-    );
+    ));
 
   useEffect(() => {
     if (!permissionToast) return;
@@ -5107,7 +5201,7 @@ function RoleManagementPanel({
     value: boolean
   ) => {
     onPermissionChange(roleName, permission.key, value);
-    setPermissionToast(`${value ? "เปิด" : "ปิด"}สิทธิ์ ${permission.label} แล้ว`);
+    setPermissionToast(`${value ? "เปิด" : "ปิด"} ${PERMISSION_THAI_LABEL[permission.key]} — ยังไม่ได้บันทึก`);
   };
 
   const resetPermissionChanges = () => {
@@ -5131,6 +5225,7 @@ function RoleManagementPanel({
         return (
           permission.label.toLowerCase().includes(normalizedPermissionSearch) ||
           permission.description.toLowerCase().includes(normalizedPermissionSearch) ||
+          PERMISSION_THAI_LABEL[permission.key].toLowerCase().includes(normalizedPermissionSearch) ||
           thaiDescription.includes(normalizedPermissionSearch)
         );
       });
@@ -5393,6 +5488,7 @@ function RoleManagementPanel({
             <div className="mt-1 text-base font-semibold text-slate-950">
               สิทธิ์ของ {selectedRole?.name || "-"}
             </div>
+            <p className="mt-1 text-xs leading-5 text-slate-500">เปิด = ใช้ฟังก์ชันได้ตามขอบเขตเดิม · ปิด = ไม่ให้ใช้ฟังก์ชัน · ล็อก = ระบบกำหนดไว้เพื่อความปลอดภัย กดบันทึกหลังแก้ไข</p>
           </div>
           <div className="flex min-w-[280px] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
             <span className="text-base text-slate-400">⌕</span>
@@ -5407,7 +5503,7 @@ function RoleManagementPanel({
 
         <div className="mt-4 space-y-4">
           {filteredCategoryEntries.map(({ category, permissions, totalCount, enabledCount }) => {
-            const expanded = Boolean(expandedCategories[category]);
+            const expanded = Boolean(normalizedPermissionSearch || expandedCategories[category]);
             return (
               <section key={category} className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
                 <button
@@ -5430,19 +5526,19 @@ function RoleManagementPanel({
                     </span>
                   </div>
                   <div className="rounded-full border border-violet-100 bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700">
-                    {totalCount} สิทธิ์
+                    เปิด {enabledCount} / {totalCount} สิทธิ์
                   </div>
                 </button>
 
                 {expanded ? (
                   <div className="space-y-3 px-4 py-4">
                     {permissions.map((permission) => {
-                      const checked = Boolean(selectedPermissions[permission.key]);
+                      const checked = WORKSPACE_PERMISSION_KEYS.includes(permission.key) ? effectiveWorkspacePermission(selectedRole?.name, permission.key, selectedPermissions) : Boolean(selectedPermissions[permission.key]);
                       const locked = selectedRole ? isPermissionLocked(selectedRole.name, permission.key) : false;
                       const thaiDescription =
                         PERMISSION_THAI_HELP[permission.key] || permission.description;
                       const toggleTooltip = locked
-                        ? "สิทธิ์นี้ถูกล็อกเพื่อความปลอดภัยของผู้ดูแลระบบ"
+                        ? (WORKSPACE_PERMISSION_KEYS.includes(permission.key) ? "Role นี้ไม่สามารถเปิดสิทธิ์นี้ตามนโยบายเดิม" : "สิทธิ์นี้ถูกล็อกเพื่อความปลอดภัยของผู้ดูแลระบบ")
                         : checked
                           ? `สิทธิ์นี้เปิดใช้งานอยู่ คลิกเพื่อปิดสิทธิ์ ${permission.label}`
                           : `สิทธิ์นี้ยังไม่เปิด คลิกเพื่อเปิดสิทธิ์ ${permission.label}`;
@@ -5453,8 +5549,9 @@ function RoleManagementPanel({
                           className="grid gap-3 rounded-[18px] border border-slate-100 bg-white px-4 py-3 lg:grid-cols-[minmax(220px,1fr)_minmax(340px,1.6fr)_150px_84px] lg:items-center"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <div className="truncate text-base font-medium text-slate-900">
-                              {permission.label}
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-slate-900">{PERMISSION_THAI_LABEL[permission.key]}</div>
+                              <div className="mt-1 text-xs text-slate-500">{permission.label}</div>
                             </div>
                             <PermissionThaiTooltip
                               label={permission.label}
@@ -5474,7 +5571,7 @@ function RoleManagementPanel({
                                   : "bg-rose-50 text-rose-600"
                               }`}
                             >
-                              {checked ? "เปิดใช้งาน" : "ยังไม่เปิดใช้งาน"}
+                              {locked ? (checked ? "ล็อก · เปิด" : "ล็อก · ปิด") : checked ? "เปิด" : "ปิด"}
                             </span>
                           </div>
 
