@@ -36,7 +36,7 @@ for(const key of WORKSPACE_PERMISSION_KEYS){
   assert.ok(ui.includes('key: "'+key+'"'),"permission switch present: "+key);
   assert.ok(ui.includes(key+': "'),"Thai description exists: "+key);
 }
-assert.match(app,/if \(WORKSPACE_PERMISSION_KEYS\.includes\(key\)\) return effectiveWorkspacePermission/);
+assert.match(app,/if \(WORKSPACE_PERMISSION_KEYS\.includes\(key\)\) return withIndividual\(effectiveWorkspacePermission/);
 assert.match(app,/const workspacePermission = WORKSPACE_PAGE_PERMISSION/);
 assert.match(app,/retainedWorkspaceAppTabs\.filter\(tab => !getTabBlockedReason\(tab\)\)/);
 assert.match(app,/getTabBlockedReason\(activeTab\) \?/);
@@ -50,7 +50,16 @@ assert.match(schedule,/if \(!canManage \|\| !month \|\| !editEntry\) return/);
 assert.match(app,/allowRawdataExport=\{appealRawdataExportAllowed\}/);
 assert.match(appeal,/allowReview && allowRawdataExport && <button/);
 assert.match(ui,/workspacePermissionEligible\(roleName, key\)/);
-assert.match(ui,/PERMISSION_THAI_LABEL\[permission\.key\]/);
+assert.match(ui,/PERMISSION_THAI_HELP\[key\]/);
+assert.match(ui,/data-permission-matrix-v6="true"/);
+assert.match(ui,/sortedRoles\.map\(role => <th/);
+assert.match(ui,/disabled=\{!editingPermissions \|\| busyPermissions\}/);
+assert.match(ui,/onCancelPermissions\(\)/);
+assert.match(ui,/role="combobox"/);
+assert.match(ui,/saveIndividualPermissions\(actor, selectedUser\.username, userSnapshot, userDraft\)/);
+assert.match(ui,/Inherit Role/);
+assert.match(app,/effectiveIndividualPermission\(user, permissions\[INDIVIDUAL_PERMISSION_CONTEXT\]/);
+assert.match(app,/if \(individual\.error\)/);
 assert.doesNotMatch(ui,/key: "useTeamChat"/,"disabled Chat/Calls must not have an editable permission switch");
 assert.match(app,/const CHAT_FEATURE_ENABLED = import\.meta\.env\.VITE_QA_TEAM_CHAT_ENABLED === "1";/);
 assert.match(app,/currentUser && CHAT_FEATURE_ENABLED && hasRolePermission\(currentUser, rolePermissions, "useTeamChat"\)/);
