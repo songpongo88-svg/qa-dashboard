@@ -4,6 +4,26 @@ export function typingReportDate(value) {
   if (!Number.isFinite(d.getTime())) return "";
   return new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 }
+// Token-level comparison for sentence rounds; the original recorded unit remains authoritative.
+export function typingDifference(expected, typed) {
+  if (expected === typed) return [];
+  if (!/\s/.test(expected) && !/\s/.test(typed)) return [];
+  if (typeof Intl.Segmenter !== "function") return [];
+  const segmenter = new Intl.Segmenter("th", {granularity:"word"});
+  const a = [...segmenter.segment(expected)].map(x=>x.segment), b = [...segmenter.segment(typed)].map(x=>x.segment);
+  if (a.length>200 || b.length>200) return [];
+  const dp=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)dp[i][j]=a[i]===b[j]?1+dp[i+1][j+1]:Math.max(dp[i+1][j],dp[i][j+1]);
+  const out=[];let i=0,j=0,left="",right="";
+  const flush=()=>{if(left||right)out.push({expected:left,typed:right});left="";right="";};
+  while(i<a.length||j<b.length){
+    if(i<a.length&&j<b.length&&a[i]===b[j]){flush();i++;j++;}
+    else if(j>=b.length||(i<a.length&&dp[i+1][j]>=dp[i][j+1]))left+=a[i++];
+    else right+=b[j++];
+  }
+  flush();return out;
+}
+
 export function buildTypingErrorReport(records, agents = [], filters = {}) {
   const normalize = value => String(value || "").trim().toLowerCase();
   const roster = new Map(agents.map(a => [normalize(a.username), a]));
