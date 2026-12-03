@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { initializeApp, getApps } from "firebase/app";
 import { collection, deleteField, doc, getDocs, getFirestore, serverTimestamp, setDoc } from "firebase/firestore";
+import { assertQaAdminWriterSafe } from "./qa-admin-writer-guard.mjs";
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY || "AIzaSyBn03smavKzc0l761okJQqCSyT0Wq022DQ",
@@ -14,6 +15,7 @@ const firebaseConfig = {
 
 const COLLECTION_NAME = "qa_signature_documents";
 const DRY_RUN = process.argv.includes("--dry-run");
+assertQaAdminWriterSafe({script:"reset-signature-documents",dryRun:DRY_RUN});
 
 function safeDocId(value) {
   return String(value || "").trim().replace(/\//g, "__").replace(/\s+/g, " ") || "unknown";
