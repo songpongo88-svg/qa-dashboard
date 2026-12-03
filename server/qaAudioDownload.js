@@ -16,9 +16,20 @@ export function decodeFirestore(value) {
 export const decodeDocument = doc => decodeFirestore({mapValue:{fields:doc?.fields || {}}});
 function part(value, fallback, max=64) {
   const clean = s(value).normalize("NFC").replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g,"-").replace(/\s+/g,"-").replace(/^[.\s-]+|[.\s-]+$/g,"");
-  return Array.from(clean || fallback).slice(0,max).join("");
+  let result="",bytes=0;
+  for(const ch of Array.from(clean || fallback).slice(0,max)){
+    const size=Buffer.byteLength(ch,"utf8");
+    if(bytes+size>max*2)break;
+    result+=ch;bytes+=size;
+  }
+  return result || fallback;
 }
 function datePart(value) {
+  // Same calendar date for Excel serial dates, without timezone shifting.
+  if(typeof value==="number" && Number.isFinite(value) && value>=30000 && value<80000) {
+    const date=new Date(Date.UTC(1899,11,30)+Math.floor(value)*86400000);
+    return date.toISOString().slice(0,10);
+  }
   const raw=s(value); let y,m,d;
   let match=raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T ])/);
   if(match){[,y,m,d]=match;}else{
@@ -78,7 +89,7 @@ export function validateSelections(selections) {
 export function buildCaseAudioManifest(row, selection) {
   if(!row || row.deleted_at || row.deletedAt || s(row.case_id || row.caseId)!==selection.caseId)abort("Case changed or no longer available",409);
   const callLogs=Array.isArray(row.call_logs)?row.call_logs:Array.isArray(row.callLogs)?row.callLogs:[];
-  const date=datePart(row.raw_data_preview?.["Case Date"] || row.audit_date || row.auditDate);
+  const date=[row.audit_date || row.auditDate, row.raw_data_preview?.["Case Date"], row.raw_data_preview?.["Audit Date"]].map(datePart).find(v=>v!=="Unknown-Date") || "Unknown-Date";
   const agent=part(row.agent_name || row.target_display_name || row.agentName,"Unknown-Agent",48);
   const caseId=part(selection.caseId,"Unknown-Case",32);
   const intent=intentPart(row.inquiry);
@@ -97,7 +108,14 @@ export function buildCaseAudioManifest(row, selection) {
     if(!source)abort("Unsupported original audio source in "+caseId,422);
     if(seen.has(source.key))continue;
     seen.add(source.key);
-    const filename=[caseId,date,intent,agent,kind,String(counts[kind]).padStart(2,"0")].join("_")+"."+extension(call);
+    const tail=[agent,kind,String(counts[kind]).padStart(2,"0")].join("_")+"."+extension(call);
+    const prefix=caseId+"_"+date+"_";
+    let fittedIntent="";
+    for(const ch of intent){
+      if(Buffer.byteLength(prefix+fittedIntent+ch+"_"+tail,"utf8")>240)break;
+      fittedIntent+=ch;
+    }
+    const filename=prefix+(fittedIntent||"Intent")+"_"+tail;
     files.push({caseId,evaluationId:selection.evaluationId,callId:id,url:source.url,filename,folder:[month,agent,caseId+"_"+intent].join("/")});
   }
   if(requested.size||!files.length)abort("Recording list changed; refresh the case",409);
