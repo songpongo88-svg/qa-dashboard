@@ -726,6 +726,7 @@ export default function AppealRequestsMockup({
   externalRequestId,
   onOpenRequestWorkspace,
   allowReview: reviewPermission = false,
+  allowRawdataExport = true,
   allowedAgentNames = null,
   seniorOptions = [],
   additionalCaseTopics = [],
@@ -737,6 +738,7 @@ export default function AppealRequestsMockup({
   externalRequestId?: string;
   onOpenRequestWorkspace?: (requestId: string, caseId: string) => void;
   allowReview?: boolean;
+  allowRawdataExport?: boolean;
   // appeal-review-workspace-tabs-v59-review
   allowedAgentNames?: string[] | null;
   seniorOptions?: { username: string; displayName: string; role?: string; agentName?: string }[];
@@ -1619,7 +1621,7 @@ export default function AppealRequestsMockup({
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => void loadRequests(true)} className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Refresh</button>
-                {allowReview && <button type="button" onClick={() => exportAppealRows(requests)} className="rounded-xl bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800">Export Appeal ROWDATA</button>}
+                {allowReview && allowRawdataExport && <button type="button" onClick={() => { if (allowReview && allowRawdataExport) exportAppealRows(requests); }} className="rounded-xl bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800">Export Appeal ROWDATA</button>}
               </div>
             </div>
 

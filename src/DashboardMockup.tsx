@@ -6167,6 +6167,7 @@ export default function DashboardMockup({
   caseFilterResetKey = 0,
   roleScopedAgentNames,
   canViewAgentsInOverview = false,
+  canDownloadCaseAudio = false,
   canViewAnalytics = false,
   reportCenter = false,
   dataRefreshKey,
@@ -6198,6 +6199,7 @@ export default function DashboardMockup({
   caseFilterResetKey?: number;
   roleScopedAgentNames?: string[];
   canViewAgentsInOverview?: boolean;
+  canDownloadCaseAudio?: boolean;
   canViewAnalytics?: boolean;
   reportCenter?: boolean;
   dataRefreshKey?: number;
@@ -9247,7 +9249,7 @@ export default function DashboardMockup({
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <QaAudioDownload user={currentUser} cases={caseExplorerCases} filter={caseRecordingFilter} />
+                        {canDownloadCaseAudio ? <QaAudioDownload user={currentUser} cases={caseExplorerCases} filter={caseRecordingFilter} /> : null}
                         {qaCanGenerateAllCasePdf && (isWeeklyCasePdfView || (isMonthlyView && selectedMonthKey !== "all")) ? (
                           <>
                             <button
@@ -9359,7 +9361,7 @@ export default function DashboardMockup({
                                     <span className={`block truncate font-semibold ${hasAppealChange ? "text-sky-900" : scorePassed ? "text-slate-900" : "text-rose-700"}`} title={intent.thai}>{intent.thai}</span>
                                     {intent.english ? <span className={`mt-1 block truncate text-[10px] font-medium ${hasAppealChange ? "text-sky-600" : scorePassed ? "text-slate-500" : "text-rose-500"}`} title={intent.english}>{intent.english}</span> : null}
                                   </span>
-                                  {caseRecordingFilter !== "none" ? <span data-case-record-column="recordings" className="min-w-0"><CaseRecordingIndicators callLogs={item.callLogs} /><QaAudioDownload user={currentUser} cases={[item]} filter={caseRecordingFilter} mode="case" /></span> : null}
+                                  {caseRecordingFilter !== "none" ? <span data-case-record-column="recordings" className="min-w-0"><CaseRecordingIndicators callLogs={item.callLogs} />{canDownloadCaseAudio ? <QaAudioDownload user={currentUser} cases={[item]} filter={caseRecordingFilter} mode="case" /> : null}</span> : null}
                                   <span data-case-record-column="score" className={`w-fit cursor-text select-text rounded-full px-2.5 py-2 font-bold tabular-nums ${scorePassed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{formatCaseScore(item.finalScore)}</span>
                                   <span data-case-record-column="grade" className={`inline-flex h-8 w-8 cursor-text select-text items-center justify-center rounded-lg border font-bold ${gradeTone(item.grade)}`}>{item.grade}</span>
                                   <span data-case-record-column="kpi-status" className={`w-fit cursor-text select-text rounded-full border px-2.5 py-1 text-[10px] font-bold ${scorePassed ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{scorePassed ? "KPI Passed" : "KPI Not Passed"}</span>

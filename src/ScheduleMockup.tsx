@@ -1020,7 +1020,7 @@ export function ScheduleSidebarCard({
   );
 }
 
-export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
+export function ScheduleMockup({ currentUser, canManagePermission = true }: { currentUser: ScheduleUser; canManagePermission?: boolean }) {
   const today = useMemo(() => bangkokToday(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const topScrollRef = useRef<HTMLDivElement>(null);
@@ -1042,7 +1042,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   const [editNote, setEditNote] = useState("");
   const [editWfh, setEditWfh] = useState(false);
   const [editWfhTouched, setEditWfhTouched] = useState(false);
-  const canManage = canManageSchedule(currentUser.role);
+  const canManage = canManageSchedule(currentUser.role) && canManagePermission;
 
   const exportCurrentSchedule = () => {
     if (!canManage || !month?.entries.length) return;
@@ -1212,6 +1212,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   const handleFile = async (file: File) => {
+    if (!canManage) return;
     setMessage("");
     try {
       const buffer = await file.arrayBuffer();
@@ -1282,7 +1283,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   const importSelected = async () => {
-    if (!selectedCandidates.length) return;
+    if (!canManage || !selectedCandidates.length) return;
     setImporting(true);
     setMessage("");
     try {
@@ -1334,7 +1335,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   const saveEdit = async () => {
-    if (!month || !editEntry) return;
+    if (!canManage || !month || !editEntry) return;
     const parsed = parseEditedShift(editShift);
     const excelBase = entryExcelBaseShift(editEntry);
     const baselineShiftCode = excelBase?.shiftCode || editEntry.excelShiftCode || editEntry.shiftCode;

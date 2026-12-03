@@ -81,13 +81,17 @@ export function qaAccessCheckPermissionPatch() {
           `${definitionAnchor}\n  { key: "manageQaAccessCheck", label: "QA Access Check - Manage", category: "Review", description: "Open QA Access Check Setup, assign or remove typing challenges, manage queues, and view all Agent history." },`
         );
 
-        const thaiHelpAnchor = '  createEvaluation: "อนุญาตให้เปิดหน้า Evaluate และสร้างผลประเมิน QA ใหม่",';
-        if (!next.includes(thaiHelpAnchor)) {
-          this.error("QA Access Check permission patch could not find Role Admin Thai help anchor.");
+        // Match the stable permission key, not the wording of the Thai description.
+        const thaiHelpAnchor = /const PERMISSION_THAI_HELP:[^\n]+\{[\s\S]*?^  createEvaluation: "[^"\n]*",/m;
+        if (!thaiHelpAnchor.test(next)) {
+          this.error("QA Access Check permission patch could not find Role Admin Thai help key.");
         }
-        next = next.replace(
-          thaiHelpAnchor,
-          `${thaiHelpAnchor}\n  manageQaAccessCheck: "อนุญาตให้เปิด Setup ของ QA Access Check เลือก Agent ส่งคำหรือประโยค จัดการ Queue ยกเลิกโจทย์ และดู History ของ Agent ทุกคน",`
+        next = next.replace(thaiHelpAnchor, match =>
+          match + '\n  manageQaAccessCheck: "จัดการโจทย์ QA Access Check คิว และประวัติ Agent",'
+        );
+        const thaiLabelAnchor = /const PERMISSION_THAI_LABEL:[^\n]+\{[\s\S]*?^  createEvaluation: "[^"\n]*",/m;
+        if (thaiLabelAnchor.test(next)) next = next.replace(thaiLabelAnchor, match =>
+          match + '\n  manageQaAccessCheck: "จัดการ QA Access Check",'
         );
 
         next = insertDefaultFalse(next, "Role Admin");
