@@ -33,7 +33,7 @@ try{
  const retryLease=await leaseQaCoreDeliveries({pool,workerId:'worker-retry',limit:5,env});
  assert.equal(retryLease.length,1);
  assert.equal((await retryQaCoreDelivery({pool,operationId:del,workerId:'worker-retry',env})).delivery_state,'ready');
- const states=(await pool.query('SELECT source_state,delivery_state,count(*)::int n FROM qa_core_replication_stage.change_outbox GROUP BY 1,2 ORDER BY 2')).rows;
+ const states=(await pool.query('SELECT source_state,delivery_state,count(*)::int n FROM qa_core_replication_stage.change_outbox WHERE operation_id=ANY($1::text[]) GROUP BY 1,2 ORDER BY 2',[[op,del]])).rows;
  assert.deepEqual(states,[{source_state:'source_confirmed',delivery_state:'delivered',n:1},{source_state:'source_confirmed',delivery_state:'ready',n:1}]);
  console.log('PASS durable outbox delivery: source proof, delete tombstone, lease, idempotent ack and retry');
 }finally{await pool.end();}
