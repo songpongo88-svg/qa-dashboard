@@ -34,7 +34,7 @@ const now=Date.now(),past=new Date(now-60000).toISOString(),future=new Date(now+
 const session={username,role:"Quality Assurance",status:"active",policyVersion:"qa-session-policy-2026-07-15-v1",createdAt:past,lastActivityAt:past,expiresAt:future};
 const profile={username,role:"Quality Assurance",status:"Active",displayName:"QA Fixture"};
 let control=null,sourceReads=0,logWrites=0,lastLog,failLog=false,roleSettings=null,permissionUnavailable=false;
-const wrap=v=>Array.isArray(v)?{arrayValue:{values:v.map(wrap)}}:v&&typeof v==="object"?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,wrap(x)]))}}:typeof v==="number"?{integerValue:String(v)}:{stringValue:String(v)};
+const wrap=v=>Array.isArray(v)?{arrayValue:{values:v.map(wrap)}}:v&&typeof v==="object"?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,wrap(x)]))}}:typeof v==="number"?{integerValue:String(v)}:typeof v==="boolean"?{booleanValue:v}:{stringValue:String(v)};
 const doc=v=>({fields:wrap(v).mapValue.fields});
 const savedFetch=globalThis.fetch;
 globalThis.fetch=async(input,init={})=>{
