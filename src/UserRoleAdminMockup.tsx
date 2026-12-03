@@ -5192,7 +5192,7 @@ function RoleManagementPanel({
   const selectedUser = users.find(user => normalizePermissionUsername(user.username) === normalizePermissionUsername(selectedUsername));
   const availableUsers = users.filter(user => (userRoleFilter === "all" || user.role === userRoleFilter) && (!userQuery.trim() || [user.username, user.displayName, user.agentName, user.role].some(value => String(value || "").toLowerCase().includes(userQuery.trim().toLowerCase()))));
   const userReady = Boolean(selectedUser && userSnapshot && normalizePermissionUsername(selectedUser.username) === userSnapshot.username && individualPermissionRoleMatches(selectedUser.role, userSnapshot.role));
-  const userEditable = Boolean(canManageIndividual && userReady && userSnapshot?.profileAvailable && userSnapshot.status === "Active" && selectedUser?.status !== "Suspended");
+  const userEditable = Boolean(canManageIndividual && userReady && userSnapshot?.profileAvailable && String(userSnapshot.status).toLowerCase() === "active" && selectedUser?.status !== "Suspended");
   const userDirtyCount = userReady ? Object.keys({ ...userSnapshot?.permissions, ...userDraft }).filter(key => userSnapshot?.permissions[key] !== userDraft[key]).length : 0;
   const busyPermissions = saving || userSaving || userLoading;
   const selectPermissionUser = (user: UserAccount) => { if (editingPermissions || busyPermissions) return; setSelectedUsername(user.username); setUserQuery(user.displayName); setUserMenuOpen(false); setUserMenuIndex(0); setUserSnapshot(null); setUserDraft({}); setUserError(""); };
