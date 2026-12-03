@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { registerTHSarabunNew } from "./THSarabunNew-jsPDF";
-import { buildTypingErrorReport, typingReportDate } from "./qaAccessTypingErrorModel.mjs";
+import { buildTypingErrorReport, typingReportDate, typingDifference } from "./qaAccessTypingErrorModel.mjs";
 import type { QaTypingChallengeHistoryRecord } from "./qaTypingChallengeHistoryStore";
 
 type Agent = {username:string; displayName?:string; agentName?:string; teamName?:string; team?:string; department?:string};
@@ -62,10 +62,19 @@ export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[]
     }
     y+=4;
   };
+  const comparison = (correct:string,typed:string|null,side:"expected"|"typed") => {
+    const original=side==="expected"?correct:typed;
+    if(original===null)return "ไม่พบข้อมูลคำที่พิมพ์จริง";
+    if(typed===null)return original||"(ว่าง)";
+    const spans=typingDifference(correct,typed);
+    if(!spans.length)return original||"(ว่าง)";
+    const excerpt=spans.map(span=>JSON.stringify(span[side])).join(" / ");
+    return (original||"(ว่าง)")+"\nจุดต่าง: "+excerpt;
+  };
   header();
   section("01 | REPORT OVERVIEW");
   note("Users: "+report.users.length+"   |   Attempts: "+report.attempts+"   |   Wrong units: "+report.errors+"   |   Recorded details: "+report.captured+"   |   Details unavailable: "+report.missing+"   |   Unique error pairs: "+report.unique);
-  note("Auto-Pass excluded: "+report.autoPassExcluded+" | Counts reflect recorded incorrect words or sentence rounds, not inferred spelling errors. Date/time is attempt completion. Multiple linked cases do not multiply counts.");
+  note("Auto-Pass excluded: "+report.autoPassExcluded+" | Counts reflect recorded incorrect words or sentence rounds, not inferred spelling errors. Sentence difference spans are comparisons only; full recorded text is retained. Date/time is attempt completion. Multiple linked cases do not multiply counts.");
   note("Source: currently loaded QA Access Check History (up to 1,500 records). A missing detail is not a zero error and cannot be reconstructed.");
   table(["Agent / Username","Team","Attempts","Wrong units","Recorded","Unavailable","Unique pairs"],[76,46,30,35,30,32,28],report.users.map(g=>[g.name+" (@"+g.username+")",g.team||"-",String(g.attempts),String(g.errors),String(g.captured),String(g.missing),String(g.pairs.length)]));
   if(!report.users.length)note("No manually typed attempts in the selected records.");
@@ -75,10 +84,10 @@ export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[]
     note(g.name+" (@"+g.username+") | Team: "+(g.team||"-")+" | Attempts: "+g.attempts+" | Wrong units: "+g.errors+" | Recorded: "+g.captured+" | Unavailable: "+g.missing);
     if(g.rows.length){
       table(["Date / Time","Case ID / History ID","Correct word / sentence","Typed word / sentence","Count","Result"],[37,51,73,73,19,24],
-        g.rows.map(r=>[dateTime(r.date),r.reference,r.correct,r.typed===null?"ไม่พบข้อมูลคำที่พิมพ์จริง":r.typed||"(ว่าง)",String(r.count),r.result]),3);
+        g.rows.map(r=>[dateTime(r.date),r.reference,comparison(r.correct,r.typed,"expected"),comparison(r.correct,r.typed,"typed"),String(r.count),r.result]),3);
     } else note("No recorded wrong units.");
     section("03 | MOST FREQUENT TYPING ERRORS");
-    if(g.pairs.length) table(["Correct word / sentence","Typed word / sentence","Count"],[125,125,27],g.pairs.map(p=>[p.correct,p.typed||"(ว่าง)",String(p.count)]),1);
+    if(g.pairs.length) table(["Correct word / sentence","Typed word / sentence","Count"],[125,125,27],g.pairs.map(p=>[comparison(p.correct,p.typed,"expected"),comparison(p.correct,p.typed,"typed"),String(p.count)]),1);
     else note("No recorded error pairs available for coaching.");
     if(g.pairs.length)note("Coaching Focus: ทบทวนคำหรือประโยคที่พิมพ์ผิดบ่อยที่สุดตามตาราง (ไม่นับข้อมูลที่ไม่มีคำผิดจริง)");
   }
