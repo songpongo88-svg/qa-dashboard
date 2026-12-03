@@ -1,4 +1,5 @@
 import { createSign } from "node:crypto";
+import { decodeDocument, getQaAudioManifest, qaAudioRole } from "./qaAudioDownload.js";
 
 const PROJECT = "qa-dashboard-b0b5d";
 const FIRESTORE = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents";
@@ -89,6 +90,14 @@ async function verifyQaSession(username, sessionId, requireAdmin) {
   if (Number.isFinite(cutoff) && Date.parse(session.createdAt) <= cutoff)
     fail("QA Dashboard session was revoked", 401, "SESSION_REVOKED");
   if (!requireAdmin) return { username, admin: false };
+  if (requireAdmin === "audio") {
+    if (!activeLegacySession(session)) fail("QA Dashboard session is inactive", 401, "SESSION_EXPIRED");
+    const profileId = String(session.username || "").trim().replace(/\//g, "__").replace(/\s+/g, " ");
+    const profile = await readDoc("qa_user_profiles/" + encodeURIComponent(profileId), token);
+    if (!profile || safeName(profile.username) !== username || !qaAudioRole(session.role) || !qaAudioRole(profile.role) || safeName(profile.status) !== "active")
+      fail("Quality Assurance role required", 403);
+    return { username, role: profile.role, audioDownload: true };
+  }
   // Match the administrator identity recognized by the Dashboard UI while
   // verifying it against the server-read profile, never client-supplied names.
   const profileDocId = String(session.username || "").trim().replace(/\//g, "__").replace(/\s+/g, " ");
@@ -124,9 +133,34 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     if (!body || typeof body !== "object") fail("INVALID_BODY", 400);
     const action = String(body.action || "");
-    if (!["list", "create", "update", "delete", "reorder"].includes(action))
+    if (!["list", "create", "update", "delete", "reorder", "qa-audio-download"].includes(action))
       fail("UNKNOWN_ACTION", 400);
     const username = safeName(body.actorUsername);
+    if (action === "qa-audio-download") {
+      const actor = await verifyQaSession(username, String(body.sessionId || ""), "audio");
+      const token = await getGoogleToken();
+      const collection = String(process.env.VITE_FIREBASE_QA_EVALUATION_COLLECTION || process.env.VITE_QA_EVALUATION_TABLE || "qa_evaluations");
+      if (!/^[a-zA-Z0-9_-]+$/.test(collection)) fail("Audio collection unavailable", 503);
+      const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+      const result = await getQaAudioManifest({
+        actor, selections: body.selections,
+        readEvaluation: async id => {
+          const response = await fetch(FIRESTORE + "/" + collection + "/" + encodeURIComponent(id), {headers,cache:"no-store",signal:AbortSignal.timeout(10000)});
+          if (response.status === 404) return null;
+          if (!response.ok) fail("Recording source unavailable", 503, "FIRESTORE_HTTP_" + response.status);
+          return decodeDocument(await response.json());
+        },
+        writeLog: async entry => {
+          const values = v => Array.isArray(v) ? {arrayValue:{values:v.map(values)}} :
+            v && typeof v === "object" ? {mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,values(x)]))}} :
+            typeof v === "number" ? {integerValue:String(v)} : {stringValue:String(v ?? "")};
+          const fields = Object.fromEntries(Object.entries(entry).map(([k,v])=>[k,values(v)]));
+          const response = await fetch(FIRESTORE + "/qa_access_logs", {method:"POST",headers,body:JSON.stringify({fields}),signal:AbortSignal.timeout(10000)});
+          if (!response.ok) fail("Download audit log unavailable",503,"FIRESTORE_HTTP_"+response.status);
+        }
+      });
+      return res.status(200).json(result);
+    }
     const actor = await verifyQaSession(username, String(body.sessionId || ""), action !== "list");
     const bridgeUrl = String(process.env.SPARKS_SUPABASE_BRIDGE_URL || "");
     const bridgeToken = String(process.env.SPARKS_SUPABASE_BRIDGE_TOKEN || "");
