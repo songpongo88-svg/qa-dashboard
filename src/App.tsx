@@ -1,5 +1,7 @@
 import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
 import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
+import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
+import { fetchIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
 import { InkLoginArtwork } from './lineDrawing/InkLogin';
@@ -160,7 +162,10 @@ type RolePermissionKey =
 
 // bulk-case-pdf-permission-v1 — declared in source to keep build/runtime keys aligned.
 type RolePermissions = Record<RolePermissionKey, boolean>;
-type RolePermissionMap = Record<string, RolePermissions>;
+// The current user override is not a Role, is never persisted in role settings,
+// and cannot collide with a custom role name.
+const INDIVIDUAL_PERMISSION_CONTEXT = Symbol("individualPermissionContext");
+type RolePermissionMap = Record<string, RolePermissions> & { [INDIVIDUAL_PERMISSION_CONTEXT]?: IndividualPermissionSnapshot };
 
 type UserAccount = {
   username: string;
@@ -1374,15 +1379,16 @@ function hasRolePermission(user: CurrentUser | null, permissions: RolePermission
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
 
+  const withIndividual = (roleValue: boolean) => effectiveIndividualPermission(user, permissions[INDIVIDUAL_PERMISSION_CONTEXT], key, roleValue);
   // Explicit workspace settings also apply to the system owner; role eligibility cannot be widened.
-  if (WORKSPACE_PERMISSION_KEYS.includes(key)) return effectiveWorkspacePermission(user.role, key, permissions[user.role]);
-  if (key === "generateAllCasePdf" || key === "exportAppealRawdata") return Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]);
+  if (WORKSPACE_PERMISSION_KEYS.includes(key)) return withIndividual(effectiveWorkspacePermission(user.role, key, permissions[user.role]));
+  if (key === "generateAllCasePdf" || key === "exportAppealRawdata") return withIndividual(Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]));
   if (key === "viewAllAgents" || key === "viewAgentsInOverview") {
     return roleHasAllAgentScope(user.role);
   }
 
-  if (user.role === "Quality Assurance" && (displayName === "songpon phothong" || username === "songpon")) return true;
-  return Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]);
+  if (user.role === "Quality Assurance" && (displayName === "songpon phothong" || username === "songpon")) return withIndividual(true);
+  return withIndividual(Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]));
 }
 
 function isUserRole(value: unknown): value is UserRole {
@@ -4029,6 +4035,8 @@ export default function App() {
   const [profileOverrides, setProfileOverrides] = useState<Record<string, UserProfileSnapshot>>({});
   const [rolePermissions, setRolePermissions] = useState<RolePermissionMap>(() => buildRolePermissionOverrides([]));
   const [accessRulesReady, setAccessRulesReady] = useState(false);
+  const [individualPermissionError, setIndividualPermissionError] = useState("");
+  const [individualPermissionRefreshing, setIndividualPermissionRefreshing] = useState(false);
   const [buildMeta, setBuildMeta] = useState<BuildMeta>(() => ({
     ...DEFAULT_BUILD_META,
     commitHash: EMBEDDED_DEPLOY_COMMIT_SHA || DEFAULT_BUILD_META.commitHash,
@@ -6083,6 +6091,9 @@ export default function App() {
   }, [currentUser]);
 
   const loadRoleOverrides = async () => {
+    // Do not infer Inherit Role from a failed authoritative individual read.
+    const actor = currentUser;
+    const individualRequest = actor ? fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "" })).catch(error => ({ snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ") })) : Promise.resolve({ snapshot: null, error: "" });
     try {
       let nextOverrides: Record<string, UserRole> = {};
       let nextProfiles: Record<string, UserProfileSnapshot> = {};
@@ -6119,9 +6130,16 @@ export default function App() {
         nextPermissions = buildRolePermissionOverrides(logs);
       }
 
+      const individual = await individualRequest;
+      if (individual.error) {
+        setIndividualPermissionError(individual.error);
+        return;
+      }
+      if (individual.snapshot) nextPermissions[INDIVIDUAL_PERMISSION_CONTEXT] = individual.snapshot;
       setRoleOverrides(nextOverrides);
       setProfileOverrides(nextProfiles);
       setRolePermissions(nextPermissions);
+      setIndividualPermissionError("");
 
       setCurrentUser((previousUser) => {
         if (!previousUser) return previousUser;
@@ -6149,9 +6167,7 @@ export default function App() {
         };
       });
     } catch {
-      setRoleOverrides({});
-      setProfileOverrides({});
-      setRolePermissions(buildRolePermissionOverrides([]));
+      setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
     }
   };
 
@@ -6228,6 +6244,7 @@ export default function App() {
     if (!currentUser) {
       setRoleOverrides({});
       setProfileOverrides({});
+      setIndividualPermissionError("");
       setAccessRulesReady(false);
       return () => {
         cancelled = true;
@@ -7794,6 +7811,10 @@ export default function App() {
         </div>
       </>
     );
+  }
+
+  if (individualPermissionError) {
+    return <div className="flex min-h-screen items-center justify-center bg-slate-50 p-5"><section className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm"><h2 className="text-lg font-semibold text-slate-900">ตรวจสอบสิทธิ์ไม่สำเร็จ</h2><p className="mt-2 text-sm text-slate-600">{individualPermissionError}</p><p className="mt-1 text-xs text-slate-500">ระบบจะไม่ใช้สิทธิ์สำรองที่อาจไม่ตรงกับการตั้งค่าปัจจุบัน</p><div className="mt-5 flex justify-center gap-2"><button type="button" disabled={individualPermissionRefreshing} onClick={async () => { setIndividualPermissionRefreshing(true); try { await loadRoleOverrides(); } finally { setIndividualPermissionRefreshing(false); setAccessRulesReady(true); } }} className="rounded-xl bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">ลองใหม่</button><button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">ออกจากระบบ</button></div></section></div>;
   }
 
   // access-rules-ready-gate-v1
