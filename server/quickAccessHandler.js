@@ -96,6 +96,16 @@ async function verifyQaSession(username, sessionId, requireAdmin) {
     const profile = await readDoc("qa_user_profiles/" + encodeURIComponent(profileId), token);
     if (!profile || safeName(profile.username) !== username || !qaAudioRole(session.role) || !qaAudioRole(profile.role) || safeName(profile.status) !== "active")
       fail("Quality Assurance role required", 403);
+    // Recheck the authoritative Role setting on every new audio export request.
+    // A missing legacy setting preserves the existing QA-only default.
+    const permissionResponse = await fetch(FIRESTORE + "/qa_role_permissions/" + encodeURIComponent("Quality Assurance"), {
+      headers: { authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(10000),
+    });
+    if (permissionResponse.status !== 404) {
+      if (!permissionResponse.ok) fail("Audio permission validation unavailable", 503, "FIRESTORE_HTTP_" + permissionResponse.status);
+      const roleSettings = decodeDocument(await permissionResponse.json());
+      if (roleSettings?.permissions?.downloadCaseAudio === false) fail("Audio download disabled for Quality Assurance", 403);
+    }
     return { username, role: profile.role, audioDownload: true };
   }
   // Match the administrator identity recognized by the Dashboard UI while
