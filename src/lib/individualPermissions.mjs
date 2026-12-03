@@ -30,7 +30,7 @@ export function validateIndividualPermissionValues(role,values) {
   return Object.fromEntries(entries.sort(([a],[b])=>a.localeCompare(b)));
 }
 export function individualPermissionValuesForUser(user,snapshot) {
-  if(!user||!snapshot||normalizePermissionUsername(user.username)!==normalizePermissionUsername(snapshot.username)||normalizePermissionRole(user.role)!==normalizePermissionRole(snapshot.role))return {};
+  if(!user||!snapshot||normalizePermissionUsername(user.username)!==normalizePermissionUsername(snapshot.username)||!individualPermissionRoleMatches(user.role,snapshot.role))return {};
   const values=snapshot.permissions;
   if(!values||typeof values!=="object"||Array.isArray(values))return {};
   return Object.fromEntries(Object.entries(values).filter(([key,value])=>typeof value==="boolean"&&canOverrideIndividualPermission(user.role,key)));
@@ -39,6 +39,10 @@ export function effectiveIndividualPermission(user,snapshot,key,roleValue) {
   const value=individualPermissionValuesForUser(user,snapshot)[key];
   return typeof value==="boolean"?value:Boolean(roleValue);
 }
+function canonicalIndividualRole(value) {
+  const role = normalizePermissionRole(value);
+  return role === "qa" ? "quality assurance" : role === "agent" ? "admin live chat" : role;
+}
 export function individualPermissionRoleMatches(currentRole,storedRole) {
-  return Boolean(currentRole&&storedRole&&normalizePermissionRole(currentRole)===normalizePermissionRole(storedRole));
+  return Boolean(currentRole&&storedRole&&canonicalIndividualRole(currentRole)===canonicalIndividualRole(storedRole));
 }
