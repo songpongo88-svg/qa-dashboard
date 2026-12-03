@@ -1377,7 +1377,7 @@ function hasRolePermission(user: CurrentUser | null, permissions: RolePermission
 
   // Explicit workspace settings also apply to the system owner; role eligibility cannot be widened.
   if (WORKSPACE_PERMISSION_KEYS.includes(key)) return effectiveWorkspacePermission(user.role, key, permissions[user.role]);
-  if (key === "generateAllCasePdf") return Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]);
+  if (key === "generateAllCasePdf" || key === "exportAppealRawdata") return Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]);
   if (key === "viewAllAgents" || key === "viewAgentsInOverview") {
     return roleHasAllAgentScope(user.role);
   }
@@ -4904,6 +4904,7 @@ export default function App() {
   const exportTrainingAttendanceAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "exportTrainingAttendance") : false;
   const trainingAttendanceAllowed = Boolean(currentUser) && (viewTrainingCheckInAllowed || viewTrainingAttendanceAllowed);
   const appealReviewActionAllowed = currentUser?.role === "Quality Assurance" && hasRolePermission(currentUser, rolePermissions, "reviewAppeals");
+  const appealRawdataExportAllowed = appealReviewActionAllowed && hasRolePermission(currentUser, rolePermissions, "exportAppealRawdata");
   // Every signed-in role can track its scoped cases. Decisions remain QA-only.
   const appealRequestsAllowed = Boolean(currentUser);
   const appealSeniorAgentNames = useMemo(() => {
@@ -8405,6 +8406,7 @@ export default function App() {
           <AppealRequestsMockup
             currentUser={currentUser}
             allowReview={appealReviewActionAllowed}
+            allowRawdataExport={appealRawdataExportAllowed}
             allowedAgentNames={appealSeniorAgentNames}
             seniorOptions={appealSeniorOptions}
             additionalCaseTopics={dashboardEffectiveCases || []}
