@@ -51,5 +51,7 @@ assert.match(app,/allowRawdataExport=\{appealRawdataExportAllowed\}/);
 assert.match(appeal,/allowReview && allowRawdataExport && <button/);
 assert.match(ui,/workspacePermissionEligible\(roleName, key\)/);
 assert.match(ui,/PERMISSION_THAI_LABEL\[permission\.key\]/);
-assert.match(ui,/key: "useTeamChat"/);
+assert.doesNotMatch(ui,/key: "useTeamChat"/,"disabled Chat/Calls must not have an editable permission switch");
+assert.match(app,/const CHAT_FEATURE_ENABLED = import\.meta\.env\.VITE_QA_TEAM_CHAT_ENABLED === "1";/);
+assert.match(app,/currentUser && CHAT_FEATURE_ENABLED && hasRolePermission\(currentUser, rolePermissions, "useTeamChat"\)/);
 console.log("PASS Role permissions: defaults, scope locks, isolated save, page/route/cache gates, schedule handlers, audio and Appeal export controls");
