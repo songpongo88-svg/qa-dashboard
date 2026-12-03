@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-03T09:30:00.000Z",
-  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release.",
+  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release. QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests. Added real generated-PDF verification and baseline Yearly diagnostic; full release tests remain enabled. Merged against Roles V6; preserved its source hashes and unrelated manual chapters. Corrected Node PDF fixture to avoid shadowing jsPDF global detection before import.",
   "contentChanged": true,
   "reviewedChapters": [
     "roles",
-    "dashboard"
+    "dashboard",
+    "qa-access-check"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -98,7 +99,7 @@
     "build/qaAccessCheckQueueVisibilityFixPatch.js": "3e9df245ec70b4adc47b2d7e2fa741b5024dcdde86b7d26dd50eb2ea109fb075",
     "build/qaAccessCheckWriteFixPatch.js": "f45267e54c23557579ef41df69975ed920088274bf4e98acbbcea656691795f0",
     "build/qaEvaluationProgressPatch.js": "83394e6448142a335e44e8e8b6d72f4f15c2ea110624ac979a198f2f8a2e7533",
-    "build/qaTypingChallengeFeaturePatch.js": "5d119ddfc08afacd2440271bf3e28419d120fb4cad510cfc73e0118fd3366047",
+    "build/qaTypingChallengeFeaturePatch.js": "e4961c9d11f13815fa343d3551e6884464fd61044b9bb537dd100b9f86ca34aa",
     "build/reportProfileLayoutPatch.js": "36647257fb233831c2f6207234ccbf15d01c34b97882e7c4d5838cf25710c301",
     "build/richTextToolbarReliabilityPatch.js": "f78bcf200e4a7505c58bab8ee4d4719d6530715dd45c1c2019e790f726016aeb",
     "build/sidebarGroupsDefaultOpenPatch.js": "5b98b5a26f67ef3806acc1b33d04fcff3fea34d91ce675ab637f14f6703b7b10",
@@ -607,7 +608,7 @@
     "src/QaAutoPassRewardCard.tsx": "014415523dbefc8fe517f85a07cddeae5cca0d9e8126e34d159b47286be1c255",
     "src/QaEvaluationProgressNotice.tsx": "5c2810176942cb4ecfdf7ee1a1345ab35c3117afc8ae5342a9a26083b96d2253",
     "src/QaTypingChallengeAdmin.tsx": "085567987673c56b265237703b573adb8be75b40cb6d338fac5f1a5dc088d7f7",
-    "src/QaTypingChallengeWorkspace.tsx": "43acca6bb86a504bc62caa5b51eb4cce96c2473d0245c60fd5f9d703e64f8b90",
+    "src/QaTypingChallengeWorkspace.tsx": "8cbfafd4e4d281d046024b84b1813461509e06432ded3bec4b4af777ff8f2c7f",
     "src/QaTypingGate.tsx": "d48434813027412cfbd0b1a68c0467b601ecf0c7d89ac0d51271f015dd2b5b29",
     "src/QuickAccessMenu.tsx": "e4dca5b15253b0704daf4866e8191d0421f65a1472a4b04429e977fb30d78c2c",
     "src/ReceiptClaimForm.tsx": "a718b991887e4c82ee4ebf15c930db1184adaee046889807d2d8fd7c792bcea6",
@@ -752,7 +753,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "4ea413474a40aa2be5fcd7e94715bb50fc9395ca788c285ab05570674208169a",
-    "src/knowledge/manual.json": "d8332e63a2d633df582de4777bde6d3e5d8a4fe19f0273ec0856a95036042095",
+    "src/knowledge/manual.json": "4696a0997b734448d04f3d7eaff08367931521ba24e0b17da190acc8309ac038",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
@@ -920,6 +921,11 @@
     "src/yearlyAgentMonthlyExport.ts": "f477f375726b80c8bd5dbd6ea8dbc68fa345a95098a63f35214f297def0a6e12",
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
-    "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37"
+    "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37",
+    ".github/workflows/qa-access-typing-error-report.yml": "b619858588718a4921f2225faa500f8e2078139afe25be095de3dcc30d452b6b",
+    "scripts/test-qa-access-typing-error-pdf.mjs": "95c7a8bc064d73ffa05da8b5c94188cb93f28773f2ee014dc96089ae29a62ace",
+    "scripts/test-qa-access-typing-error-report.mjs": "22b53bbfc559818b8ed59691be98f72967409072e3e8cc03baa1f96fbd750a38",
+    "src/qaAccessTypingErrorModel.mjs": "60aeb8f4714b70de866006660d160c304aab7edc9da159e0673420e4db7a72c2",
+    "src/qaAccessTypingErrorPdf.ts": "c8ad54c61d50cd96cf9da3dfe56928df302e623cefe827c584ba9a60eb00bb9d"
   }
 }

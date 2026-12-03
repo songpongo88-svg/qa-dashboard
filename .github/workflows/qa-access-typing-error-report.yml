@@ -1,0 +1,40 @@
+name: QA Access typing error report
+on:
+  pull_request:
+    paths:
+      - 'src/qaAccessTypingError*'
+      - 'src/QaTypingChallengeWorkspace.tsx'
+      - 'build/qaTypingChallengeFeaturePatch.js'
+      - 'scripts/test-qa-access-typing-error-report.mjs'
+      - 'scripts/test-qa-access-typing-error-pdf.mjs'
+      - '.github/workflows/qa-access-typing-error-report.yml'
+  workflow_dispatch:
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node scripts/test-qa-access-typing-error-report.mjs
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm ci
+      - run: node scripts/test-qa-access-typing-error-pdf.mjs
+      - run: npm run build
+  baseline-yearly-diagnostic:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm ci
+      - run: npm run prebuild
+      - run: npm run test:yearly-team-summary
