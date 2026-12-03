@@ -229,14 +229,30 @@ const PERMISSION_DEFINITIONS: Array<{
 
 const PERMISSION_KEYS = PERMISSION_DEFINITIONS.map((item) => item.key);
 
+// Display the existing policy for controls that are not driven by saved booleans.
+function fixedPermissionValue(roleName: string, key: RolePermissionKey): boolean | undefined {
+  const role = normalizeRoleName(roleName);
+  if (["viewDashboard", "viewAppeal", "viewUserDirectory", "submitAppeal"].includes(key)) return true;
+  if (["viewAgentsInOverview", "viewAllAgents"].includes(key)) return !["Admin Live Chat", "Admin", "damin", "Agent"].some(value => value.toLowerCase() === role.toLowerCase());
+  if (key === "reviewAppeals" && role !== "Quality Assurance") return false;
+  if (role === "Quality Assurance" && ["viewAllTeams", "viewOwnTeam", "manageUsers", "manageTeams", "manageRoles", "manageRubric", "manageMaintenance"].includes(key)) return true;
+  if (role === "Quality Assurance" && key === "qaEvaluationTarget") return false;
+  return undefined;
+}
+function displayedPermissionValue(roleName: string, key: RolePermissionKey, permissions: RolePermissions) {
+  const fixed = fixedPermissionValue(roleName, key);
+  if (typeof fixed === "boolean") return fixed;
+  return WORKSPACE_PERMISSION_KEYS.includes(key) ? effectiveWorkspacePermission(roleName, key, permissions) : Boolean(permissions[key]);
+}
+
 const PERMISSION_THAI_HELP: Record<RolePermissionKey, string> = {
-  viewDashboard: "เปิด QA Dashboard เพื่อดูคะแนน เคส เกรด และ KPI (หน้าเริ่มต้นของระบบ)",
-  viewAgentsInOverview: "ดูตัวเลือก Agent ใน Overview โดยระบบจำกัดขอบเขตตาม Role เดิม",
-  viewAllAgents: "เลือก All Agents หรือรายบุคคลใน Analytics ตามขอบเขต Role เดิม",
+  viewDashboard: "หน้าเริ่มต้นสำหรับดูคะแนน เคส เกรด และ KPI ทุก Role เปิดได้ตามขอบเขตเดิม",
+  viewAgentsInOverview: "ตัวเลือก Agent ใน Overview ถูกกำหนดตาม Role เดิม ไม่สามารถขยายขอบเขตจากสวิตช์นี้",
+  viewAllAgents: "ระบบกำหนดขอบเขต Agent ใน Analytics ตาม Role เดิม",
   viewSummary: "ดูผลสรุปและเปรียบเทียบคะแนนรายสัปดาห์ เดือน ปี ทีม และ Agent",
   viewCoaching: "เปิดหน้าติดตามการโค้ช งานที่ได้รับมอบหมายยังเปิดได้ตามเงื่อนไขเดิม",
-  viewAppeal: "ดูเคสและผลอุทธรณ์ที่มีสิทธิ์เข้าถึงตาม Role",
-  submitAppeal: "ส่งเหตุผลอุทธรณ์จาก Case Detail ภายในเวลาที่ระบบกำหนด",
+  viewAppeal: "ทุก Role เปิดดูเคสและผลอุทธรณ์ที่ตนมีสิทธิ์เข้าถึง",
+  submitAppeal: "เจ้าของเคสยื่นอุทธรณ์ได้ตามเวลาและสถานะของเคส ระบบใช้เงื่อนไขเดิม",
   reviewAppeals: "อนุมัติหรือปฏิเสธคำขออุทธรณ์ได้เฉพาะ Role QA; Role อื่นติดตามเคสได้ตามสิทธิ์",
   appealOverride: "เปิดให้เคสที่หมดเวลายื่นอุทธรณ์กลับมายื่นได้",
   viewRubric: "เปิดดูหัวข้อ เกณฑ์ และวิธีหักคะแนน QA",
@@ -263,14 +279,14 @@ const PERMISSION_THAI_HELP: Record<RolePermissionKey, string> = {
   manageSchedule: "อัปโหลด Excel แก้กะ/OT และส่งออกตารางกะ เฉพาะ Role ที่เป็นผู้จัดการตารางเดิม",
   viewQaSparks: "เปิดหน้าแต้มและรางวัลใน Dashboard; ไม่เปลี่ยนสถานะบัญชีหรือสิทธิ์กระเป๋า Sparks",
   downloadCaseAudio: "ดาวน์โหลดไฟล์เสียงทีละไฟล์ รายเคส หรือ ZIP ตามตัวกรอง เฉพาะ Role QA; การฟังเสียงไม่เปลี่ยน",
-  exportAppealRawdata: "ส่งออกผลอุทธรณ์สำหรับอัปเดต RawData",
-  viewUserDirectory: "เปิดรายชื่อผู้ใช้แบบอ่านอย่างเดียวตามขอบเขตที่ระบบกำหนด",
+  exportAppealRawdata: "ส่งออกผลอุทธรณ์สำหรับอัปเดต RawData ต้องมีสิทธิ์พิจารณาอุทธรณ์ด้วย",
+  viewUserDirectory: "ทุก Role เปิดรายชื่อผู้ใช้แบบอ่านอย่างเดียว ตามขอบเขตเดิม",
   viewAllTeams: "เลือกทุกทีมและดูข้อมูลทีมตามขอบเขตที่ Role ได้รับ",
   viewOwnTeam: "ดูข้อมูลทีมที่ตนเองสังกัด เมื่อไม่ได้เปิดดูทุกทีม",
   qaEvaluationTarget: "ให้สมาชิก Role นี้ถูกเลือกเป็นผู้รับการประเมินและรับงานแจ้งผล",
   resetPassword: "อนุมัติคำขอหรือรีเซ็ตรหัสผ่านตามสิทธิ์ผู้ดูแลเดิม",
-  manageUsers: "สร้าง แก้ไข เปิด หรือระงับบัญชี ตามสิทธิ์เจ้าของระบบ",
-  manageTeams: "สร้างทีม กำหนดหัวหน้าทีม และย้ายสมาชิก ตามสิทธิ์เจ้าของระบบ",
+  manageUsers: "เข้าถึง T&C Management; การสร้าง แก้ไข หรือระงับบัญชีจริงยังจำกัดเจ้าของระบบ",
+  manageTeams: "สร้างทีม กำหนดหัวหน้า และย้ายสมาชิก; การจัดการทีมจริงยังจำกัดเจ้าของระบบ",
   manageRoles: "สร้าง Role และกำหนดสิทธิ์การเข้าถึงของสมาชิกใน Role นั้น",
   manageMaintenance: "เปิด ปิด หรือตั้งเวลาปิดปรับปรุงระบบ",
   useTeamChat: "ใช้ Team Chat ข้อความ ไฟล์ และการโทร เมื่อระบบเปิดฟีเจอร์แชทไว้",
@@ -1395,7 +1411,7 @@ export default function UserRoleAdminMockup({
 
   const updateRolePermission = (roleName: string, key: RolePermissionKey, value: boolean) => {
     const normalizedRoleName = normalizeRoleName(roleName);
-    if (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(normalizedRoleName, key)) {
+    if (typeof fixedPermissionValue(normalizedRoleName, key) === "boolean" || (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(normalizedRoleName, key))) {
       setMessage("Role นี้ไม่มีสิทธิ์เปิดฟังก์ชันตามนโยบายเดิมของระบบ");
       return;
     }
@@ -5170,7 +5186,7 @@ function RoleManagementPanel({
 
   const activeRoleCount = sortedRoles.filter((role) => role.active).length;
   const selectedUserCount = selectedRole ? roleUserCounts[selectedRole.name] || 0 : 0;
-  const enabledPermissionCount = PERMISSION_KEYS.filter((key) => Boolean(selectedPermissions[key])).length;
+  const enabledPermissionCount = PERMISSION_KEYS.filter((key) => displayedPermissionValue(selectedRole?.name || "Admin Live Chat", key, selectedPermissions)).length;
 
   const totalDirtyCount = sortedRoles.reduce((total, role) => {
     const draft = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
@@ -5179,6 +5195,7 @@ function RoleManagementPanel({
   }, 0);
 
   const isPermissionLocked = (roleName: string, key: RolePermissionKey) =>
+    typeof fixedPermissionValue(roleName, key) === "boolean" ||
     (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(roleName, key)) ||
     (roleName === "Quality Assurance" &&
     (
@@ -5234,7 +5251,7 @@ function RoleManagementPanel({
         category,
         permissions,
         totalCount: groupedPermissions[category].length,
-        enabledCount: groupedPermissions[category].filter((permission) => Boolean(selectedPermissions[permission.key])).length,
+        enabledCount: groupedPermissions[category].filter((permission) => displayedPermissionValue(selectedRole?.name || "Admin Live Chat", permission.key, selectedPermissions)).length,
       };
     })
     .filter((entry) => !normalizedPermissionSearch || entry.permissions.length > 0);
@@ -5488,7 +5505,7 @@ function RoleManagementPanel({
             <div className="mt-1 text-base font-semibold text-slate-950">
               สิทธิ์ของ {selectedRole?.name || "-"}
             </div>
-            <p className="mt-1 text-xs leading-5 text-slate-500">เปิด = ใช้ฟังก์ชันได้ตามขอบเขตเดิม · ปิด = ไม่ให้ใช้ฟังก์ชัน · ล็อก = ระบบกำหนดไว้เพื่อความปลอดภัย กดบันทึกหลังแก้ไข</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">เปิด = ใช้ฟังก์ชันได้ตามขอบเขตเดิม · ปิด = ปิดสิทธิ์ที่ตั้งค่าได้ · ล็อก = ระบบกำหนดตาม Role หรือขั้นตอนงาน เจ้าของระบบยังมีสิทธิ์พิเศษเดิมบางรายการ กดบันทึกหลังแก้ไข</p>
           </div>
           <div className="flex min-w-[280px] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
             <span className="text-base text-slate-400">⌕</span>
@@ -5533,12 +5550,12 @@ function RoleManagementPanel({
                 {expanded ? (
                   <div className="space-y-3 px-4 py-4">
                     {permissions.map((permission) => {
-                      const checked = WORKSPACE_PERMISSION_KEYS.includes(permission.key) ? effectiveWorkspacePermission(selectedRole?.name, permission.key, selectedPermissions) : Boolean(selectedPermissions[permission.key]);
+                      const checked = displayedPermissionValue(selectedRole?.name || "Admin Live Chat", permission.key, selectedPermissions);
                       const locked = selectedRole ? isPermissionLocked(selectedRole.name, permission.key) : false;
                       const thaiDescription =
                         PERMISSION_THAI_HELP[permission.key] || permission.description;
                       const toggleTooltip = locked
-                        ? (WORKSPACE_PERMISSION_KEYS.includes(permission.key) ? "Role นี้ไม่สามารถเปิดสิทธิ์นี้ตามนโยบายเดิม" : "สิทธิ์นี้ถูกล็อกเพื่อความปลอดภัยของผู้ดูแลระบบ")
+                        ? "ระบบกำหนดสิทธิ์นี้ตามขั้นตอนงานหรือขอบเขต Role เดิม ไม่สามารถแก้จากสวิตช์"
                         : checked
                           ? `สิทธิ์นี้เปิดใช้งานอยู่ คลิกเพื่อปิดสิทธิ์ ${permission.label}`
                           : `สิทธิ์นี้ยังไม่เปิด คลิกเพื่อเปิดสิทธิ์ ${permission.label}`;
