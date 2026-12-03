@@ -28,6 +28,8 @@ import {
 
 import { buildRolePermissionPatches } from "./lib/rolePermissionIsolation.mjs";
 import { defaultWorkspacePermissions, effectiveWorkspacePermission, workspacePermissionEligible, WORKSPACE_PERMISSION_KEYS } from "./lib/workspaceRolePermissions.mjs";
+import { canOverrideIndividualPermission, individualPermissionRoleMatches, normalizePermissionUsername } from "./lib/individualPermissions.mjs";
+import { fetchIndividualPermissions, saveIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
 
 type UserRole = string;
 type UserStatus = "Active" | "Suspended";
@@ -1466,7 +1468,7 @@ export default function UserRoleAdminMockup({
     if (!permissionChanges.length) {
       setSaving(false);
       setMessage("ไม่มีรายการสิทธิ์ที่เปลี่ยนแปลง");
-      return;
+      return false;
     }
     const updatedAt = new Date().toISOString();
     const updatedBy = currentUser?.displayName || currentUser?.username || "";
@@ -1484,7 +1486,7 @@ export default function UserRoleAdminMockup({
     } catch {
       setSaving(false);
       setMessage("บันทึกสิทธิ์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
-      return;
+      return false;
     }
     // Audit only after the write succeeds, using the complete effective role
     // snapshot so existing log-based recovery remains backwards compatible.
@@ -1502,6 +1504,7 @@ export default function UserRoleAdminMockup({
     await onRolesChanged();
     setSaving(false);
     setMessage(`Saved changes for ${permissionChanges.map((item) => item.roleName).join(", ")}.`);
+    return true;
   };
 
   const saveMaintenanceMode = async (enabled: boolean, cancellation?: {startAt: string; endAt: string; cancelledAt: string}) => {
@@ -2559,6 +2562,10 @@ export default function UserRoleAdminMockup({
             </div>
             <RoleManagementPanel
               roles={roleDefinitions}
+              users={rows}
+              actor={currentUser}
+              onRefreshPermissions={onRolesChanged}
+              onCancelPermissions={() => setPermissionDrafts(rolePermissions)}
               roleUserCounts={rows.reduce((counts, row) => {
                 counts[row.effectiveRole] = (counts[row.effectiveRole] || 0) + 1;
                 return counts;
@@ -2575,7 +2582,7 @@ export default function UserRoleAdminMockup({
               permissionDrafts={permissionDrafts}
               savedPermissions={rolePermissions}
               onPermissionChange={updateRolePermission}
-              onSavePermissions={() => void saveRolePermissions()}
+              onSavePermissions={saveRolePermissions}
             />
           </div>
         ) : adminTab === "maintenance" && canManageMaintenance ? (
@@ -5016,6 +5023,10 @@ function PermissionThaiTooltip({
 
 function RoleManagementPanel({
   roles,
+  users,
+  actor,
+  onRefreshPermissions,
+  onCancelPermissions,
   roleUserCounts,
   newRoleName,
   newRoleDescription,
@@ -5032,6 +5043,10 @@ function RoleManagementPanel({
   onSavePermissions,
 }: {
   roles: RoleDefinition[];
+  users: UserAccount[];
+  actor: CurrentUser;
+  onRefreshPermissions: () => void | Promise<void>;
+  onCancelPermissions: () => void;
   roleUserCounts: Record<string, number>;
   newRoleName: string;
   newRoleDescription: string;
@@ -5045,7 +5060,7 @@ function RoleManagementPanel({
   onToggle: (role: RoleDefinition) => void;
   onDelete: (role: RoleDefinition) => void;
   onPermissionChange: (roleName: string, key: RolePermissionKey, value: boolean) => void;
-  onSavePermissions: () => void | Promise<void>;
+  onSavePermissions: () => Promise<boolean>;
 }) {
   const [selectedRoleName, setSelectedRoleName] = useState(roles[0]?.name || "");
   const [roleSearch, setRoleSearch] = useState("");
@@ -5054,6 +5069,23 @@ function RoleManagementPanel({
   const [editingRoleName, setEditingRoleName] = useState("");
   const [editingRoleDraft, setEditingRoleDraft] = useState({ name: "", description: "" });
   const [permissionToast, setPermissionToast] = useState("");
+  const [permissionMode, setPermissionMode] = useState<"role" | "user">("role");
+  const [editingPermissions, setEditingPermissions] = useState(false);
+  const [showRoleDetails, setShowRoleDetails] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [permissionStateFilter, setPermissionStateFilter] = useState("all");
+  const [selectedUsername, setSelectedUsername] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState("all");
+  const [userQuery, setUserQuery] = useState("");
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [userMenuIndex, setUserMenuIndex] = useState(0);
+  const [userSnapshot, setUserSnapshot] = useState<IndividualPermissionSnapshot | null>(null);
+  const [userDraft, setUserDraft] = useState<Record<string, boolean>>({});
+  const [userLoading, setUserLoading] = useState(false);
+  const [userSaving, setUserSaving] = useState(false);
+  const [userError, setUserError] = useState("");
+  const [userReload, setUserReload] = useState(0);
+  const canManageIndividual = actor?.role === "Quality Assurance" && normalizePermissionUsername(actor.username) === "songpon";
   const categoryOrder = [
     "Appeals",
     "Learning & Training",
@@ -5118,6 +5150,7 @@ function RoleManagementPanel({
           "viewRubric",
           "manageRubric",
           "createEvaluation",
+          "manageQaAccessCheck",
           "qaEvaluationTarget",
           "exportPdf",
           "exportAppealRawdata",
@@ -5144,7 +5177,7 @@ function RoleManagementPanel({
 
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() =>
     categoryOrder.reduce((acc, category, index) => {
-      acc[category] = index < 2;
+      acc[category] = true;
       return acc;
     }, {} as Record<string, boolean>)
   );
@@ -5156,6 +5189,24 @@ function RoleManagementPanel({
 
   const normalizedRoleSearch = roleSearch.trim().toLowerCase();
   const normalizedPermissionSearch = permissionSearch.trim().toLowerCase();
+  const selectedUser = users.find(user => normalizePermissionUsername(user.username) === normalizePermissionUsername(selectedUsername));
+  const availableUsers = users.filter(user => (userRoleFilter === "all" || user.role === userRoleFilter) && (!userQuery.trim() || [user.username, user.displayName, user.agentName, user.role].some(value => String(value || "").toLowerCase().includes(userQuery.trim().toLowerCase()))));
+  const userReady = Boolean(selectedUser && userSnapshot && normalizePermissionUsername(selectedUser.username) === userSnapshot.username && individualPermissionRoleMatches(selectedUser.role, userSnapshot.role));
+  const userEditable = Boolean(canManageIndividual && userReady && userSnapshot?.profileAvailable && userSnapshot.status === "Active" && selectedUser?.status !== "Suspended");
+  const userDirtyCount = userReady ? Object.keys({ ...userSnapshot?.permissions, ...userDraft }).filter(key => userSnapshot?.permissions[key] !== userDraft[key]).length : 0;
+  const busyPermissions = saving || userSaving || userLoading;
+  const selectPermissionUser = (user: UserAccount) => { if (editingPermissions || busyPermissions) return; setSelectedUsername(user.username); setUserQuery(user.displayName); setUserMenuOpen(false); setUserMenuIndex(0); setUserSnapshot(null); setUserDraft({}); setUserError(""); };
+  useEffect(() => {
+    if (permissionMode !== "user" || !selectedUser || !actor || !canManageIndividual) return;
+    let cancelled = false;
+    setUserLoading(true); setUserError(""); setUserSnapshot(null); setUserDraft({});
+    void fetchIndividualPermissions(actor, selectedUser.username).then(snapshot => {
+      if (cancelled) return;
+      if (normalizePermissionUsername(selectedUser.username) !== snapshot.username || !individualPermissionRoleMatches(selectedUser.role, snapshot.role)) throw new Error("Role ของผู้ใช้เปลี่ยนแล้ว กรุณาโหลดข้อมูลใหม่");
+      setUserSnapshot(snapshot); setUserDraft({ ...snapshot.permissions });
+    }).catch(error => { if (!cancelled) setUserError(String(error?.message || "โหลดสิทธิ์รายบุคคลไม่สำเร็จ")); }).finally(() => { if (!cancelled) setUserLoading(false); });
+    return () => { cancelled = true; };
+  }, [permissionMode, selectedUser?.username, selectedUser?.role, actor?.sessionId, canManageIndividual, userReload]);
 
   const visibleRoles = sortedRoles.filter((role) => {
     if (!normalizedRoleSearch) return true;
@@ -5217,81 +5268,94 @@ function RoleManagementPanel({
     value: boolean
   ) => {
     onPermissionChange(roleName, permission.key, value);
-    setPermissionToast(`${value ? "เปิด" : "ปิด"} ${PERMISSION_THAI_LABEL[permission.key]} — ยังไม่ได้บันทึก`);
+    setPermissionToast(`${value ? "เปิด" : "ปิด"} ${permission.label} — ยังไม่ได้บันทึก`);
   };
 
   const resetPermissionChanges = () => {
-    sortedRoles.forEach((role) => {
-      const draft = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
-      const saved = savedPermissions[role.name] || getDefaultRolePermissions(role.name);
-      PERMISSION_KEYS.forEach((key) => {
-        if (Boolean(draft[key]) !== Boolean(saved[key])) {
-          onPermissionChange(role.name, key, Boolean(saved[key]));
-        }
-      });
-    });
-    setPermissionToast("รีเซ็ตการเปลี่ยนแปลงสิทธิ์แล้ว");
+    onCancelPermissions();
+    setUserDraft({ ...userSnapshot?.permissions });
+    setEditingPermissions(false);
+    setUserError("");
+    setPermissionToast("ยกเลิกการแก้ไขแล้ว · ล็อกการแก้ไข");
   };
-
+  const dirtyCount = permissionMode === "role" ? totalDirtyCount : userDirtyCount;
+  const setMode = (mode: "role" | "user") => {
+    if (editingPermissions || busyPermissions || (mode === "user" && !canManageIndividual)) return;
+    setPermissionMode(mode); setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); setUserMenuOpen(false);
+  };
+  const saveChanges = async () => {
+    if (!editingPermissions || busyPermissions || !dirtyCount) return;
+    if (permissionMode === "role") {
+      try {
+        if (await onSavePermissions()) { setEditingPermissions(false); setPermissionToast("บันทึกสิทธิ์สำเร็จ · ล็อกการแก้ไข"); }
+      } catch { setPermissionToast("บันทึกไม่สำเร็จ กรุณาลองใหม่"); }
+      return;
+    }
+    if (!actor || !selectedUser || !userSnapshot || !userEditable) return;
+    setUserSaving(true); setUserError("");
+    try {
+      const updated = await saveIndividualPermissions(actor, selectedUser.username, userSnapshot, userDraft);
+      setUserSnapshot(updated); setUserDraft({ ...updated.permissions }); setEditingPermissions(false);
+      setPermissionToast("บันทึกสิทธิ์รายบุคคลสำเร็จ · ล็อกการแก้ไข");
+      if (normalizePermissionUsername(actor.username) === normalizePermissionUsername(selectedUser.username)) await onRefreshPermissions();
+    } catch (error) { setUserError(String((error as Error)?.message || "บันทึกสิทธิ์ไม่สำเร็จ")); }
+    finally { setUserSaving(false); }
+  };
+  const rolePermissionChanged = (roleName: string, key: RolePermissionKey) => {
+    const saved = savedPermissions[roleName] || getDefaultRolePermissions(roleName);
+    const draft = permissionDrafts[roleName] || getDefaultRolePermissions(roleName);
+    return Boolean(saved[key]) !== Boolean(draft[key]);
+  };
+  const userPermissionChanged = (key: RolePermissionKey) => userReady && userSnapshot?.permissions[key] !== userDraft[key];
   const filteredCategoryEntries = categoryOrder
-    .map((category) => {
-      const permissions = groupedPermissions[category].filter((permission) => {
-        if (!normalizedPermissionSearch) return true;
-        const thaiDescription = String(PERMISSION_THAI_HELP[permission.key] || "").toLowerCase();
-        return (
-          permission.label.toLowerCase().includes(normalizedPermissionSearch) ||
-          permission.description.toLowerCase().includes(normalizedPermissionSearch) ||
-          PERMISSION_THAI_LABEL[permission.key].toLowerCase().includes(normalizedPermissionSearch) ||
-          thaiDescription.includes(normalizedPermissionSearch)
-        );
+    .filter(category => categoryFilter === "all" || categoryFilter === category)
+    .map(category => {
+      const permissions = groupedPermissions[category].filter(permission => {
+        const key = permission.key;
+        const thaiDescription = String(PERMISSION_THAI_HELP[key] || "").toLowerCase();
+        const matchesSearch = !normalizedPermissionSearch || permission.label.toLowerCase().includes(normalizedPermissionSearch) || permission.description.toLowerCase().includes(normalizedPermissionSearch) || String(PERMISSION_THAI_LABEL[key] || "").toLowerCase().includes(normalizedPermissionSearch) || thaiDescription.includes(normalizedPermissionSearch);
+        if (!matchesSearch) return false;
+        if (permissionStateFilter === "changed") return permissionMode === "role" ? sortedRoles.some(role => rolePermissionChanged(role.name, key)) : userPermissionChanged(key);
+        if (permissionStateFilter === "editable") return permissionMode === "role" ? sortedRoles.some(role => role.active && !isPermissionLocked(role.name, key)) : Boolean(selectedUser && canOverrideIndividualPermission(selectedUser.role, key));
+        if (permissionStateFilter === "override") return permissionMode === "user" && typeof userDraft[key] === "boolean";
+        return true;
       });
-
-      return {
-        category,
-        permissions,
-        totalCount: groupedPermissions[category].length,
-        enabledCount: groupedPermissions[category].filter((permission) => displayedPermissionValue(selectedRole?.name || "Admin Live Chat", permission.key, selectedPermissions)).length,
-      };
-    })
-    .filter((entry) => !normalizedPermissionSearch || entry.permissions.length > 0);
+      return { category, permissions, totalCount: groupedPermissions[category].length };
+    }).filter(entry => entry.permissions.length > 0);
+  const pill = (enabled: boolean, label = enabled ? "เปิด" : "ปิด", locked = false) => (
+    <span className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${enabled ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}><span aria-hidden="true">{locked ? "🔒" : "●"}</span>{label}</span>
+  );
+  const userRoleBase = (key: RolePermissionKey) => selectedUser ? displayedPermissionValue(selectedUser.role, key, savedPermissions[selectedUser.role] || getDefaultRolePermissions(selectedUser.role)) : false;
+  const userEffectiveBase = (key: RolePermissionKey) => {
+    if (!selectedUser) return false;
+    const fixed = fixedPermissionValue(selectedUser.role, key);
+    if (typeof fixed === "boolean") return fixed;
+    if (selectedUser.role === "Quality Assurance" && normalizePermissionUsername(selectedUser.username) === "songpon" && !WORKSPACE_PERMISSION_KEYS.includes(key) && !["generateAllCasePdf", "exportAppealRawdata"].includes(key)) return true;
+    return userRoleBase(key);
+  };
+  const changeUserPermission = (key: RolePermissionKey, choice: string) => {
+    if (!editingPermissions || !userEditable || busyPermissions || !selectedUser || !canOverrideIndividualPermission(selectedUser.role, key)) return;
+    setUserDraft(old => { const next = { ...old }; if (choice === "inherit") delete next[key]; else next[key] = choice === "allow"; return next; });
+  };
 
   const canRename = selectedRole ? !selectedRole.locked && !isSystemRole(selectedRole.name) && selectedUserCount === 0 : false;
   const canToggle = selectedRole ? !selectedRole.locked && selectedUserCount === 0 : false;
   const canDelete = selectedRole ? !selectedRole.locked && selectedUserCount === 0 : false;
 
   return (
-    <div data-unsaved-changes={totalDirtyCount > 0 ? "true" : "false"} className="bg-gradient-to-br from-[#fbf7ff] via-white to-[#f3fbff] p-5">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.22em] text-violet-600">Access</div>
-          <div className="mt-1 text-[34px] font-semibold tracking-tight text-slate-950">
-            Role & Permission Management
-          </div>
-          <div className="mt-2 text-sm font-normal leading-6 text-slate-500">
-            จัดการบทบาทและสิทธิ์การเข้าถึงระบบ
-          </div>
+    <div data-permission-matrix-v6="true" data-unsaved-changes={dirtyCount > 0 ? "true" : "false"} className="min-w-0 bg-slate-50/70 p-3 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Permission mode">
+          {(["role", "user"] as const).map(mode => <button key={mode} type="button" role="tab" aria-selected={permissionMode === mode} disabled={editingPermissions || busyPermissions || (mode === "user" && !canManageIndividual)} onClick={() => setMode(mode)} className={`rounded-xl px-5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${permissionMode === mode ? "bg-violet-700 text-white" : "bg-slate-50 text-slate-700 hover:bg-violet-50"}`}>{mode === "role" ? "By Role" : "By User"}</button>)}
+          <span className="ml-1 text-xs text-slate-500">{permissionMode === "role" ? "กำหนดสิทธิ์พื้นฐานทุก Role ในตารางเดียว" : "กำหนดสิทธิ์เฉพาะ User ไม่กระทบสมาชิกคนอื่น"}</span>
         </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex min-w-[260px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <span className="text-base text-slate-400">⌕</span>
-            <input
-              value={roleSearch}
-              onChange={(event) => setRoleSearch(event.target.value)}
-              placeholder="ค้นหาบทบาท..."
-              className="w-full border-0 bg-transparent text-sm font-normal text-slate-800 outline-none placeholder:text-slate-400"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateRole((current) => !current)}
-            className="rounded-2xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-6 py-3 text-sm font-medium text-white shadow-[0_14px_30px_rgba(109,40,217,0.20)] transition hover:opacity-95"
-          >
-            ＋ สร้างบทบาท
-          </button>
-        </div>
+        {permissionMode === "role" ? <div className="flex flex-wrap gap-2">
+          <input aria-label="ค้นหา Role" disabled={editingPermissions || saving} value={roleSearch} onChange={event => setRoleSearch(event.target.value)} placeholder="ค้นหา Role..." className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" />
+          <button type="button" disabled={editingPermissions || saving} onClick={() => setShowCreateRole(current => !current)} className="rounded-xl bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">＋ สร้าง Role</button>
+        </div> : null}
       </div>
 
+      {permissionMode === "role" ? <>
       {showCreateRole ? (
         <div className="mt-4 rounded-[24px] border border-violet-100 bg-white p-5 shadow-sm">
           <div className="mb-4 text-sm font-medium text-slate-700">เพิ่มบทบาทใหม่</div>
@@ -5328,19 +5392,20 @@ function RoleManagementPanel({
         </div>
       ) : null}
 
-      <div data-role-card-text-fit-v59-fix4="true" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div data-role-card-text-fit-v59-fix4="true" className="mt-3 grid gap-2 grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
         {visibleRoles.map((role) => {
           const selected = selectedRole?.name === role.name;
           const userCount = roleUserCounts[role.name] || 0;
           const rolePermissionMap = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
-          const enabledCount = PERMISSION_KEYS.filter((key) => Boolean(rolePermissionMap[key])).length;
+          const enabledCount = PERMISSION_KEYS.filter((key) => displayedPermissionValue(role.name, key, rolePermissionMap)).length;
 
           return (
             <button
               key={role.name}
               type="button"
-              onClick={() => setSelectedRoleName(role.name)}
-              className={`min-h-[178px] rounded-[22px] border px-4 py-4 text-left transition ${
+              disabled={editingPermissions || saving}
+              onClick={() => { setSelectedRoleName(role.name); setShowRoleDetails(true); }}
+              className={`min-h-[98px] rounded-xl border px-3 py-3 text-left transition disabled:cursor-not-allowed ${
                 selected
                   ? "border-violet-300 bg-white shadow-[0_16px_34px_rgba(109,40,217,0.14)]"
                   : "border-slate-200 bg-white hover:border-violet-200 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)]"
@@ -5348,11 +5413,11 @@ function RoleManagementPanel({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-sm font-medium text-white ${roleAvatarClass(role.name)}`}>
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xs font-medium text-white ${roleAvatarClass(role.name)}`}>
                     {userInitials(role.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div title={role.name} className="min-h-10 whitespace-normal break-words text-base font-semibold leading-5 text-slate-950">{role.name}</div>
+                    <div title={role.name} className="whitespace-normal break-words text-sm font-semibold leading-5 text-slate-950">{role.name}</div>
                     <div
                       className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
                         role.active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"
@@ -5369,10 +5434,10 @@ function RoleManagementPanel({
                 ) : null}
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">ผู้ใช้</div>
-                  <div className="mt-1 text-2xl font-semibold text-slate-950">{userCount}</div>
+                  <div className="text-base font-semibold text-slate-950">{userCount}</div>
                 </div>
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">สิทธิ์ที่เปิดใช้งาน</div>
@@ -5390,7 +5455,7 @@ function RoleManagementPanel({
         ) : null}
       </div>
 
-      {selectedRole ? (
+      {selectedRole && showRoleDetails && !editingPermissions ? (
         <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
           {editingRoleName === selectedRole.name ? (
             <div className="grid gap-4 lg:grid-cols-[1fr_1.5fr_auto] lg:items-end">
@@ -5461,6 +5526,7 @@ function RoleManagementPanel({
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setShowRoleDetails(false)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">ปิดรายละเอียด</button>
                 <button
                   type="button"
                   disabled={saving}
@@ -5497,185 +5563,98 @@ function RoleManagementPanel({
         </div>
       ) : null}
 
-      <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-violet-700">Permissions</div>
-            <div className="mt-1 text-base font-semibold text-slate-950">
-              สิทธิ์ของ {selectedRole?.name || "-"}
+      </> : (
+        <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-[170px]"><span className="block text-xs font-semibold text-slate-700">Role</span><select aria-label="กรอง Role ของ User" disabled={editingPermissions || busyPermissions} value={userRoleFilter} onChange={event => { setUserRoleFilter(event.target.value); setSelectedUsername(""); setUserSnapshot(null); setUserDraft({}); setUserQuery(""); setUserMenuOpen(true); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">All Roles</option>{sortedRoles.map(role => <option key={role.name} value={role.name}>{role.name}</option>)}</select></label>
+            <div className="relative min-w-[260px] flex-1">
+              <label htmlFor="individual-permission-user" className="block text-xs font-semibold text-slate-700">Select User</label>
+              <div className="mt-1 flex overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-violet-500">
+                <input id="individual-permission-user" role="combobox" aria-expanded={userMenuOpen} aria-controls="individual-permission-user-options" disabled={editingPermissions || busyPermissions} value={userMenuOpen ? userQuery : selectedUser?.displayName || userQuery} onFocus={() => { setUserQuery(""); setUserMenuOpen(true); setUserMenuIndex(0); }} onChange={event => { setUserQuery(event.target.value); setUserMenuOpen(true); setUserMenuIndex(0); }} onBlur={() => setUserMenuOpen(false)} onKeyDown={event => { if (event.key === "Escape") setUserMenuOpen(false); else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setUserMenuOpen(true); setUserMenuIndex(old => Math.max(0, Math.min(availableUsers.length - 1, old + (event.key === "ArrowDown" ? 1 : -1)))); } else if (event.key === "Enter" && userMenuOpen && availableUsers[userMenuIndex]) { event.preventDefault(); selectPermissionUser(availableUsers[userMenuIndex]); } }} placeholder="ค้นหาชื่อหรือ Username..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none disabled:bg-slate-50" />
+                <button type="button" aria-label="เปิดรายชื่อ User" disabled={editingPermissions || busyPermissions} onMouseDown={event => event.preventDefault()} onClick={() => { setUserQuery(""); setUserMenuOpen(value => !value); setUserMenuIndex(0); }} className="px-3 text-slate-600 disabled:opacity-40">⌄</button>
+              </div>
+              {userMenuOpen && !editingPermissions ? <div id="individual-permission-user-options" role="listbox" className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">{availableUsers.length ? availableUsers.map((user, index) => <button type="button" key={user.username} role="option" aria-selected={selectedUser?.username === user.username} onMouseDown={event => event.preventDefault()} onClick={() => selectPermissionUser(user)} className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${index === userMenuIndex ? "bg-violet-50" : "hover:bg-slate-50"}`}><span className="block font-medium text-slate-900">{user.displayName}</span><span className="block text-xs text-slate-500">{user.username} · {user.role}{user.status === "Suspended" ? " · Suspended" : ""}</span></button>) : <p className="p-3 text-sm text-slate-500">ไม่พบ User</p>}</div> : null}
             </div>
-            <p className="mt-1 text-xs leading-5 text-slate-500">เปิด = ใช้ฟังก์ชันได้ตามขอบเขตเดิม · ปิด = ปิดสิทธิ์ที่ตั้งค่าได้ · ล็อก = ระบบกำหนดตาม Role หรือขั้นตอนงาน เจ้าของระบบยังมีสิทธิ์พิเศษเดิมบางรายการ กดบันทึกหลังแก้ไข</p>
+            {selectedUser ? <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2"><div className="text-sm font-semibold text-slate-900">{selectedUser.displayName}</div><div className="text-xs text-slate-600">{selectedUser.role} · {selectedUser.status || "Active"}</div></div> : null}
           </div>
-          <div className="flex min-w-[280px] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <span className="text-base text-slate-400">⌕</span>
-            <input
-              value={permissionSearch}
-              onChange={(event) => setPermissionSearch(event.target.value)}
-              placeholder="ค้นหาสิทธิ์..."
-              className="w-full border-0 bg-transparent text-sm font-normal text-slate-800 outline-none placeholder:text-slate-400"
-            />
+          <div className="mt-3 text-xs leading-5 text-slate-600">Inherit Role = ใช้สิทธิ์ตาม Role · Allow = อนุญาตเฉพาะ User · Deny = ไม่อนุญาตเฉพาะ User · สิทธิ์ที่ล็อกไม่สามารถขยายขอบเขตข้อมูลหรือเปลี่ยนสิทธิ์ผู้ดูแลได้</div>
+          {userLoading ? <div className="mt-2 text-sm text-violet-700">กำลังโหลดสิทธิ์จากระบบกลาง...</div> : null}
+          {userSnapshot?.staleRole ? <div className="mt-2 text-xs text-amber-800">Role เปลี่ยนแล้ว สิทธิ์รายบุคคลเดิมจะไม่ถูกใช้ กรุณาตรวจสอบและตั้งค่าใหม่</div> : null}
+          {userError ? <div role="alert" className="mt-2 flex items-center gap-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{userError}{!editingPermissions ? <button type="button" onClick={() => setUserReload(value => value + 1)} className="underline">โหลดใหม่</button> : null}</div> : null}
+        </section>
+      )}
+
+      <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+          <div><div className="font-semibold text-slate-900">รายการสิทธิ์การใช้งาน <span className="text-xs font-normal text-slate-500">· {PERMISSION_DEFINITIONS.length} รายการ</span></div><div className="mt-1 text-xs text-slate-500">{editingPermissions ? "Edit Mode · แก้ไขได้จนกว่าจะบันทึกหรือยกเลิก" : "View Mode · ล็อกการแก้ไข"}</div></div>
+          <div className="flex gap-2"><button type="button" onClick={() => setExpandedCategories(Object.fromEntries(categoryOrder.map(category => [category, true])))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ขยายทั้งหมด</button><button type="button" onClick={() => { setExpandedCategories(Object.fromEntries(categoryOrder.map(category => [category, false]))); setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ยุบทั้งหมด</button></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+          <input aria-label="ค้นหา Permission" list="qa-permission-matrix-options" value={permissionSearch} onChange={event => setPermissionSearch(event.target.value)} placeholder="ค้นหาหรือเลือก Permission..." className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" />
+          <datalist id="qa-permission-matrix-options">{PERMISSION_DEFINITIONS.map(permission => <option key={permission.key} value={permission.label}>{PERMISSION_THAI_HELP[permission.key]}</option>)}</datalist>
+          <select aria-label="หมวดหมู่สิทธิ์" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">ทุกหมวดหมู่</option>{categoryOrder.map(category => <option key={category} value={category}>{category}</option>)}</select>
+          <select aria-label="สถานะสิทธิ์" value={permissionStateFilter} onChange={event => setPermissionStateFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">ทุกสถานะ</option><option value="changed">เฉพาะที่แก้ไข</option><option value="editable">เฉพาะที่แก้ไขได้</option>{permissionMode === "user" ? <option value="override">เฉพาะสิทธิ์รายบุคคล</option> : null}</select>
+          <button type="button" onClick={() => { setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ล้างตัวกรอง</button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">{pill(true)} {pill(false)} <span>🔒 ล็อกตามเงื่อนไขระบบ</span><span className="rounded-md bg-violet-100 px-2 py-1 text-violet-800">ยังไม่ได้บันทึก</span></div>
+          {permissionMode === "user" ? <button type="button" disabled={!editingPermissions || !userEditable || busyPermissions} onClick={() => { if (window.confirm("คืนสิทธิ์รายบุคคลทั้งหมดตาม Role หรือไม่?")) setUserDraft({}); }} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">คืนค่าทั้งหมดตาม Role</button> : null}
+        </div>
+        {permissionMode === "user" && !userReady ? <div className="p-12 text-center text-sm text-slate-500">{userLoading ? "กำลังตรวจสอบสิทธิ์..." : "เลือก User จากรายการเพื่อดูสิทธิ์จริง"}</div> : (
+          <div className="max-h-[66vh] min-h-[220px] overflow-auto">
+            <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: permissionMode === "role" ? Math.max(1100, 525 + sortedRoles.length * 120) : 990 }}>
+              <thead className="sticky top-0 z-20"><tr className="bg-slate-200 text-slate-800">
+                <th scope="col" className="sticky left-0 z-30 w-[225px] min-w-[210px] border-b border-r border-slate-300 bg-slate-200 px-3 py-3 text-left text-xs font-semibold">Permission</th>
+                <th scope="col" className="w-[300px] min-w-[280px] border-b border-r border-slate-300 px-3 py-3 text-left text-xs font-semibold">คำอธิบาย</th>
+                {permissionMode === "role" ? sortedRoles.map(role => <th key={role.name} scope="col" title={role.name} className="min-w-[120px] border-b border-r border-slate-300 px-2 py-3 text-center text-xs font-semibold"><span className="block">{role.name}</span><span className="text-[10px] font-normal text-slate-500">{roleUserCounts[role.name] || 0} ผู้ใช้</span></th>) : ["Role Permission", "User Permission", "Effective Access"].map(label => <th key={label} scope="col" className="min-w-[145px] border-b border-r border-slate-300 px-3 py-3 text-center text-xs font-semibold">{label}</th>)}
+              </tr></thead>
+              <tbody>
+                {filteredCategoryEntries.map(({ category, permissions }) => {
+                  const expanded = Boolean(expandedCategories[category] || normalizedPermissionSearch || categoryFilter !== "all" || permissionStateFilter !== "all");
+                  return <React.Fragment key={category}>
+                    <tr><td colSpan={permissionMode === "role" ? sortedRoles.length + 2 : 5} className="border-b border-slate-200 bg-violet-50"><button type="button" aria-expanded={expanded} onClick={() => setExpandedCategories(old => ({ ...old, [category]: !expanded }))} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm font-semibold text-violet-900"><span>{expanded ? "⌄" : "›"}　{categoryMeta[category].thai} · {category}</span><span className="text-xs font-normal">{permissions.length} สิทธิ์</span></button></td></tr>
+                    {expanded ? permissions.map(permission => {
+                      const key = permission.key;
+                      const description = PERMISSION_THAI_HELP[key] || permission.description;
+                      const override = userDraft[key];
+                      const individualLocked = !selectedUser || !canOverrideIndividualPermission(selectedUser.role, key);
+                      const effective = !individualLocked && typeof override === "boolean" ? override : userEffectiveBase(key);
+                      const userChoice = override === true ? "allow" : override === false ? "deny" : "inherit";
+                      return <tr key={key} className="group bg-white hover:bg-slate-50">
+                        <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-3 text-left text-xs font-semibold text-slate-900 group-hover:bg-slate-50">{permission.label}</th>
+                        <td className="border-b border-r border-slate-200 px-3 py-3 text-xs leading-5 text-slate-600">{description}</td>
+                        {permissionMode === "role" ? sortedRoles.map(role => {
+                          const checked = displayedPermissionValue(role.name, key, permissionDrafts[role.name] || getDefaultRolePermissions(role.name));
+                          const locked = isPermissionLocked(role.name, key) || !role.active;
+                          return <td key={role.name} className={`border-b border-r border-slate-200 px-2 py-2 text-center ${rolePermissionChanged(role.name,key) ? "bg-violet-100" : ""}`}>
+                            {locked ? pill(checked, checked ? "ล็อกเปิด" : "ล็อกปิด", true) : <button type="button" role="switch" aria-label={role.name + " · " + permission.label} aria-checked={checked} disabled={!editingPermissions || busyPermissions} onClick={() => changePermission(role.name, permission, !checked)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 disabled:cursor-default ${checked ? "bg-emerald-600" : "bg-slate-400"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} /></button>}
+                          </td>;
+                        }) : <>
+                          <td className="border-b border-r border-slate-200 p-2 text-center">{pill(userRoleBase(key))}</td>
+                          <td className={`border-b border-r border-slate-200 p-2 text-center ${userPermissionChanged(key) ? "bg-violet-100" : ""}`}>
+                            {individualLocked ? pill(userEffectiveBase(key), userEffectiveBase(key) ? "ล็อกเปิด" : "ล็อกปิด", true) : <span className={`relative inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${override === true ? "bg-emerald-50 text-emerald-800" : override === false ? "bg-rose-50 text-rose-800" : "bg-slate-100 text-slate-600"} ${editingPermissions && userEditable ? "ring-1 ring-violet-300" : ""}`}><span aria-hidden="true">●</span>{override === true ? "Allow" : override === false ? "Deny" : "Inherit Role"}{editingPermissions && userEditable ? <><span aria-hidden="true">⌄</span><select aria-label={permission.label + " · " + selectedUser?.displayName} disabled={busyPermissions} value={userChoice} onChange={event => changeUserPermission(key,event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"><option value="inherit">Inherit Role</option><option value="allow">Allow</option><option value="deny">Deny</option></select></> : null}</span>}
+                          </td>
+                          <td className="border-b border-r border-slate-200 p-2 text-center">{pill(effective)}<span className="mt-1 block text-[10px] text-slate-500">{individualLocked ? "ระบบกำหนด" : typeof override === "boolean" ? "เฉพาะ User" : "ตาม Role"}</span></td>
+                        </>}
+                      </tr>;
+                    }) : null}
+                  </React.Fragment>;
+                })}
+                {!filteredCategoryEntries.length ? <tr><td colSpan={permissionMode === "role" ? sortedRoles.length + 2 : 5} className="p-10 text-center text-sm text-slate-500">ไม่พบสิทธิ์ที่ตรงกับตัวกรอง</td></tr> : null}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2 text-xs text-slate-500"><span>ตรงตัวกรอง {filteredCategoryEntries.reduce((sum, entry) => sum + entry.permissions.length, 0)} จาก {PERMISSION_DEFINITIONS.length} รายการ</span><span>สิทธิ์ที่ล็อกไม่สามารถแก้ไขได้ · สิทธิ์รายบุคคลมีผลเมื่อโหลดข้อมูลสิทธิ์ใหม่</span></div>
+      </section>
 
-        <div className="mt-4 space-y-4">
-          {filteredCategoryEntries.map(({ category, permissions, totalCount, enabledCount }) => {
-            const expanded = Boolean(normalizedPermissionSearch || expandedCategories[category]);
-            return (
-              <section key={category} className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedCategories((current) => ({
-                      ...current,
-                      [category]: !expanded,
-                    }))
-                  }
-                  className="flex w-full items-center justify-between gap-4 bg-slate-50/70 px-5 py-4 text-left transition hover:bg-slate-50"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium text-slate-600">
-                      {expanded ? "⌄" : "›"}
-                    </span>
-                    <span className="text-xl font-semibold text-violet-700">{category}</span>
-                    <span className="text-sm font-normal text-slate-500">
-                      ({categoryMeta[category].thai})
-                    </span>
-                  </div>
-                  <div className="rounded-full border border-violet-100 bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700">
-                    เปิด {enabledCount} / {totalCount} สิทธิ์
-                  </div>
-                </button>
-
-                {expanded ? (
-                  <div className="space-y-3 px-4 py-4">
-                    {permissions.map((permission) => {
-                      const checked = displayedPermissionValue(selectedRole?.name || "Admin Live Chat", permission.key, selectedPermissions);
-                      const locked = selectedRole ? isPermissionLocked(selectedRole.name, permission.key) : false;
-                      const thaiDescription =
-                        PERMISSION_THAI_HELP[permission.key] || permission.description;
-                      const toggleTooltip = locked
-                        ? "ระบบกำหนดสิทธิ์นี้ตามขั้นตอนงานหรือขอบเขต Role เดิม ไม่สามารถแก้จากสวิตช์"
-                        : checked
-                          ? `สิทธิ์นี้เปิดใช้งานอยู่ คลิกเพื่อปิดสิทธิ์ ${permission.label}`
-                          : `สิทธิ์นี้ยังไม่เปิด คลิกเพื่อเปิดสิทธิ์ ${permission.label}`;
-
-                      return (
-                        <div
-                          key={permission.key}
-                          className="grid gap-3 rounded-[18px] border border-slate-100 bg-white px-4 py-3 lg:grid-cols-[minmax(220px,1fr)_minmax(340px,1.6fr)_150px_84px] lg:items-center"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-slate-900">{PERMISSION_THAI_LABEL[permission.key]}</div>
-                              <div className="mt-1 text-xs text-slate-500">{permission.label}</div>
-                            </div>
-                            <PermissionThaiTooltip
-                              label={permission.label}
-                              description={thaiDescription}
-                            />
-                          </div>
-
-                          <div className="text-sm font-normal leading-6 text-slate-500">
-                            {thaiDescription}
-                          </div>
-
-                          <div className="flex justify-start lg:justify-center">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                                checked
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-rose-50 text-rose-600"
-                              }`}
-                            >
-                              {locked ? (checked ? "ล็อก · เปิด" : "ล็อก · ปิด") : checked ? "เปิด" : "ปิด"}
-                            </span>
-                          </div>
-
-                          <label
-                            title={toggleTooltip}
-                            className={`group relative inline-flex items-center justify-end ${
-                              locked || saving ? "cursor-not-allowed" : "cursor-pointer"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={saving || locked}
-                              onChange={(event) => selectedRole && changePermission(selectedRole.name, permission, event.target.checked)}
-                              className="peer sr-only"
-                            />
-                            <span
-                              className={`relative h-7 w-12 rounded-full border transition ${
-                                checked
-                                  ? "border-violet-500 bg-violet-600"
-                                  : "border-slate-200 bg-slate-200"
-                              } ${saving || locked ? "opacity-60" : ""}`}
-                            >
-                              <span
-                                className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition ${
-                                  checked ? "left-6" : "left-1"
-                                }`}
-                              />
-                            </span>
-                            <span className="pointer-events-none absolute right-0 top-full z-[60] mt-2 hidden w-64 rounded-xl bg-slate-950 px-3 py-2.5 text-left text-xs font-normal leading-5 text-white shadow-[0_16px_38px_rgba(15,23,42,0.30)] group-hover:block">
-                              {toggleTooltip}
-                              <span className="absolute -top-1.5 right-5 h-3 w-3 rotate-45 bg-slate-950" />
-                            </span>
-                          </label>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </section>
-            );
-          })}
-
-          {!filteredCategoryEntries.length ? (
-            <div className="rounded-[20px] border border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center text-sm font-medium text-slate-500">
-              ไม่พบสิทธิ์ที่ค้นหา
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="sticky bottom-3 z-30 mt-4 flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_18px_50px_rgba(15,23,42,0.16)] backdrop-blur md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-violet-50 text-lg text-violet-700">
-            ◌
-          </span>
-          <div>
-            <div className={`text-base font-medium ${totalDirtyCount ? "text-violet-700" : "text-emerald-700"}`}>
-              {totalDirtyCount
-                ? `มีการเปลี่ยนแปลงสิทธิ์ ${totalDirtyCount} รายการ`
-                : "บันทึกสิทธิ์เป็นข้อมูลล่าสุดแล้ว"}
-            </div>
-            <div className="mt-0.5 text-sm font-normal text-slate-500">
-              การเปิดหรือปิดสิทธิ์จะมีผลเมื่อกดบันทึกการเปลี่ยนแปลง
-            </div>
-          </div>
-        </div>
-
-        <div className="flex gap-3">
-          <button
-            type="button"
-            disabled={saving || totalDirtyCount === 0}
-            onClick={resetPermissionChanges}
-            className="rounded-xl border border-violet-200 bg-white px-5 py-2.5 text-sm font-medium text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            รีเซ็ตการเปลี่ยนแปลง
-          </button>
-          <button
-            type="button"
-            disabled={saving || totalDirtyCount === 0}
-            onClick={() => {
-              setPermissionToast("กำลังบันทึกการเปลี่ยนแปลงสิทธิ์...");
-              void onSavePermissions();
-            }}
-            className="rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300"
-          >
-            {saving ? "Saving..." : "บันทึกการเปลี่ยนแปลง"}
-          </button>
+      <div className="sticky bottom-2 z-30 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+        <div><div className="text-sm font-semibold text-slate-900">{dirtyCount ? `มีการเปลี่ยนแปลง ${dirtyCount} รายการ` : editingPermissions ? "Edit Mode · ยังไม่มีการเปลี่ยนแปลง" : "View Mode · ล็อกการแก้ไข"}</div><div className="text-xs text-slate-500">การเปลี่ยนสิทธิ์มีผลเมื่อบันทึกสำเร็จ ไม่เปลี่ยน Role ของผู้ใช้</div></div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!editingPermissions ? <button type="button" disabled={busyPermissions || (permissionMode === "user" && !userEditable)} onClick={() => { setShowCreateRole(false); setEditingRoleName(""); setShowRoleDetails(false); setUserMenuOpen(false); setEditingPermissions(true); }} className="rounded-xl bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Edit Permissions</button> : <>
+            <button type="button" disabled={busyPermissions} onClick={resetPermissionChanges} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium disabled:opacity-40">Cancel</button>
+            <button type="button" disabled={busyPermissions || !dirtyCount} onClick={() => void saveChanges()} className="rounded-xl bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving || userSaving ? "Saving..." : "Save Changes"}</button>
+          </>}
         </div>
       </div>
 
