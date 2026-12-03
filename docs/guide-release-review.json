@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-03T09:30:00.000Z",
-  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release. QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests. Added real generated-PDF verification and baseline Yearly diagnostic; full release tests remain enabled. Merged against Roles V6; preserved its source hashes and unrelated manual chapters.",
+  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release. QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests. Added real generated-PDF verification and baseline Yearly diagnostic; full release tests remain enabled. Merged against Roles V6; preserved its source hashes and unrelated manual chapters. Corrected Node PDF fixture to avoid shadowing jsPDF global detection before import.",
   "contentChanged": true,
   "reviewedChapters": [
     "roles",
@@ -923,7 +923,7 @@
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
     "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37",
     ".github/workflows/qa-access-typing-error-report.yml": "b619858588718a4921f2225faa500f8e2078139afe25be095de3dcc30d452b6b",
-    "scripts/test-qa-access-typing-error-pdf.mjs": "84b826c6c4cd6ce0bb37f70134c92b80cf71bfbda7e85852538e47075a87de54",
+    "scripts/test-qa-access-typing-error-pdf.mjs": "95c7a8bc064d73ffa05da8b5c94188cb93f28773f2ee014dc96089ae29a62ace",
     "scripts/test-qa-access-typing-error-report.mjs": "22b53bbfc559818b8ed59691be98f72967409072e3e8cc03baa1f96fbd750a38",
     "src/qaAccessTypingErrorModel.mjs": "60aeb8f4714b70de866006660d160c304aab7edc9da159e0673420e4db7a72c2",
     "src/qaAccessTypingErrorPdf.ts": "c8ad54c61d50cd96cf9da3dfe56928df302e623cefe827c584ba9a60eb00bb9d"

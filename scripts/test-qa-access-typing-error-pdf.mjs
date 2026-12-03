@@ -10,7 +10,6 @@ const tmp = await fs.mkdtemp(path.join(root, ".qa-access-pdf-"));
 const captured = [];
 const alerts = [];
 globalThis.__qaAccessPdfFixture = captured;
-globalThis.window = { alert: message => alerts.push(message) };
 try {
   const outfile = path.join(tmp, "report.mjs");
   await build({
@@ -55,6 +54,7 @@ try {
   const text=pages.join(" ").replace(/\s+/g," ");
   for(const expected of ["TYPING ERROR ANALYSIS","REPORT OVERVIEW","Agent Alice","AA350001","AA350002","AA350003","correct","corect","old-record","MOST FREQUENT TYPING ERRORS","Auto-Pass excluded: 1","Wrong units: 5","Recorded details: 3","Details unavailable: 2"]) assert.ok(text.includes(expected),expected);
   for(const excluded of ["Agent Bob","AA888888","AA999999"]) assert.ok(!text.includes(excluded),excluded);
+  globalThis.window = { alert: message => alerts.push(message) };
   downloadTypingErrorPdf(records,agents,"No match",{start:"2026-12-04"});
   assert.equal(captured.length,1);
   assert.equal(alerts.length,1);
