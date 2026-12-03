@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-03T09:45:00.000Z",
-  "reason": "QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required.",
+  "reason": "QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-access-check"
@@ -23,7 +23,7 @@
     ".github/workflows/fix-appeal-submit-fallback.yml": "0631240497880c45c648ec3252780206de2c0f31db0870f2403b2cac3e13e4b8",
     ".github/workflows/maintenance-cancellation-review.yml": "3c32c7f4be963549948fbde436d67aeb4af7de7e01b5fc4c66db15ea5280cca6",
     ".github/workflows/mining-regression.yml": "3e2198bf38f89a91a88aeb4b89f43b29f7a99b5ca6ed48d62ca20a7fd33053f2",
-    ".github/workflows/qa-access-typing-error-report.yml": "c1a863d03ac9d475dd3b6fdfac2e3a5444ca05e6de28212d75f25b992317e4f9",
+    ".github/workflows/qa-access-typing-error-report.yml": "3b26652c890017fab2b2b9b1bf094e1d9279472bb994309a8f17287cd58a5dd8",
     ".github/workflows/qa-firestore-read-budget.yml": "a22f2b17b76607d55c64aac60ed172ff6ffcd44f870ecf9a192c2a9398af55c4",
     ".github/workflows/sch-dynamic-shift-review.yml": "bb4a6dd2fbc56eb3c15944340a8dfe5f7855b896f4abd0833567d2e3d385c000",
     ".github/workflows/sparks-preview-guide-review.yml": "e0a45ce278a21b30f5adbb44991223b7a2ff48e7a03a7956499ed79f22d74214",
