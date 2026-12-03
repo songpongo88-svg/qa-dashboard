@@ -18,6 +18,7 @@ on:
       - "scripts/test-qa-trusted-mutation-gateway.mjs"
       - "scripts/test-qa-local-failback-outbox-integration.mjs"
       - "scripts/test-qa-quota-outage-e2e-stage.mjs"
+      - "docs/qa-failover-current-status.md"
       - "scripts/Invoke-QA-Failover-Windows-Preflight.ps1"
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"

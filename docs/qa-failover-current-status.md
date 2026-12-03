@@ -48,3 +48,12 @@ existing DPAPI-protected local PostgreSQL credential and never prints it.
 - The transaction verified standby mode `disabled`, `write_frozen=true`, an unapproved authoritative snapshot, an expired transient record and source absence before deletion. It rolled back on any mismatch.
 - Post-transaction path parity for the 11 staged collections is 2,769 authoritative paths, zero missing and zero extra. The evidence row remains reversible and is inaccessible to `PUBLIC`.
 - This closes only the identified stale transient path. It does not certify general hard-delete replication; all-writer interception and durable delete events remain required before failover.
+
+## 3 December 2026 — fenced delivery and replay staging checkpoint
+
+- The 36 additional writer candidates are classified deterministically as 28 runtime writers and 8 admin/build writers. Direct admin Firestore execution is fail-closed; this classification is not yet proof that all 28 runtime writers are routed through the gateway.
+- A private authority fence now defaults to source-only and requires writer, parity, authentication, Storage, delete and replay gates before local authority. Epoch and expiring lease checks reject stale or split-brain local writes; `failback_draining` rejects new mutations.
+- The Source→Local outbox now requires independent source confirmation, including a verified tombstone for deletes, before delivery. Delivery uses bounded `SKIP LOCKED` leases, signed receipts, idempotent acknowledgement and retry backoff.
+- A separate Local→Source failback outbox now durably records locally authoritative mutations. Its PostgreSQL 17 integration test proves idempotent staging, bounded leases, signed source replay acknowledgement and duplicate-ack safety.
+- A no-network outage-stage test exercised evaluation save, appeal submission, report creation and progress deletion under local authority with zero source writes, then verified idempotent retries and write blocking during failback drain. This is a server orchestration proof, not production browser E2E.
+- The Trusted Mutation Gateway remains internal staging code with no HTTP route, timer, production credential, cloud client or activated Windows transport. `QA_FAILOVER=OFF`; runtime writer wiring, Auth/Storage integration, live continuous sync, browser E2E and final production deployment remain blocked.
