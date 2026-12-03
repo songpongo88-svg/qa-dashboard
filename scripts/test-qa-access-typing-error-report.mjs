@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {buildTypingErrorReport,typingReportDate} from "../src/qaAccessTypingErrorModel.mjs";
+const base={id:"h1",username:"Alice",displayName:"Agent A",completedAt:"2026-12-02T18:30:00Z",word:"อนุญาต",caseIds:["AA1","AA2"],mistakeCount:3,result:"Pass",mistakeDetails:[{expected:"อนุญาต",typed:"อนุญาติ"},{expected:"อนุญาต",typed:"อนุญาติ"}]};
+const auto={...base,id:"auto",completionMethod:"auto-pass",mistakeCount:100};
+const legacy={...base,id:"old",caseIds:[],mistakeDetails:undefined,result:"Fail",mistakeCount:1};
+const other={...base,id:"b",username:"Bob",displayName:"Agent B",mistakeCount:0,mistakeDetails:[]};
+const roster=[{username:"alice",teamName:"Team A"},{username:"Bob",teamName:"Team B"}];
+assert.equal(typingReportDate(base.completedAt),"2026-12-03");
+const report=buildTypingErrorReport([base,auto,legacy,other],roster,{start:"2026-12-03",end:"2026-12-03",team:"Team A"});
+assert.equal(report.users.length,1);assert.equal(report.attempts,2);assert.equal(report.errors,4);assert.equal(report.captured,2);assert.equal(report.missing,2);assert.equal(report.autoPassExcluded,1);assert.equal(report.unique,1);
+assert.equal(report.users[0].rows[0].reference,"AA1, AA2");assert.equal(report.users[0].rows[0].count,2);assert.equal(report.users[0].rows[2].reference,"History: old");assert.equal(report.users[0].pairs[0].count,2);
+assert.equal(buildTypingErrorReport([base],roster,{end:"2026-12-02"}).scopedCount,0);
+assert.equal(buildTypingErrorReport([auto],roster).users.length,0);
+console.log("QA Access typing error model: PASS");
