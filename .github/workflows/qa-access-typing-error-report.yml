@@ -1,0 +1,22 @@
+name: QA Access typing error report
+on:
+  pull_request:
+    paths:
+      - 'src/qaAccessTypingError*'
+      - 'src/QaTypingChallengeWorkspace.tsx'
+      - 'build/qaTypingChallengeFeaturePatch.js'
+      - 'scripts/test-qa-access-typing-error-report.mjs'
+      - '.github/workflows/qa-access-typing-error-report.yml'
+  workflow_dispatch:
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: node scripts/test-qa-access-typing-error-report.mjs
+      - run: npm ci
+      - run: npm run build
