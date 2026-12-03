@@ -12,7 +12,9 @@ on:
       - "server/qaCoreOutboxUncertainty.js"
       - "server/qaCoreOutboxDelivery.js"
       - "server/qaCoreMutationCoordinatorStage.js"
+      - "server/qaTrustedMutationGatewayStage.js"
       - "scripts/test-qa-core-mutation-coordinator*.mjs"
+      - "scripts/test-qa-trusted-mutation-gateway.mjs"
       - "scripts/Invoke-QA-Failover-Windows-Preflight.ps1"
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
@@ -55,6 +57,7 @@ jobs:
           node --check server/qaCoreMutationCoordinatorStage.js
           node scripts/test-qa-core-mutation-coordinator.mjs
           node scripts/test-qa-failover-authority-fence.mjs
+          node scripts/test-qa-trusted-mutation-gateway.mjs
       - name: Parse inactive Windows receiver installer without execution
         shell: pwsh
         run: |
