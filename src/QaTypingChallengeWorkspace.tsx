@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { jsPDF } from "jspdf";
+import { downloadTypingErrorPdf } from "./qaAccessTypingErrorPdf";
 import PageHero from "./PageHero";
 import QaTypingChallengeAdmin from "./QaTypingChallengeAdmin";
 import { fetchStoredProfilePhoto } from "./profilePhotoStore";
@@ -16,6 +17,9 @@ type AgentOption = {
   agentName: string;
   role: string;
   email?: string;
+  teamName?: string;
+  team?: string;
+  department?: string;
 };
 
 type CurrentUser = {
@@ -221,6 +225,10 @@ export default function QaTypingChallengeWorkspace({
   const [historyError, setHistoryError] = useState("");
   const [historyAgentFilter, setHistoryAgentFilter] = useState("all");
   const [historyResultFilter, setHistoryResultFilter] = useState<ResultFilter>("All");
+  const [typingReportStart, setTypingReportStart] = useState("");
+  const [typingReportEnd, setTypingReportEnd] = useState("");
+  const [typingReportTeam, setTypingReportTeam] = useState("all");
+  const typingReportTeams = useMemo(() => [...new Set(agents.map(a => String(a.teamName || a.team || a.department || "").trim()).filter(Boolean))].sort(), [agents]);
 
   const selectedAgent = useMemo(
     () => agents.find((agent) => agent.username === selectedUsername) || null,
@@ -429,6 +437,7 @@ export default function QaTypingChallengeWorkspace({
                   <h2 className="mt-1 text-xl font-black text-slate-950">ประวัติ QA Access Check</h2>
                   <p className="mt-1 text-xs font-semibold text-slate-500">แสดงเฉพาะข้อมูลสรุปของการทำแต่ละครั้ง ไม่มีการจัดเก็บข้อความที่พิมพ์จริง</p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => downloadHistoryPdf(visibleHistory, historyScopeLabel)}
@@ -437,6 +446,8 @@ export default function QaTypingChallengeWorkspace({
                 >
                   Generate PDF
                 </button>
+                  <button type="button" onClick={() => downloadTypingErrorPdf(visibleHistory, agents, historyScopeLabel, {start:typingReportStart,end:typingReportEnd,team:canManage?typingReportTeam:"all",result:historyResultFilter})} disabled={historyLoading || Boolean(historyError) || !visibleHistory.length || Boolean(typingReportStart && typingReportEnd && typingReportStart > typingReportEnd)} className="rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-black text-white shadow-[0_12px_26px_rgba(109,40,217,0.22)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40">Gen Typing Error PDF</button>
+                </div>
               </div>
 
               <div className={`mt-5 grid gap-3 ${canManage ? "md:grid-cols-[minmax(0,1fr)_220px_180px]" : "md:grid-cols-[minmax(0,1fr)_180px]"}`}>
@@ -467,6 +478,15 @@ export default function QaTypingChallengeWorkspace({
                 </div>
               </div>
 
+              <div className="mt-4 rounded-2xl border border-violet-100 bg-violet-50/40 p-3">
+                <div className="text-xs font-black text-violet-800">Typing Error PDF · Report Filters</div>
+                <p className="mt-1 text-[11px] font-semibold text-slate-500">ตัวกรองช่วงวันที่และทีมใช้เฉพาะรายงาน Typing Error PDF โดยใช้ Agent และ Result ที่เลือกด้านบนร่วมด้วย</p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  <label className="text-xs font-bold text-slate-600">Start Date<input type="date" value={typingReportStart} max={typingReportEnd || undefined} onChange={e=>setTypingReportStart(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2"/></label>
+                  <label className="text-xs font-bold text-slate-600">End Date<input type="date" value={typingReportEnd} min={typingReportStart || undefined} onChange={e=>setTypingReportEnd(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2"/></label>
+                  {canManage ? <label className="text-xs font-bold text-slate-600">Team<select value={typingReportTeam} onChange={e=>setTypingReportTeam(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2"><option value="all">All Teams</option>{typingReportTeams.map(team=><option key={team} value={team}>{team}</option>)}</select></label>:null}
+                </div>
+              </div>
               {historyError ? <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">{historyError}</div> : null}
 
               <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
