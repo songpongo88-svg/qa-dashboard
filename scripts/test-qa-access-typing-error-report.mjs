@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {buildTypingErrorReport,typingReportDate} from "../src/qaAccessTypingErrorModel.mjs";
+import {buildTypingErrorReport,typingReportDate,typingDifference} from "../src/qaAccessTypingErrorModel.mjs";
 const base={id:"h1",username:"Alice",displayName:"Agent A",completedAt:"2026-12-02T18:30:00Z",word:"อนุญาต",caseIds:["AA1","AA2"],mistakeCount:3,result:"Pass",mistakeDetails:[{expected:"อนุญาต",typed:"อนุญาติ"},{expected:"อนุญาต",typed:"อนุญาติ"}]};
 const auto={...base,id:"auto",completionMethod:"auto-pass",mistakeCount:100};
 const legacy={...base,id:"old",caseIds:[],mistakeDetails:undefined,result:"Fail",mistakeCount:1};
@@ -11,4 +11,6 @@ assert.equal(report.users.length,1);assert.equal(report.attempts,2);assert.equal
 assert.equal(report.users[0].rows[0].reference,"AA1, AA2");assert.equal(report.users[0].rows[0].count,2);assert.equal(report.users[0].rows[2].reference,"History: old");assert.equal(report.users[0].pairs[0].count,2);
 assert.equal(buildTypingErrorReport([base],roster,{end:"2026-12-02"}).scopedCount,0);
 assert.equal(buildTypingErrorReport([auto],roster).users.length,0);
+assert.equal(typingDifference("please check now","please chek now")[0].expected,"check");
+assert.equal(typingDifference("please check now","please chek now")[0].typed,"chek");
 console.log("QA Access typing error model: PASS");
