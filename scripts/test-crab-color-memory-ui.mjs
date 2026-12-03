@@ -29,9 +29,9 @@ try{
  assert.equal(doc.querySelector(".crab-title-en").textContent,"(Poonoi Color Memory)");
  assert(doc.title.includes("ปูน้อยระบายสี (Poonoi Color Memory)"));
  $("start").click();await timer();assert.equal(starts,1);assert($("speciesLabel").textContent.startsWith("ปูน้อย"));assert.equal(doc.querySelectorAll("[data-part]").length,0);
- advance(10000);assert.equal(doc.querySelectorAll("[data-part]").length,16);doc.querySelector('[data-color="0"]').click();assert(doc.querySelector('[data-part="14"]'));assert(doc.querySelector('[data-part="15"]'));
- for(const el of doc.querySelectorAll("[data-part]"))el.dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true}));
- assert($("confirmDialog").open,"automatically confirm all sixteen parts");
+ advance(10000);assert.equal(doc.querySelectorAll("[data-part]").length,16);assert.equal($("board").querySelectorAll("rect").length,0,"no part-label rectangles");assert.equal($("board").querySelectorAll(".unpainted").length,16);assert.equal($("galleryGrid").querySelectorAll(".crab-tile").length,12);assert.equal($("board").textContent.includes("ขาซ้าย"),false);doc.querySelector('[data-color="0"]').click();assert(doc.querySelector('[data-part="14"]'));assert(doc.querySelector('[data-part="15"]'));
+ for(let i=0;i<16;i++)doc.querySelector(`[data-part="${i}"]`).dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true}));
+ assert($("confirmDialog").open,"automatically confirm all sixteen parts");assert.equal($("board").querySelectorAll(".unpainted").length,0);
  advance(1000);assert.equal($("confirmTime").textContent,"00:44");
  $("editAnswer").click();assert.equal($("confirmDialog").open,false);
  doc.querySelector('[data-color="1"]').click();doc.querySelector('[data-part="0"]').dispatchEvent(new dom.window.MouseEvent("click",{bubbles:true}));
