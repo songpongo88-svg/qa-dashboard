@@ -3460,10 +3460,10 @@ function LogoHeaderBox() {
   );
 }
 
-async function fetchFirstAvailable(urls: string[]) {
+async function fetchFirstAvailable(urls: string[], fetchFile = fetchCachedStaticResponse) {
   for (const url of urls) {
     try {
-      const response = await fetchCachedStaticResponse(url);
+      const response = await fetchFile(url);
       if (response.ok) {
         return { response, matchedUrl: url };
       }
@@ -5403,7 +5403,13 @@ export type CanonicalReportData = {
   noCaseEvaluations: StoredEvaluation[];
   appealMergeCount: number;
 };
-export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[] }, options: { requireCompleteAppeals?: boolean } = {}): Promise<CanonicalReportData> {
+export type CanonicalReportSources = {
+  evaluations: () => Promise<StoredEvaluation[]>;
+  appeals: (eventTypes: string[]) => Promise<UsageLogEvent[]>;
+  staticFile: (path: string) => Promise<Response>;
+};
+export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[] }, options: { requireCompleteAppeals?: boolean; sources?: CanonicalReportSources } = {}): Promise<CanonicalReportData> {
+  const fetchFile = options.sources?.staticFile || fetchCachedStaticResponse;
   let evaluationCases: CaseItem[] = [];
   let loadedNoCaseEvaluations: StoredEvaluation[] = [];
   let evaluationCasesPromise: Promise<CaseItem[]> | null = null;
@@ -5411,7 +5417,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
     if (!evaluationCasesPromise) {
       evaluationCasesPromise = (displayRecovery
         ? Promise.resolve(displayRecovery.cachedEvaluations)
-        : fetchStoredEvaluations(300, { strict: true, allMonths: true }))
+        : options.sources ? options.sources.evaluations() : fetchStoredEvaluations(300, { strict: true, allMonths: true }))
         .then((records) => {
           loadedNoCaseEvaluations = records.filter((item) => isNoCaseEvaluation(item) && isQaDashboardSupportedMonthKey(getStoredEvaluationMonthKey(item)));
           return mapStoredEvaluationsToCaseItems(records);
@@ -5427,7 +5433,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
         const rawResponses = await Promise.all(
           RAW_DATA_FILE_NAMES.map(async (fileName) => ({
             fileName,
-            response: await fetchCachedStaticResponse(`/${fileName}`).catch((error) => {
+            response: await fetchFile(`/${fileName}`).catch((error) => {
               console.warn(`RawData fetch skipped: ${fileName}`, error);
               return new Response("", { status: 599, statusText: "Fetch failed" });
             }),
@@ -5440,7 +5446,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
             "/Appleal ROWDATA.xlsx",
             "/Appeal ROWDATA.xlsx",
             "/Appeal_ROWDATA.xlsx",
-          ]);
+          ], fetchFile);
           appealResponse = appealMatch.response;
           matchedUrl = appealMatch.matchedUrl;
         } catch (error) {
@@ -5840,8 +5846,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
         let appealScoreRequests: ReturnType<typeof buildAppealRequests> | null = null;
 
         try {
-          const reviewedLogs = displayRecovery ? [] : await fetchAppealEvents(
-            [
+          const appealEventTypes = [
               "appeal_request_submitted",
               "appeal_request_reviewed",
               "appeal_request_reset",
@@ -5851,11 +5856,12 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
               "appeal_additional_evidence_submitted",
               "appeal_additional_access_requested", "appeal_additional_access_decided",
               "appeal_submission_edit_started", "appeal_submission_draft_saved", "appeal_submission_resubmitted",
-            ],
-            { limit: 2000 }
-          ) as UsageLogEvent[];
+            ];
+          const reviewedLogs = (displayRecovery ? [] : options.sources
+            ? await options.sources.appeals(appealEventTypes)
+            : await fetchAppealEvents(appealEventTypes, { limit: 2000, ...(options.requireCompleteAppeals ? {forceRefresh:true}: {}) })) as UsageLogEvent[];
 
-          if (options.requireCompleteAppeals && (displayRecovery || reviewedLogs.length >= 2000)) throw new Error("QA reward audit: appeal event source may be incomplete");
+          if (options.requireCompleteAppeals && (displayRecovery || (!options.sources && reviewedLogs.length >= 2000))) throw new Error("QA reward audit: appeal event source may be incomplete");
           appealScoreRequests = buildAppealRequests(reviewedLogs);
           buildAppealHistoryCaseIds(reviewedLogs).forEach((caseId) => appealHistoryCaseIds.add(caseId));
           appealTimelineMap = buildAppealTimelineMap(reviewedLogs);
