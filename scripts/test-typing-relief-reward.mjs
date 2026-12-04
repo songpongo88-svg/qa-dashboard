@@ -177,6 +177,19 @@ try {
   assert.equal(wallet().typingReliefOwned, 9);
   assert.equal(adminRefund.data.balance, wallet().balance);
   console.log("PASS admin refund returns Sparks and removes one unused entitlement");
+  // Bundle refund must restore the original debit and revoke all five rights.
+  const packLedgerId = "qa-auto-pass-buy-synthetic-pack-123456789";
+  const packWallet = {...wallet(),balance:1000,autoPassOwned:5};
+  docs.set(key("qa_sparks_wallets","agent"),packWallet);
+  docs.set(key("qa_sparks_wallets","agent","history",packLedgerId),{source:"reward-redemption",rewardId:"qa-access-auto-pass",quantity:5,amount:-560,createdAt:new Date().toISOString(),status:"Completed"});
+  const packRefund=await call("adjust",{operation:"refund",targetUsername:"Agent",reason:"QA bundle regression test",referenceId:packLedgerId,requestId:"qa-pack-refund-test-123456789"},"Songpon",qaSessionId);
+  assert.equal(packRefund.status,200,JSON.stringify(packRefund.data));
+  assert.equal(wallet().autoPassOwned,0);
+  assert.equal(wallet().balance,1560);
+  assert.equal((await call("adjust",{operation:"refund",targetUsername:"Agent",reason:"QA bundle regression replay",referenceId:packLedgerId,requestId:"qa-pack-refund-test-123456789"},"Songpon",qaSessionId)).data.alreadyApplied,true);
+  assert.equal(wallet().balance,1560);
+  console.log("PASS Auto-Pass pack refund: original 560 Sparks, revoke five rights, no duplicate refund");
+
 
   docs.set(key("qa_typing_challenges", "agent"), { username: "Agent", queue: [task("sentences", "sentence")], queueCount: 1 });
   assert.equal((await use("sentences")).status, 400, "word reduction must not count full sentences as words");

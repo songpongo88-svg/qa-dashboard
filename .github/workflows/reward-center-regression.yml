@@ -1,0 +1,49 @@
+name: Reward Center regression
+on:
+  pull_request:
+    paths:
+      - 'api/sparks-admin.js'
+      - 'server/*Service.js'
+      - 'src/*Reward*'
+      - 'src/*Shield*'
+      - 'src/*Butterbear*'
+      - 'src/*Mining*'
+      - 'src/*AutoPass*'
+      - 'src/typingRelief*'
+      - 'scripts/test-*.mjs'
+      - '.github/workflows/reward-center-regression.yml'
+  push:
+    branches: ['qa/reward-center-2026-12-04']
+permissions:
+  contents: read
+jobs:
+  rewards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SPARKS_AUTH_MODE: legacy
+      SPARKS_WRITES_PAUSED: "0"
+      SPARKS_MIGRATED_DOCUMENTS: "301"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify reviewed user guide
+        run: node scripts/check-user-guide.mjs
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test reward services and transaction safety
+        run: |
+          node scripts/test-qa-auto-pass.mjs
+          node scripts/test-profile-makeover-truemoney.mjs
+          node scripts/test-typing-relief-reward.mjs
+          node scripts/test-butterbear-membership.mjs
+          node scripts/test-special-rewards.mjs
+          node scripts/test-announcement-shield.mjs
+          node scripts/test-sparks-mining.mjs
+          node scripts/test-report-team-directory.mjs
+      - name: Build application
+        run: npm run build:app
