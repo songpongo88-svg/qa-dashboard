@@ -263,7 +263,7 @@ export default async function handler(req, res) {
         fail("Quality Assurance role required",403);
       const id=String(body.evaluationId||""), caseId=String(body.caseId||"");
       // Single case IDs only. Combined/imported case IDs need a separate identity check.
-      if (!id || !isSafeDocumentId(id) || !/^AA\\d{3,}$/.test(caseId)) fail("Invalid case identity",400);
+      if (!id || !isSafeDocumentId(id) || !/^AA\d{3,}$/.test(caseId)) fail("Invalid case identity",400);
       const collection=String(process.env.VITE_FIREBASE_QA_EVALUATION_COLLECTION || process.env.VITE_QA_EVALUATION_TABLE || "qa_evaluations");
       if (!/^[a-zA-Z0-9_-]+$/.test(collection)) fail("Evaluation collection unavailable",503);
       const token=await getGoogleToken();
@@ -278,10 +278,10 @@ export default async function handler(req, res) {
       const row=decodeDocument(document);
       if(!document || row.case_id!==caseId)fail("Case unavailable or changed",409);
       const month=String(row.evaluation_month_key||row.raw_data_preview?.["Evaluation Month Key"]||row.audit_date||"").slice(0,7);
-      let agent=String(row.agent_name||row.target_display_name||"").replace(/\\u00a0/g," ").replace(/\\s+/g," ").trim();
+      let agent=String(row.agent_name||row.target_display_name||"").replace(/\u00a0/g," ").replace(/\s+/g," ").trim();
       if(["jirapongwongwangnoi","jirapongwongwaengnoi"].includes(agent.toLowerCase().replace(/[^a-z]/g,"")))agent="Jirapong Wongwangnoi";
-      if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)||!agent)fail("Monthly result identity unavailable",409);
-      const signature=await getRaw("qa_signature_documents/"+encodeURIComponent((month+"::"+agent).replace(/\\//g,"__")));
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!agent)fail("Monthly result identity unavailable",409);
+      const signature=await getRaw("qa_signature_documents/"+encodeURIComponent((month+"::"+agent).replace(/\//g,"__")));
       const lock=decodeDocument(signature);
       if(!signature || !(lock.resultLockedAt||lock.result_locked_at||lock.confirmedAt||lock.confirmed_at))fail("Monthly result not confirmed locked; use normal edit",409);
       // Reject any appeal record rather than mutating its original history.
