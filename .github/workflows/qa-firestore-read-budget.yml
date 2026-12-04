@@ -60,5 +60,7 @@ jobs:
         run: node scripts/test-announcement-detail.mjs
       - name: Coaching regression
         run: npm run test:monthly-coaching
+      - name: Locked monthly result QA Tag-only regression
+        run: npm run test:locked-qa-tags
       - name: Compile QA Dashboard with required project prebuild patches
         run: VERCEL=1 npm run build
