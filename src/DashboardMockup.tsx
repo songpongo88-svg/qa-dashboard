@@ -5403,7 +5403,7 @@ export type CanonicalReportData = {
   noCaseEvaluations: StoredEvaluation[];
   appealMergeCount: number;
 };
-export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[] }): Promise<CanonicalReportData> {
+export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[] }, options: { requireCompleteAppeals?: boolean } = {}): Promise<CanonicalReportData> {
   let evaluationCases: CaseItem[] = [];
   let loadedNoCaseEvaluations: StoredEvaluation[] = [];
   let evaluationCasesPromise: Promise<CaseItem[]> | null = null;
@@ -5444,6 +5444,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
           appealResponse = appealMatch.response;
           matchedUrl = appealMatch.matchedUrl;
         } catch (error) {
+          if (options.requireCompleteAppeals) throw new Error("QA reward audit: historical Appeal ROWDATA unavailable");
           console.warn("Appeal ROWDATA is not available; continuing without appeal merge.", error);
         }
 
@@ -5854,6 +5855,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
             { limit: 2000 }
           ) as UsageLogEvent[];
 
+          if (options.requireCompleteAppeals && (displayRecovery || reviewedLogs.length >= 2000)) throw new Error("QA reward audit: appeal event source may be incomplete");
           appealScoreRequests = buildAppealRequests(reviewedLogs);
           buildAppealHistoryCaseIds(reviewedLogs).forEach((caseId) => appealHistoryCaseIds.add(caseId));
           appealTimelineMap = buildAppealTimelineMap(reviewedLogs);
@@ -5877,6 +5879,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
             rawCaseMonthKeyMap
           );
         } catch (error) {
+          if (options.requireCompleteAppeals) throw error;
           console.warn("Appeal review result merge skipped", error);
         }
 
