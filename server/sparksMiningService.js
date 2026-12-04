@@ -1,4 +1,5 @@
 import {randomInt} from "node:crypto";
+import {miningSeasonOpen} from "../src/sparksYearEndRules.mjs";
 
 // Rewards are granted on the server, never selected by the browser.
 // Distribution: 60% 1–100, 25% 101–300, 10% 301–750,
@@ -25,7 +26,7 @@ const count = value => Number.isSafeInteger(Number(value)) && Number(value)>=0 ?
 const fail = (message,status=409) => {throw Object.assign(new Error(message),{status});};
 const RESTART_DAY = "2026-12-01";
 const openingHour = local => local.day===RESTART_DAY?15:14;
-const isOpen = local => local.hour>=openingHour(local) && local.hour<16;
+const isOpen = local => local.day<="2026-12-31" && local.hour>=openingHour(local) && local.hour<16;
 const windowLabel = local => openingHour(local)+":00–16:00";
 const DAILY_LIMIT = 3;
 
@@ -54,7 +55,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
     return {ok:true,day:local.day,open:isOpen(local),claimedToday:d.limit>0&&remaining===0,
       dailyLimit:d.limit,used:d.used,remaining,amount:d.total,available:isOpen(local)&&remaining>0,
       opensAt:openingHour(local)+":00",closesAt:"16:00",timeZone:"Asia/Bangkok",minReward:1,maxReward:1500,
-      boostOwned:boostOwned(wallet),boostBoughtToday:purchaseCount(wallet,local.day),boostPrice:25,
+      boostOwned:boostOwned(wallet),boostBoughtToday:purchaseCount(wallet,local.day),boostPrice:25,seasonClosed:local.day>"2026-12-31"||(local.day==="2026-12-31"&&local.hour>=16),
       balance:spendableBalance(wallet,currentMemberYear())};
   };
 
@@ -89,6 +90,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
   }
 
   async function buyBoost(actor) {
+    if(!miningSeasonOpen(clock()))fail("สิ้นสุดการจำหน่าย Mining Lucky Boost แล้ว",423);
     for(let attempt=0;attempt<5;attempt++){
       const begun=await firestoreRequest(":beginTransaction","POST",{options:{readWrite:{}}});
       const transaction=begun?.transaction;
@@ -96,6 +98,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
       let committed=false;
       try{
         const now=clock(),local=localTime(now),walletPath=walletDocumentPath(actor.username);
+        if(!miningSeasonOpen(now))fail("สิ้นสุดการจำหน่าย Mining Lucky Boost แล้ว",423);
         const walletDoc=await readDoc(walletPath,transaction),wallet=recordValue(walletDoc);
         const bought=purchaseCount(wallet,local.day);
         if(bought>=3)fail("วันนี้ซื้อ Mining Lucky Boost ครบ 3 ครั้งแล้ว");
@@ -125,6 +128,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
   }
 
   async function dig(actor,{useBoost=false,day,round}={}) {
+    if(!miningSeasonOpen(clock()))fail("กิจกรรมเหมืองคริสตัลสิ้นสุดแล้ว",423);
     const opening=localTime(clock());
     if(!isOpen(opening))fail("เหมืองเปิดให้ขุดเวลา "+windowLabel(opening)+" น. ตามเวลาไทยเท่านั้น");
     for(let attempt=0;attempt<5;attempt++){
@@ -134,6 +138,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
       let committed=false;
       try {
         const now=clock(),local=localTime(now);
+        if(!miningSeasonOpen(now))fail("กิจกรรมเหมืองคริสตัลสิ้นสุดแล้ว",423);
         if(!isOpen(local))fail("หมดเวลาขุดเหมืองวันนี้แล้ว");
         const walletPath=walletDocumentPath(actor.username);
         if(day!==local.day||!Number.isSafeInteger(round)||round<1||round>DAILY_LIMIT)fail("กรุณาโหลดสิทธิ์ขุดล่าสุดก่อนเริ่มขุด");

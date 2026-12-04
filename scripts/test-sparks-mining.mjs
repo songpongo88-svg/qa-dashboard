@@ -141,3 +141,9 @@ console.log("PASS mining fixed three daily entitlements, existing-day upgrade, l
  assert.match(ui,/onClick=\{digAnywhere\}/);
  assert.doesNotMatch(ui,/onDoubleClick=/);
  console.log("PASS mining single click anywhere, drag/control exclusions and duplicate prevention");
+
+// Final day: preserve the normal 14–16 window and reject any later direct mutation.
+now=Date.parse("2026-12-31T15:59:59+07:00");assert.equal((await mine.state(actor)).open,true);
+now=Date.parse("2026-12-31T16:00:00+07:00");assert.equal((await mine.state(actor)).open,false);await assert.rejects(()=>mine.buyBoost(actor),/สิ้นสุด/);await assert.rejects(()=>mine.dig(actor),/สิ้นสุด/);
+now=Date.parse("2027-01-01T14:00:00+07:00");assert.equal((await mine.state(actor)).open,false);await assert.rejects(()=>mine.buyBoost(actor),/สิ้นสุด/);
+console.log("PASS Mining final day close and boost purchase gate");
