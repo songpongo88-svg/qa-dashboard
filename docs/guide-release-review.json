@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-04T04:00:00.000Z",
-  "reason": "Reviewed approved SCH single-button correction: current report only, correct ambiguous Senior header via exact directory match, existing data unchanged, preserved green colors and Office labels. Updated export guide. Standard build and regression checks required.",
+  "reason": "Reviewed approved SCH single-button correction: current report only, correct ambiguous Senior header via exact directory match, existing data unchanged, preserved green colors and Office labels. Updated export guide. Standard build and regression checks required. Synced main's already merged owner-scoped Edit Lock Recovery; documented its existing controls and restrictions without changing behavior.",
   "contentChanged": true,
   "reviewedChapters": [
-    "exports"
+    "exports",
+    "evaluation"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -411,7 +412,7 @@
     "scripts/test-draft-queue-navigation.mjs": "6824d477c4bcbcfc5cb823ca2fa03109f6f285bdada91f07ccd8e5daf974bf29",
     "scripts/test-evaluation-issue-tags.mjs": "2e8c29f2c59a00f6d1cc191b757e290c3fdb5db084830d29496b98a69959f216",
     "scripts/test-evaluation-visibility-ui.mjs": "51dbc9ea7451004fea0f9e146dc0d9fb6ddf522e786758df866523a7ff4f6917",
-    "scripts/test-evaluation-visibility.mjs": "52c8a98b1f0f870eccd90ac767c2c4a7f36de598b00c0a30dac325fca55be87a",
+    "scripts/test-evaluation-visibility.mjs": "1fb35211bf2e992f346080b0c07afc7fdbd4cfc48ff38018bd82c031808fb89e",
     "scripts/test-festival-themes.mjs": "e3fbc9cc06625fbd62958085cc1337a83c9dfecf44fac3f2f69f2a42720f1555",
     "scripts/test-fifteen-puzzle-weekly.mjs": "e00b9646d2dd16b4f76f44afe6aeb50bb6f0d9ef5e9f3fb8f8c7698eec20c832",
     "scripts/test-final-collection-browser.mjs": "d983c9e08f356d750881acae2854e3c1687c4a6ec974bd950b5ae3cdb823d725",
@@ -574,7 +575,7 @@
     "src/CoachingPdfDownloadButton.tsx": "86f8a4f7cb41aa1cef1482d31d06c5f9ff7de10ef915ba9bb01d98f864024f26",
     "src/CorporateUserDirectoryProfile.tsx": "6319937a0adac9e3620919350c04a439d12cd90f776358637b00c68830637d7c",
     "src/CrabColorMemoryGame.tsx": "775067f19c6cd6eda81004765f5bf5672e83bbd9b29c9bb5183786d551d7d97a",
-    "src/CreateEvaluationMockup.tsx": "6ccd26eb779ce5b7782c3f132e767f8e45854fd8ac5e8d80131938470bc8676e",
+    "src/CreateEvaluationMockup.tsx": "8f4dc3f12a811d16e7cb6b37dd6e9f73f0dd7f12b082478725131a6b2c0b9527",
     "src/DailyCheckinQuest.tsx": "ebe564c357c43226b1ba0c6b2ac294d258c696ce0dca932a4e6fde8f427c5c4a",
     "src/DashboardMockup.tsx": "346dbe929d1d3c696ad9533e00a598767fd67a8d959c1cc254192f9daf62fcba",
     "src/DateTime24Input.tsx": "faee21dbf86173fbc03e270adc0a764f3a61e3ff79ff68cf81838082b16f9f68",
@@ -755,7 +756,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "4ea413474a40aa2be5fcd7e94715bb50fc9395ca788c285ab05570674208169a",
-    "src/knowledge/manual.json": "33031ac736247ce3bc10c89302ebae0a0853422544bf842d5bfcff9a6a6d9809",
+    "src/knowledge/manual.json": "992ade6122add30914b82222b4ee81c9643a8c2dfec2b435121e3e864d7a6d06",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
