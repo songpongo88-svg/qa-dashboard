@@ -1,0 +1,50 @@
+name: QA performance reward regression
+on:
+  pull_request:
+    paths:
+      - 'src/lib/qaPerformanceReward*.ts'
+      - 'src/QAPerformanceReward*.tsx'
+      - 'src/QASparks.tsx'
+      - 'src/SparksAdminPanel.tsx'
+      - 'src/DashboardMockup.tsx'
+      - 'server/qaPerformanceReward*.js'
+      - 'api/sparks-admin.js'
+      - 'api/cron/qa-performance-rewards.js'
+      - 'vercel.json'
+      - 'package.json'
+      - 'scripts/test-qa-performance-reward-*.mjs'
+      - 'scripts/build-qa-performance-reward-source.mjs'
+      - 'src/evaluationStore.ts'
+      - 'src/appealStore.ts'
+      - '.github/workflows/qa-performance-reward-regression.yml'
+permissions:
+  contents: read
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test policy, reward settlement and canonical audit without production credentials
+        run: |
+          node scripts/test-qa-performance-reward-policy.mjs
+          node scripts/test-qa-performance-reward-settlement.mjs
+          node scripts/test-qa-performance-reward-job.mjs
+          node scripts/test-qa-performance-reward-audit.mjs
+          node scripts/build-qa-performance-reward-source.mjs
+      - name: Report exact guide review hash differences (read-only)
+        run: |
+          node --input-type=module <<'NODE'
+          import {reviewedSources} from './scripts/check-user-guide.mjs';
+          import fs from 'node:fs';
+          const previous=JSON.parse(fs.readFileSync('docs/guide-release-review.json','utf8')).sourceHashes;
+          const current=reviewedSources(process.cwd());
+          const changed=[...new Set([...Object.keys(current),...Object.keys(previous)])].filter(p=>current[p]!==previous[p]);
+          for(const p of changed)console.log('GUIDE_HASH '+JSON.stringify([p,current[p]||null]));
+          console.log('GUIDE_HASH_COUNT '+changed.length);
+          NODE

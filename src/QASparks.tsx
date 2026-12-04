@@ -1,3 +1,5 @@
+import QAPerformanceRewardHistory from "./QAPerformanceRewardHistory";
+import { personalRewardRows } from "./lib/qaPerformanceRewardProjection";
 import {ButterbearRewardItem} from "./ButterbearCard";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { EMPTY_SPARKS_ACCOUNT, getSparksAccount, invalidateSparksAccount, isWelcomeQuestOpen, type SparksAccount } from "./qaSparksStore";
@@ -311,6 +313,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
               </>}
         </section> : null}
         {view === "overview" && walletLoaded ? <MemberJourney key={username + ":" + sparksSessionId + ":" + account.memberYear} earned={account.memberYearEarned} year={account.memberYear} displayName={displayName || username} balance={account.balance} rewardOrders={account.rewardOrders} username={username} sessionId={sparksSessionId} birthdayDate={account.birthdayDate} birthdayMMDD={account.birthdayMMDD} birthdayClaimed2026At={account.birthdayClaimed2026At}/> : null}
+        {view === "overview" && walletLoaded && import.meta.env?.VITE_QA_PERFORMANCE_REWARDS_ENABLED === "1" ? <QAPerformanceRewardHistory key={username} rows={personalRewardRows(account.qaPerformanceRewardData || {}, username)} /> : null}
         {view !== "overview" && view !== "admin" && view !== "games" && walletLoaded ? <section className="qa-sparks-membership qa-sparks-wallet-strip" aria-label="ยอด Sparks ของคุณ"><SparksWalletSummary balance={account.balance} rewardOrders={account.rewardOrders} compact/></section> : null}
         {(view==="overview"||view==="quests")?<div className={view==="overview"?"qa-premium-unified-center":"qa-premium-top-shell"} data-premium-overview={view==="overview"?"true":"false"}>
         {(view === "overview" || view === "quests") ? <section className="qa-sparks-compact-section qa-sparks-quest-center" aria-label="Quest Center">

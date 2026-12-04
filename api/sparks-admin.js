@@ -912,8 +912,8 @@ async function redeemTrueMoney(body,actor){
       const items=ownTrueMoneyItems(wallet);
       if(items.length>=100)fail("เก็บ TrueMoney Item ได้สูงสุด 100 รายการต่อบัญชี",400);
       const now=new Date(),itemId="tm-"+requestId;
-       const month=bangkokDateAt(now).slice(0,7);
-       if(items.filter(item=>{const d=new Date(item.redeemedAt);return Number.isFinite(d.getTime())&&bangkokDateAt(d).slice(0,7)===month;}).length>=5)fail("แลก TrueMoney ครบ 5 สิทธิ์ในเดือนนี้แล้ว",409);
+      const month=bangkokDateAt(now).slice(0,7);
+      if(items.filter(item=>{const d=new Date(item.redeemedAt);return Number.isFinite(d.getTime())&&bangkokDateAt(d).slice(0,7)===month;}).length>=5)fail("แลก TrueMoney ครบ 5 สิทธิ์ในเดือนนี้แล้ว",409);
       const item={
         itemId,rewardId:TRUE_MONEY.id,status:"unused",
         redeemedAt:now.toISOString(),expiresAt:new Date(now.getTime()+TRUE_MONEY.validityMs).toISOString(),
@@ -1893,7 +1893,12 @@ const autoPass=createQaAutoPassService({firestoreRequest,readDoc,recordValue,pat
 // The first hosted preview is STRICTLY read-only. This prevents an owner from
 // accidentally granting, redeeming or settling any Sparks while 299-document
 // source parity and cross-system dependencies are still being verified.
+async function qaPerformanceRewardRuntime(){
+  const {createQaPerformanceRewardRuntime}=await import("../server/qaPerformanceRewardRuntime.js");
+  return createQaPerformanceRewardRuntime({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,canReceiveScheduledAward});
+}
 const CLOUD_PREVIEW_READ_ACTIONS = new Set([
+  "qa-performance-reward-audit",
   "sparks-cloud-wallet", "sparks-wallet-recovery", "get-truemoney-price",
   "list-my-truemoney", "qa-lottery-state", "qa-lottery-my-tickets",
   "special-rewards-mine", "announcement-shield-state", "treasure-state",
@@ -1961,6 +1966,15 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         }
         return res.status(200).json({fruit:fruit.value,puzzle:puzzle.value,crab:crab.value});
       }
+    if(String(req.url||"").split("?")[0]==="/api/cron/qa-performance-rewards"){
+      if(process.env.QA_PERFORMANCE_REWARDS_ENABLED!=="1")return res.status(200).json({ok:true,status:"disabled"});
+      if(process.env.SPARKS_DATA_BACKEND!=="supabase")return res.status(503).json({error:"Verified Sparks Supabase backend required"});
+      try{
+        const runtime=await qaPerformanceRewardRuntime();
+        const result=await runtime.run({settle:true});
+        return res.status(result.ok?200:503).json(result);
+      }catch(error){console.error("QA performance reward cron failed",String(error?.message||"unknown"));return res.status(503).json({error:"QA performance reward settlement unavailable"});}
+    }
     const [lottery,shield,typing,autoPassPending]=await Promise.allSettled([
       qaLottery.settle(),
       gate.enabled?announcementShield.sweep():Promise.resolve({status:"paused"}),
@@ -2355,6 +2369,18 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
     }
     if (body.action === "repair-profile-makeover") {
       return res.status(200).json(await repairProfileMakeoverBonuses(body,admin));
+    }
+    if(body.action==="qa-performance-reward-audit"){
+      if(process.env.QA_PERFORMANCE_REWARDS_AUDIT_ENABLED!=="1")fail("QA reward source audit is not enabled",503);
+      const runtime=await qaPerformanceRewardRuntime();
+      const source=await runtime.audit();
+      return res.status(200).json({ok:true,counts:source.counts,rows:source.rows.map(({guard,snapshot,complete,...row})=>row),sourceReadAt:source.sourceReadAt});
+    }
+    if(body.action==="qa-performance-reward-prepare"){
+      if(process.env.QA_PERFORMANCE_REWARDS_ENABLED!=="1"||process.env.SPARKS_DATA_BACKEND!=="supabase")fail("QA reward plan preparation is not enabled",503);
+      const runtime=await qaPerformanceRewardRuntime();
+      const result=await runtime.run({settle:false});
+      return res.status(result.ok?200:503).json(result);
     }
     if (body.action === "set-truemoney-price") {
       return res.status(200).json(await setTrueMoneyPrice(body,admin));

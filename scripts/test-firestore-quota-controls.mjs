@@ -80,6 +80,8 @@ const databaseMock = `
  export async function deleteDoc(ref){f().documents.delete(ref.path);f().emit()}
  export function runTransaction(_db,callback){const fixture=f();const pending=fixture.transactionQueue.catch(()=>{}).then(async()=>{const writes=[];const result=await callback({get:async ref=>fixture.snapshot(ref.path),set:(ref,data,options)=>writes.push([ref,data,options]),delete:ref=>fixture.documents.delete(ref.path)});for(const args of writes)await setDoc(...args);return result});fixture.transactionQueue=pending;return pending}
  export const documentId=()=> '__name__',deleteField=()=>undefined,startAfter=()=>({});
+ export const getFirestore=()=>({});
+ export const writeBatch=()=>{throw new Error("Unexpected batch write in quota fixture")};
  export async function getCountFromServer(target){return {data:()=>({count:f().rows(target).docs.length})}}
 `;
 const replacements = {
