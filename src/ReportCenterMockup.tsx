@@ -12,6 +12,7 @@ import { getAppealScoreHold } from "./pendingAppealScore";
 import { isTestCaseEvaluation } from "./lib/evaluationScope";
 import { buildSelectedPeriodComparisonWorkbook } from "./selectedPeriodCompareWorkbook";
 import { richTextToPlainText } from "./richText";
+import { resolveCaseAgentTeam, type CaseAgentDirectoryEntry } from "./lib/caseAgentTeam";
 
 type Kind = "monthly" | "weekly" | "yearly" | "compare";
 type Scope = "all" | "team" | "agent" | "case";
@@ -407,9 +408,10 @@ function drawPdf(title: string, period: string, scope: string, rows: CanonicalRe
   return pdf;
 }
 export default function ReportCenterMockup({
-  currentUser, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false,
+  currentUser, userDirectory, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false,
 }: {
   currentUser: any;
+  userDirectory?: CaseAgentDirectoryEntry[];
   roleScopedAgentNames?: string[];
   canExport?: boolean;
   canViewAllAgents?: boolean;
@@ -444,17 +446,23 @@ export default function ReportCenterMockup({
     } finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, []);
+  // Report copies use the effective current team, without modifying stored cases.
+  const reportCases = useMemo(() => userDirectory === undefined ? cases : cases.map(item => ({
+    ...item, teamName: resolveCaseAgentTeam(item, userDirectory).teamName,
+  })), [cases, userDirectory]);
   const authorized = useMemo(() => {
     const allowed = new Set(roleScopedAgentNames.map(normalize));
-    const currentTeam = normalize(String(currentUser?.teamName || currentUser?.team || ""));
+    const currentTeam = normalize(userDirectory === undefined
+      ? String(currentUser?.teamName || currentUser?.team || "")
+      : resolveCaseAgentTeam({targetUsername: currentUser?.username, agent: currentUser?.agentName || currentUser?.displayName}, userDirectory).teamName);
     const ownAgent = normalize(String(currentUser?.agentName || currentUser?.displayName || currentUser?.username || ""));
-    return cases.filter(item => {
+    return reportCases.filter(item => {
       if (allowed.size) return allowed.has(normalize(rowAgent(item))) || allowed.has(normalize(String(item.sourceAgentName || "")));
       if (canViewAllAgents || canViewAllTeams) return true;
       if (canViewOwnTeam && currentTeam) return normalize(rowTeam(item)) === currentTeam;
       return Boolean(ownAgent) && (normalize(rowAgent(item)) === ownAgent || normalize(String(item.sourceAgentName || "")) === ownAgent);
     });
-  }, [cases, roleScopedAgentNames, canViewAllAgents, canViewAllTeams, canViewOwnTeam, currentUser]);
+  }, [reportCases, userDirectory, roleScopedAgentNames, canViewAllAgents, canViewAllTeams, canViewOwnTeam, currentUser]);
   const years = useMemo(() => [...new Set(authorized.map(item => rowMonth(item).slice(0, 4)).filter(x => /^\d{4}$/.test(x)))].sort().reverse(), [authorized]);
   const months = useMemo(() => [...new Set(authorized.map(rowMonth).filter(x => /^\d{4}-\d{2}$/.test(x)))].sort().reverse(), [authorized]);
   const effectiveYear = years.includes(year) ? year : years[0] || year;
@@ -496,8 +504,9 @@ export default function ReportCenterMockup({
       // Always verify the complete canonical snapshot again before creating official files.
       const fresh = await loadCanonicalReportData();
       const snapshotIds = new Set(selectedCases.map(item => rowMonth(item) + "|" + normalize(rowAgent(item)) + "|" + item.caseId));
-      const actual = fresh.cases.filter(item => snapshotIds.has(rowMonth(item) + "|" + normalize(rowAgent(item)) + "|" + item.caseId) && !isTestCaseEvaluation(item));
-      if (actual.length !== selectedCases.length || actual.some(item => !selectedCases.some(previous => previous.caseId === item.caseId && previous.finalScore === item.finalScore && previous.reviewStatus === item.reviewStatus))) throw new Error("ข้อมูลเปลี่ยนแปลงจาก Preview กรุณา Refresh และเปิด Preview อีกครั้ง");
+      const actual = fresh.cases.filter(item => snapshotIds.has(rowMonth(item) + "|" + normalize(rowAgent(item)) + "|" + item.caseId) && !isTestCaseEvaluation(item))
+        .map(item => userDirectory === undefined ? item : {...item, teamName: resolveCaseAgentTeam(item, userDirectory).teamName});
+      if (actual.length !== selectedCases.length || actual.some(item => !selectedCases.some(previous => previous.caseId === item.caseId && previous.finalScore === item.finalScore && previous.reviewStatus === item.reviewStatus && rowTeam(previous) === rowTeam(item)))) throw new Error("ข้อมูลเปลี่ยนแปลงจาก Preview กรุณา Refresh และเปิด Preview อีกครั้ง");
       const hold = getAppealScoreHold(actual);
       if (hold) throw new Error(hold.label);
       const verificationMonths = kind === "yearly"

@@ -13,7 +13,7 @@ import { getAppealScoreHold } from "./pendingAppealScore";
 import PageHero from "./PageHero";
 
 type CurrentUser = { username: string; displayName: string; role: string; agentName: string; teamName?: string; team?: string };
-type PresentationMockupProps = { currentUser: CurrentUser; roleScopedAgentNames?: string[]; dataRefreshKey?: number; canViewAllAgents?: boolean; canViewAllTeams?: boolean; canViewOwnTeam?: boolean; canExport?: boolean };
+type PresentationMockupProps = { currentUser: CurrentUser; userDirectory?: StoredUserProfile[]; roleScopedAgentNames?: string[]; dataRefreshKey?: number; canViewAllAgents?: boolean; canViewAllTeams?: boolean; canViewOwnTeam?: boolean; canExport?: boolean };
 type TimeView = "weekly" | "monthly" | "yearly";
 type SlideCase = CanonicalReportCase & { yearKey: string };
 type PeriodBucket = { key: string; label: string; shortLabel: string; fileKey: string; cases: SlideCase[]; months: string[] };
@@ -97,11 +97,12 @@ function slideSnapshot(cases: SlideCase[]) {
 // Report-only horizontal Robinhood mark, from the existing approved November report.
 const QA_REPORT_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAOEAAAA0CAMAAABLnq/UAAAAkFBMVEX///////7+/////v7+/v/+/v7+/f7//fv9/f39+/v6+vv59/f38fDv7+/t6O3p49zi1+DczrrytXy7uLrfloiSjpCMc4OsSZ1eWVpLRUY+NjzrIobQHYa7HYepHIeuGoaSIoeSHIeYGoZ6JIiCHYdiJogwJy0lHR8hGRsfGBkfFxofFxkfFhkeFhgdFRcbExVDpMPeAAAG1UlEQVR42u2ZC5OaOhTHVYwLJITQmBCwbm3X5VEKfP9vd/8BUXz1YudOO9vr2RnkcXj8cp7JzmZPecpTnvKUpzzlKU95yl8mi/nCeWGd0BfHWSz+OkLKok8niULvwxHMO0PNnNVqBQvZ3ZH55l44wvu0thK+zD+YFy4J5UJI+/GR4Gw1gj/nGyg/hS/OBwJcekLG8Xa7/Wxls9msORnY6SVdGDFKKQs/jKsuHJ/L+PXLl+2IEIxsBVedz9mV/ejBPz33YwA6VMTx6+sV4WYjYKP5lYeGzjEAFx/EPeOv3759u0W4WXvOhQUjOioUi8dyjcv5H3Br8O2+frWAtwjhqWd4Ib1+gs8PEpDLS8SePt5CVZoqduPm6djsMfXurXK3/3qHcB1BwujAFjL28jK/YbQoGcTIi7hkBmflAC6yqs7l+TAIe1842QmUfQt/xG1EvN+fE/Z8a8Goh7oIeellfs8hiSyag9S5Ds6uBVnTtGrAliAsLwijtmm+i8kOp/G8REwH9OXb24nwaELgOdNTCJF5VVVt2zbVyUSk/wlSnDsSBqZuEn5JWFXFA4R11TxASAHYE44TzZo5zszxKGMBtz2oN4WwSIxJiqpqDIzoBkII7h8JAxuMxIa8UsJ3qX2oj5OBPxBSaLB+IFwWBHQYBT8IrFL3GhuCwUOEhMdv14Rr7jmEConqfxAphefMFz8nzGUQiAQ4mSBUmjRLEwVrdYRgTxMtCRFaaxNxbYyWChFqkHY6QqWh0QUxCZSxlzssL4KWwaB01rBPMXjFZEISxO/vV4TCW9nivxt818rrNpbMc35OGGH0dQE3FVTldVkUdWs4sYRlC4gfbSa9KIMvS4FtnbcNrFErzxKWNTY1NGZEmAaB2SKeycyTGfabNgW6q/K2hl5bTiZccN0BnhHGwhb/A17H99olIKCvUfwXPyekprOhypvcaJPV8FhLCBsVJa6kIspwAEIbsCVcGuPBLSGOShvKhlFT4wgotaZEQrHGX5NGszCthwdNJWQAPJqwJ9xK2ufWI98JEBKL1fx+HGqlTFGVjYGvZpIyKhKknY4wlRLOBUc+EZa5VvZcIzsbZkqllkTgUWWepuDIosCUGLAksw9lqi6r0shObRohVe+XhLFA733Dfj1fl2P56m4u7aXOpMxzFajECJmVqs80nivzH4g2cSREfnXtbT1hIV1PV5bQtGUm/UDl0BBZCRgfI1XlAratM078yZnGl+8XhDFmC/JQHC8cdHvqA8SNKjIihDEQhVmk4GaGm0YfqgURKeymT4SlIjN7WysP1YKo0npj0nbJOEiqVuN6LpFuVItfm8QS+kC1EO9jwl0cC+aL+3yfB9lE9DZhmWVwsNowHKVCt2WTBqb9BcLadiw8PRBCzf81Qi6VfuszDcqB4NRl1kEHvnP/HAHaVvwy4fSZRkWm6Aq+zHKJ5qXQYVL0Xqp9rwtV9a+E1ktzxUKdl2Xnpan0ZYrQFBpxmEfudC+dLVF3A8zoOYovsQXwzIDfrvzz1I3T24QRsd/fahYmlfalUQECsss0JTJrdplp7hBiaKo8y8qyTAUyTVnncA1UVCqRestUm7x8qKc5RmVXIUC3fxtkv9u9fhnjDbON9epOxUeXjY9Nha9QFwghcNK+WqDYIQ+i2+FRhux4RticCAtL6Omy7qpFoSiJstoeVbYRZaaxcV411cOEC2d1sN/+7X2QA+buy/aCb7PhzjUhavp31EOJ5rRRhGcobCjRLVw2QHUvUpxu8ZnEVvyyr/gK6oWt/xKbIpwRjV+MTKBzW/EzhV6RiKS/MyIzEvVPyVD0p09F7Nd5fQMzxjsS7q0ht2d8Ngyv0xaaMYUMFKhuB2WgUL5IS01RlCBCafRhIekVAw41Ffa3aRGikCofw6SUVnyGlk8ZrSK/n/kMdw77KoK2nDQ/nC+WhKzs6kVnvzO+ow1BuNttR3ybDbs1BaO0b8997PjETiGQMxBJGHofMvNw3j0oAsa32/6IulbDXvOspkUZLh8f7Y73rfrqvsGWw7qMQ3y0/2iudye+N21HU2m042eEu9cRIp8yq7IBlBW5+t0LFnMXEwaJaQ22duKws6Wwyy/AU6gYzI6iTxkH+pgQnjoAimlLa35XLehvX9Ke+1KPnHDg279r9KPLMyO43ELuD4RgPACSifNiT+UPLTX8d8v27GSeA+AuViJYzs5bartIahmPhB3iWkyf+HMpyB9aOSS+kKpLL/hu286w1fJONFG5240QI++RFfw/xNenGeLb9QC0M5xfeOf1MtWBD0PBP96/mqalDEu3Rt+6+lv/K0pcd7Vazv5ymc9nT3nKU57yf5Z/AHBOS7fLrlpPAAAAAElFTkSuQmCC";
 
-export default function PresentationMockup({currentUser,roleScopedAgentNames=[],dataRefreshKey=0,canViewAllAgents=false,canViewAllTeams=false,canViewOwnTeam=false,canExport=false}:PresentationMockupProps) {
+export default function PresentationMockup({currentUser,userDirectory,roleScopedAgentNames=[],dataRefreshKey=0,canViewAllAgents=false,canViewAllTeams=false,canViewOwnTeam=false,canExport=false}:PresentationMockupProps) {
   const evaluationActivity=useEvaluationActivity();
   const [source,setSource]=useState<SlideCase[]>([]);
   const [noCases,setNoCases]=useState<StoredEvaluation[]>([]);
-  const [profiles,setProfiles]=useState<StoredUserProfile[]>([]);
+  const [fallbackProfiles,setProfiles]=useState<StoredUserProfile[]>([]);
+  const profiles=userDirectory ?? fallbackProfiles;
   const [loading,setLoading]=useState(true);
   const [exporting,setExporting]=useState(false);
   const [errorMessage,setErrorMessage]=useState("");
@@ -114,15 +115,15 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
   const [selectedAgent,setSelectedAgent]=useState("all");
   useEffect(()=>{
     let alive=true;setLoading(true);setErrorMessage("");
-    Promise.all([loadCanonicalReportData(),fetchStoredUserProfiles()]).then(([result,accounts])=>{
+    Promise.all([loadCanonicalReportData(),userDirectory === undefined ? fetchStoredUserProfiles() : Promise.resolve([] as StoredUserProfile[])]).then(([result,accounts])=>{
       if(alive){setSource(canonicalRows(result.cases));setNoCases(result.noCaseEvaluations);setProfiles(accounts);}
     }).catch(error=>{if(alive){setSource([]);setNoCases([]);setErrorMessage(error instanceof Error?error.message:"โหลดข้อมูล QA ไม่สำเร็จ");}}).finally(()=>{if(alive)setLoading(false);});
     return()=>{alive=false;};
   },[dataRefreshKey]);
   const ownAgent=currentUser.agentName||currentUser.displayName||currentUser.username;
   const allowedKeys=new Set(roleScopedAgentNames.map(canonicalAgentIdentityKey).filter(Boolean));
-  const currentTeam=getDashboardSlideTeam(getDashboardSlideAccount(ownAgent,profiles))||currentUser.teamName||currentUser.team||"";
-  const teamOf=(item:SlideCase)=>getDashboardSlideTeam(getDashboardSlideAccount(item.agent,profiles));
+  const currentTeam=getDashboardSlideTeam(getDashboardSlideAccount(ownAgent,profiles,currentUser.username))||currentUser.teamName||currentUser.team||"";
+  const teamOf=(item:SlideCase)=>getDashboardSlideTeam(getDashboardSlideAccount(item.agent,profiles,item.targetUsername));
   const allowedAgent=(name:string,team:string)=>{
     if(allowedKeys.size)return allowedKeys.has(canonicalAgentIdentityKey(name));
     if(canViewAllAgents||canViewAllTeams)return true;
@@ -130,7 +131,7 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
     return canonicalAgentIdentityKey(name)===canonicalAgentIdentityKey(ownAgent);
   };
   const authorized=withEvaluationActivity(source,evaluationActivity).filter(item=>allowedAgent(item.agent,teamOf(item)));
-  const authorizedNoCases=noCases.filter(item=>{const name=item.agentName||item.targetDisplayName||"";return allowedAgent(name,getDashboardSlideTeam(getDashboardSlideAccount(name,profiles)));});
+  const authorizedNoCases=noCases.filter(item=>{const name=item.agentName||item.targetDisplayName||"";return allowedAgent(name,getDashboardSlideTeam(getDashboardSlideAccount(name,profiles,item.targetUsername)));});
   const groups=buildDashboardWeeklyPeriodGroups(authorized,authorizedNoCases);
   const months=monthKeys(authorized,authorizedNoCases);
   const years=[...new Set(months.map(key=>key.slice(0,4)))];
@@ -351,7 +352,8 @@ export function buildWeeklySlide(model: WeeklySlideModel): SlideElement[] {
     }
     rect(x+13,y+47,3,15,palette.accent,"",1);
     text("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)",x+22,y+43,385,20,12,true);
-    text("จำนวนเคส",x+409,y+44,75,18,10.5,false,COLORS.muted,"right");
+    const caseCountHeader = "จำนวนเคส ("+total.toLocaleString("en-US")+")";
+    text(caseCountHeader,x+399,y+44,85,18,fittedSlideSize(caseCountHeader,85,10.5),false,COLORS.muted,"right");
     text("สัดส่วน (%)",x+489,y+44,86,18,10.5,false,COLORS.muted,"right");
     rect(x+13,y+64,w-26,1,COLORS.border);
     const tags=topic.tags;
@@ -366,7 +368,7 @@ export function buildWeeklySlide(model: WeeklySlideModel): SlideElement[] {
       const dot=Math.min(5,pitch*0.35);
       rect(x+16,yy+(pitch-dot)/2,dot,dot,palette.accent,"",2);
       text(tag.name,x+28,yy,377,pitch,fittedSlideSize(tag.name,377,rowSize),false);
-      const count=tag.count+" / "+total;
+      const count=tag.count.toLocaleString("en-US");
       text(count,x+409,yy,75,pitch,fittedSlideSize(count,75,rowSize),true,COLORS.navy,"right");
       text(percent(tag.percent),x+497,yy,74,pitch,rowSize,true,palette.accent,"right");
     });
