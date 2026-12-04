@@ -5,6 +5,9 @@ import {qaAutoPassAction} from "./qaAutoPassAction";
 const FREE_END=Date.parse("2026-12-26T00:00:00+07:00");
 const FREE_START=Date.parse("2026-11-11T00:00:00+07:00");
 const PRICING=160;
+const PACK_PRICE=560;
+const PACK_START=FREE_END;
+const PACK_END=Date.parse("2027-03-01T00:00:00+07:00");
 type Props={
   username:string;sessionId:string;balance:number;owned:number;
   freeClaimedAt:string;loaded:boolean;mode?:"reward"|"inventory";
@@ -41,6 +44,7 @@ export default function QaAutoPassRewardCard({
   const [error,setError]=useState("");
   const [success,setSuccess]=useState("");
   const [confirmBuy,setConfirmBuy]=useState(false);
+  const [purchaseQuantity,setPurchaseQuantity]=useState<1|5>(1);
   const [local,setLocal]=useState<{owned:number;balance:number;freeClaimed:boolean}|null>(null);
   const [time,setTime]=useState(()=>Date.now());
   useEffect(()=>{
@@ -58,21 +62,23 @@ export default function QaAutoPassRewardCard({
   const claimed=local?.freeClaimed??Boolean(freeClaimedAt);
   const freeActive=time>=FREE_START&&time<FREE_END;
   const canClaim=loaded&&Boolean(username)&&Boolean(sessionId)&&freeActive&&!claimed&&!busy;
-  const canPurchase=loaded&&Boolean(username)&&Boolean(sessionId)&&sparks>=PRICING&&!busy;
+  const packActive=time>=PACK_START&&time<PACK_END;
+  const buyPrice=purchaseQuantity===5?PACK_PRICE:PRICING;
+  const canPurchase=loaded&&Boolean(username)&&Boolean(sessionId)&&sparks>=buyPrice&&!busy&&(purchaseQuantity===1||packActive);
   const run=async(type:"auto-pass-claim-free"|"auto-pass-buy")=>{
     if(type==="auto-pass-claim-free"&&!canClaim)return;
     if(type==="auto-pass-buy"&&!canPurchase)return;
     setError("");setSuccess("");setBusy(true);
     try{
       const result=await qaAutoPassAction(type,username,sessionId,
-        type==="auto-pass-buy"?{requestId:crypto.randomUUID(),expectedPrice:PRICING}:{});
+        type==="auto-pass-buy"?{requestId:crypto.randomUUID(),expectedPrice:buyPrice,quantity:purchaseQuantity}:{});
       setLocal({owned:Number(result.owned??quantity),balance:Number(result.balance??sparks),
         freeClaimed:type==="auto-pass-claim-free"||claimed});
       setConfirmBuy(false);
       window.dispatchEvent(new Event("qa:sparks-updated"));
       setSuccess(type==="auto-pass-claim-free"
         ?result.alreadyApplied?"บัญชีนี้รับฟรีครบ 5 สิทธิ์แล้ว":"รับฟรี 5 สิทธิ์เรียบร้อย! ดูจำนวนใน My Items ได้ทันที"
-        :"ซื้อ QA Access Auto-Pass 1 สิทธิ์สำเร็จ");
+        :"ซื้อ QA Access Auto-Pass "+purchaseQuantity+" สิทธิ์สำเร็จ");
     }catch(reason){setError(reason instanceof Error?reason.message:"ไม่สามารถดำเนินการได้");}
     finally{setBusy(false);}
   };
@@ -92,7 +98,7 @@ export default function QaAutoPassRewardCard({
           <span className="qa-auto-pass-card-original"><s>{PRICING} Sparks / สิทธิ์</s></span>
           <strong className="qa-auto-pass-card-free">ฟรี 5 สิทธิ์</strong>
           <span className="qa-auto-pass-card-value">มูลค่ารวม {(PRICING*5).toLocaleString("en-US")} Sparks</span>
-        </span>:<span className="qa-sparks-shop-price"><strong>{PRICING} Sparks</strong><small>ต่อสิทธิ์</small></span>}</span>
+        </span>:<span className="qa-sparks-shop-price"><strong>{PRICING} Sparks</strong><small>ต่อสิทธิ์</small>{packActive?<small>แพ็ก 5 สิทธิ์ · 560 Sparks</small>:null}</span>}</span>
     </button>
     {open&&typeof document!=="undefined"?createPortal(
       <div className="qa-auto-pass-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setOpen(false)}}>
@@ -132,6 +138,7 @@ export default function QaAutoPassRewardCard({
               <li>วันสุดท้ายของการรับฟรีคือ 25 ธันวาคม 2026 ไม่ใช่วันหมดอายุของ Item</li>
               <li>ซื้อสิทธิ์ใหม่ได้ในราคา 160 Sparks ต่อสิทธิ์ ไม่คืน Sparks ให้รายการซื้อเก่า</li>
               <li>ใช้ 1 สิทธิ์ต่อ 1 ภารกิจ ต้องกดยืนยันก่อนใช้ทุกครั้ง</li>
+              <li>แพ็ก 5 สิทธิ์ ราคา 560 Sparks (ลด 30% จาก 800) เปิดขาย 26 ธันวาคม 2026 ถึง 28 กุมภาพันธ์ 2027 เวลา 23:59 น. (เวลาไทย)</li>
             </ul>
             {success?<p className="qa-auto-pass-success" role="status">{success}</p>:null}
             {error?<p className="qa-auto-pass-error" role="alert">{error}</p>:null}
@@ -143,12 +150,14 @@ export default function QaAutoPassRewardCard({
               <>
                 {freeActive&&claimed?<span>รับฟรีแล้ว 1/1 ครั้ง</span>:null}
                 {confirmBuy?<div className="qa-auto-pass-confirm">
-                    <span>ยืนยันซื้อ 1 สิทธิ์ ราคา 160 Sparks · คงเหลือ {sparks-PRICING} Sparks</span>
+                    <span>ยืนยันซื้อ {purchaseQuantity} สิทธิ์ ราคา {buyPrice} Sparks · คงเหลือ {sparks-buyPrice} Sparks</span>
                     <button type="button" disabled={!canPurchase} onClick={()=>void run("auto-pass-buy")}>
-                      {busy?"กำลังซื้อ...":"ยืนยันซื้อ 160 Sparks"}</button>
+                      {busy?"กำลังซื้อ...":"ยืนยันซื้อ "+buyPrice+" Sparks"}</button>
                     <button type="button" className="qa-auto-pass-secondary" onClick={()=>setConfirmBuy(false)}>ยกเลิก</button>
-                  </div>:<button type="button" disabled={!canPurchase} onClick={()=>setConfirmBuy(true)}>
-                    {sparks<PRICING?"Sparks ไม่เพียงพอ":"ซื้อเพิ่ม 1 สิทธิ์ · 160 Sparks"}</button>}
+                  </div>:<>
+                    <button type="button" disabled={!loaded||!username||!sessionId||busy||sparks<PRICING} onClick={()=>{setPurchaseQuantity(1);setConfirmBuy(true)}}>{sparks<PRICING?"Sparks ไม่เพียงพอ":"ซื้อเพิ่ม 1 สิทธิ์ · 160 Sparks"}</button>
+                    {packActive?<button type="button" disabled={!loaded||!username||!sessionId||busy||sparks<PACK_PRICE} onClick={()=>{setPurchaseQuantity(5);setConfirmBuy(true)}}>ซื้อแพ็ก 5 สิทธิ์ · 560 Sparks (ลด 30%)</button>:null}
+                  </>}
               </>}
           </div>
         </section>

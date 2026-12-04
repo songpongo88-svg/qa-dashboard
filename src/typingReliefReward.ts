@@ -6,7 +6,7 @@ export const TYPING_RELIEF = Object.freeze({
   id: "typing-relief",
   name: "Typing Relief",
   subtitle: "สิทธิ์ลดจำนวนคำพิมพ์ใน QA Access",
-  price: 150,
+  price: 60,
   reductionPercent: 60,
   maxOwned: 10,
 });

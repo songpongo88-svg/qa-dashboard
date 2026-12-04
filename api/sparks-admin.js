@@ -912,6 +912,8 @@ async function redeemTrueMoney(body,actor){
       const items=ownTrueMoneyItems(wallet);
       if(items.length>=100)fail("เก็บ TrueMoney Item ได้สูงสุด 100 รายการต่อบัญชี",400);
       const now=new Date(),itemId="tm-"+requestId;
+       const month=bangkokDateAt(now).slice(0,7);
+       if(items.filter(item=>{const d=new Date(item.redeemedAt);return Number.isFinite(d.getTime())&&bangkokDateAt(d).slice(0,7)===month;}).length>=5)fail("แลก TrueMoney ครบ 5 สิทธิ์ในเดือนนี้แล้ว",409);
       const item={
         itemId,rewardId:TRUE_MONEY.id,status:"unused",
         redeemedAt:now.toISOString(),expiresAt:new Date(now.getTime()+TRUE_MONEY.validityMs).toISOString(),
@@ -1743,7 +1745,7 @@ async function adjustBalance(body, admin) {
       const data = recordValue(walletDoc);
       let signedAmount = operation === "add" ? quantity : -quantity;
       let typingReliefRefund = false;
-      let autoPassRefund = false;
+      let autoPassRefund = 0;
       let miningBoostRefund = false;
       let nextMiningBoostQueue = null;
       if (operation === "refund") {
@@ -1782,8 +1784,10 @@ async function adjustBalance(body, admin) {
           typingReliefRefund = true;
         }
         if (originalRow.rewardId === "qa-access-auto-pass") {
-          if (intCount(data.autoPassOwned) < 1) fail("ไม่สามารถคืนคะแนน Auto-Pass ที่ใช้ไปแล้วได้",400);
-          autoPassRefund = true;
+          const refundQuantity=Number(originalRow.quantity??1);
+          if(![1,5].includes(refundQuantity))fail("จำนวน Auto-Pass ไม่ถูกต้อง",400);
+          if (intCount(data.autoPassOwned) < refundQuantity) fail("ไม่สามารถคืนคะแนน Auto-Pass ที่ใช้ไปแล้วได้",400);
+          autoPassRefund = refundQuantity;
         }
       }
       const oldBalance = spendableBalance(data);
@@ -1817,8 +1821,8 @@ async function adjustBalance(body, admin) {
         updated.typingReliefRefunded = intCount(data.typingReliefRefunded) + 1;
       }
       if (autoPassRefund) {
-        updated.autoPassOwned = intCount(data.autoPassOwned) - 1;
-        updated.autoPassRefunded = intCount(data.autoPassRefunded) + 1;
+        updated.autoPassOwned = intCount(data.autoPassOwned) - autoPassRefund;
+        updated.autoPassRefunded = intCount(data.autoPassRefunded) + autoPassRefund;
       }
       const fields = encodeFields(updated);
       const history = {
@@ -2074,12 +2078,13 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       const wallet=recordValue(await readDoc(walletDocumentPath(actor.username)));
       return res.status(200).json({ok:true,wallet,source:"server-verified"});
     }
-    if (["announcement-shield-state","announcement-shield-buy","announcement-shield-activate","announcement-shield-cancel"].includes(body.action)) {
+    if (["announcement-shield-state","announcement-shield-buy","announcement-shield-activate","announcement-shield-cancel","announcement-shield-enable","announcement-shield-disable"].includes(body.action)) {
       const actor=await authorizeRewardUser(body);
       const result=body.action==="announcement-shield-state"?await announcementShield.state(actor)
         :body.action==="announcement-shield-buy"?await announcementShield.purchase(actor)
         :body.action==="announcement-shield-activate"?await announcementShield.activate(actor)
-        :await announcementShield.cancel(actor);
+        :body.action==="announcement-shield-cancel"?await announcementShield.cancel(actor)
+         :await announcementShield.setEnabled(actor,body.action==="announcement-shield-enable");
       return res.status(200).json(result);
     }
     if (["treasure-state","treasure-start","treasure-find","treasure-open"].includes(body.action)) {
