@@ -2,12 +2,12 @@ import { canonicalAgentIdentityKey } from "./agentIdentity";
 import { scoreToGrade } from "./scoreIncentivePolicy";
 import { MONTHLY_KPI_CASE_TARGET, selectMonthlyKpiCases } from "./monthlyKpi";
 import { getAppealScoreHold } from "../pendingAppealScore";
-import { rewardForMonth, type RewardRow } from "./qaPerformanceRewardPolicy";
+import { rewardForMonth, type RewardRow, type MonthlyRewardSnapshot } from "./qaPerformanceRewardPolicy";
 import type { CanonicalReportCase } from "../DashboardMockup";
 import type { MonthlyResultLock } from "../monthlyResultLockStore";
 
 export type AuditAccount = {username:string; displayName:string; status:string; role:string};
-export type AuditResult = RewardRow & {username:string; displayName:string; caseCount:number; requiredCases:number};
+export type AuditResult = RewardRow & {username:string; displayName:string; caseCount:number; requiredCases:number; snapshot:MonthlyRewardSnapshot|null; complete:boolean};
 const userKey=(v:unknown)=>String(v||"").trim().toLowerCase();
 
 // Read-only comparison using the same canonical cases and policy as Dashboard.
@@ -44,10 +44,11 @@ export function buildRewardAudit(accounts:readonly AuditAccount[],cases:readonly
         accountStatus:account.status,finalized:Boolean((historical||lock?.lockedAt&&lock?.revision)&&!held),
         revision:historical?"historical-paid-audit-only":lock?.revision||""
       }:null;
-      const row=rewardForMonth(username,monthKey,now,snapshot,null,!ambiguous&&!invalidScores&&matchedLocks.length<=1);
+      const complete=!ambiguous&&!invalidScores&&matchedLocks.length<=1;
+      const row=rewardForMonth(username,monthKey,now,snapshot,null,complete);
       if(ambiguous)row.reason="Account identity requires verification";
       if(held&&row.status==="On Hold")row.reason=held.label;
-      results.push({...row,username,displayName:account.displayName,caseCount:selected.length,requiredCases:MONTHLY_KPI_CASE_TARGET});
+      results.push({...row,username,displayName:account.displayName,caseCount:selected.length,requiredCases:MONTHLY_KPI_CASE_TARGET,snapshot,complete});
     }
   }
   return results;
