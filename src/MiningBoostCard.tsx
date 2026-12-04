@@ -3,10 +3,13 @@ import {createPortal} from "react-dom";
 import MiningBoostArt from "./MiningBoostArt";
 import {miningOpeningHour} from "./SparksMining";
 import "./miningBoost.css";
-type State={boostOwned:number;boostBoughtToday:number;boostPrice:number};
+import {miningSeasonOpen} from "./sparksYearEndRules.mjs";
+type State={boostOwned:number;boostBoughtToday:number;boostPrice:number;seasonClosed?:boolean};
 export default function MiningBoostCard({username,sessionId,mode="reward"}:{username:string;sessionId:string;mode?:"reward"|"inventory"}){
   const [state,setState]=useState<State|null>(null),[open,setOpen]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [saleOpen,setSaleOpen]=useState(()=>miningSeasonOpen());
+  useEffect(()=>{const tick=()=>setSaleOpen(miningSeasonOpen());const id=window.setInterval(tick,1000);window.addEventListener("focus",tick);return()=>{window.clearInterval(id);window.removeEventListener("focus",tick)};},[]);
   const request=async(action:string)=>{
     const response=await fetch("/api/sparks-admin",{method:"POST",credentials:"same-origin",cache:"no-store",
       headers:{"content-type":"application/json"},body:JSON.stringify({action,actorUsername:username,sessionId})});
@@ -19,9 +22,10 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
     return()=>window.removeEventListener("qa:sparks-updated",listener);},[username,sessionId]);
   useEffect(()=>{if(!open)return;const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape"&&!busy)setOpen(false);};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey);},[open,busy]);
   const owned=state?.boostOwned||0;
+  if(mode==="reward"&&(!saleOpen||state?.seasonClosed))return null;
   if(mode==="inventory"&&(!state||owned<1))return null;
   const buy=async()=>{
-    if(busy||!state||state.boostBoughtToday>=3)return;
+    if(!miningSeasonOpen()||state?.seasonClosed||busy||!state||state.boostBoughtToday>=3)return;
     setBusy(true);setError("");setNotice("");
     try{
       const data=await request("mining-boost-buy");
@@ -37,7 +41,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
       <span className="qa-sparks-mini-art"><MiningBoostArt/>{mode==="inventory"?<span className="qa-sparks-mini-quantity">×{owned}</span>:owned>0?<span className="qa-sparks-owned-chip">มี {owned} ชิ้น</span>:null}</span>
       <strong className="qa-sparks-mini-name">Mining Lucky Boost +50%</strong>
       <span className="qa-sparks-mini-value">{mode==="inventory"?owned+" ชิ้น":
-        <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 3 ครั้ง/วัน</small></span>}</span>
+        <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 3 ครั้ง/วัน · ถึง 31 ธ.ค. 16:00 น.</small></span>}</span>
     </button>
     {open&&typeof document!=="undefined"?createPortal(
       <div className="qa-mb-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setOpen(false);}}>
@@ -80,10 +84,10 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
             </div>
             <ul className="qa-mb-rules">
               <li>ซื้อครั้งละ 1 ชิ้น รีเซ็ตสิทธิ์ซื้อเวลา 00:00 น. (เวลาไทย)</li>
-              <li>สะสมไอเทมได้ไม่จำกัด และไม่มีวันหมดอายุ</li>
+              <li>สะสมได้ไม่จำกัดจนถึงวันปิดเหมือง 31 ธ.ค. 2026 เวลา 16:00 น. หลังจากนั้น Item ที่ซื้อและยังไม่ได้ใช้จะคืน Sparks ตามราคาที่ซื้อจริงก่อนสิ้นปี</li>
               <li>ใช้ได้ 1 ชิ้นต่อการขุด 1 ครั้ง ห้ามใช้ซ้อน</li>
               <li>ทุกบัญชีขุดได้วันละ 3 ครั้ง สุ่มรางวัล 1–1,500 Sparks ต่อครั้ง</li>
-              <li>Admin คืน 25 Sparks ได้เฉพาะไอเทมที่ยังไม่ได้ใช้</li>
+              <li>คืนเฉพาะ Item ที่ยังไม่ได้ใช้และมีหลักฐานการซื้อ ไม่เพิ่มคะแนนสะสม Member Level</li>
             </ul>
             {notice?<div className="qa-mb-alert" role="status">{notice}</div>:null}
             {error?<div className="qa-mb-alert qa-mb-alert-error" role="alert">{error}</div>:null}
@@ -93,7 +97,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
               <span>My Items <strong>{owned} ชิ้น</strong></span>
               <span>ซื้อวันนี้ <strong>{state?.boostBoughtToday??"—"}/3 ครั้ง</strong></span>
             </div>
-            {mode==="reward"?<button type="button" className="qa-mb-buy" disabled={busy||!state||state.boostBoughtToday>=3} onClick={()=>void buy()}>
+            {mode==="reward"?<button type="button" className="qa-mb-buy" disabled={!saleOpen||state?.seasonClosed||busy||!state||state.boostBoughtToday>=3} onClick={()=>void buy()}>
               {busy?"กำลังซื้อ...":state&&state.boostBoughtToday>=3?"ซื้อครบ 3 ครั้งแล้ว":"ซื้อไอเทม 25 Sparks"}
             </button>:<button className="qa-mb-buy" type="button" onClick={()=>setOpen(false)}>ปิดรายละเอียด</button>}
           </footer>

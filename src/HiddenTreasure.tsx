@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import "./hiddenTreasure.css";
+import {treasureSeasonOpen} from "./sparksYearEndRules.mjs";
 
 type TreasureFound={offerId:string;day:string};
 const claimedUsersToday=new Set<string>();
@@ -45,6 +46,8 @@ export default function HiddenTreasure({username,sessionId,caseId,active}:{
  const [opening,setOpening]=useState(false);
  const [error,setError]=useState("");
  const [closed,setClosed]=useState(false);
+ const [seasonOpen,setSeasonOpen]=useState(()=>treasureSeasonOpen());
+ useEffect(()=>{const tick=()=>setSeasonOpen(treasureSeasonOpen());const id=window.setInterval(tick,1000);window.addEventListener("focus",tick);return()=>{window.clearInterval(id);window.removeEventListener("focus",tick)};},[]);
  const requestId=useRef(0);
  const openingRef=useRef(false);
  const [sound,setSound]=useState(true);
@@ -79,7 +82,7 @@ export default function HiddenTreasure({username,sessionId,caseId,active}:{
    const id=++requestId.current;
    setFound(null);setResult(null);setError("");setClosed(false);setOpening(false);openingRef.current=false;
    const claimKey=username.toLowerCase()+":"+bangkokDay();
-   if(!active||!username||!sessionId||!/^[-_a-zA-Z0-9]{3,70}$/.test(caseId)||claimedUsersToday.has(claimKey))return;
+   if(!seasonOpen||!active||!username||!sessionId||!/^[-_a-zA-Z0-9]{3,70}$/.test(caseId)||claimedUsersToday.has(claimKey))return;
    let cancelled=false,visibleSeconds=0,checking=false;
    void (async()=>{
      try{
@@ -106,9 +109,9 @@ export default function HiddenTreasure({username,sessionId,caseId,active}:{
      }catch{/* Optional feature never blocks viewing a QA case. */}
    })();
    return()=>{cancelled=true;};
- },[active,caseId,username,sessionId]);
+ },[active,caseId,username,sessionId,seasonOpen]);
  const open=async()=>{
-   if(!found||openingRef.current||result)return;
+   if(!treasureSeasonOpen()||!found||openingRef.current||result)return;
    const request=requestId.current,offer=found.offerId;
    if(!offer)return;
    openingRef.current=true;setOpening(true);setError("");play("lock");
@@ -124,7 +127,7 @@ export default function HiddenTreasure({username,sessionId,caseId,active}:{
    }catch(e){if(request===requestId.current)setError(e instanceof Error?e.message:"เปิดหีบไม่สำเร็จ");}
    finally{if(request===requestId.current){openingRef.current=false;setOpening(false);}}
  };
- if(!found||closed)return null;
+ if(!seasonOpen||!found||closed)return null;
  const won=!!result?.claimed&&!result?.alreadyClaimed;
  return <div className="qa-hidden-treasure" data-qa-hidden-treasure="true">
    <section className="qa-hidden-treasure-card" role="dialog" aria-modal="false" aria-label="ขุมทรัพย์ลับ QA Sparks">
@@ -149,7 +152,7 @@ export default function HiddenTreasure({username,sessionId,caseId,active}:{
        {!result?<button type="button" className="qa-hidden-treasure-open" disabled={opening} onClick={()=>void open()}>{opening?"กำลังเปิดหีบ...":"เปิดหีบสมบัติ"}</button>:<button type="button" className="qa-hidden-treasure-open" onClick={()=>setClosed(true)}>รับทราบ</button>}
        <button className="qa-treasure-sound" type="button" aria-pressed={sound} onClick={toggleSound}>{sound?"เสียง: เปิด":"เสียง: ปิด"}</button>
      </div>
-     <small>ค้นหาได้จนกว่าจะพบ · เมื่อรับแล้วจะไม่พบหีบอีกจนถึงวันถัดไป</small>
+     <small>ค้นหาได้จนกว่าจะพบ · เมื่อรับแล้วจะไม่พบหีบอีกจนถึงวันถัดไป · สิ้นสุด 31 ธ.ค. 2026 เวลา 23:59 น.</small>
    </section>
  </div>;
 }

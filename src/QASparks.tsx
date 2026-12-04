@@ -11,6 +11,7 @@ import SparksAdminPanel from "./SparksAdminPanel";
 import SparksQaCredentialMigration from "./SparksQaCredentialMigration";
 import TypingReliefRewardCard from "./TypingReliefRewardCard";
 import MiningBoostCard from "./MiningBoostCard";
+import {SparksClosureNotice} from "./SparksClosureNotice";
 import QaAutoPassRewardCard from "./QaAutoPassRewardCard";
 import DailyCheckinQuest, {bangkokQuestToday} from "./DailyCheckinQuest";
 import DecemberCheckinQuest from "./DecemberCheckinQuest";
@@ -254,6 +255,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
   </div>;
   return <main data-qa-sparks="true" data-sparks-data-mode={username ? "account" : "not-configured"} className="qa-sparks-page" data-sparks-visual="premium-ai" data-sparks-view={view}>
     <div className="qa-sparks-container">
+      <SparksClosureNotice active={active&&walletLoaded} username={username}/>
       <header className="qa-sparks-page-heading"><SparksIcon name="gift" size={26}/><div><div className="qa-sparks-eyebrow">QA Dashboard · Rewards</div><h1>My QA Sparks / Reward Center</h1></div></header>
       <section className="qa-sparks-hero qa-sparks-hero--membership">
         <div className="qa-sparks-hero-copy">

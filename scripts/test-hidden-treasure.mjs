@@ -3,12 +3,12 @@ import {createHiddenTreasureService} from "../server/hiddenTreasureService.js";
 import {readFile} from "node:fs/promises";
 
 const records=new Map(),versions=new Map();
-const initial=Date.now();
+const initial=Date.parse("2026-12-04T09:00:00+07:00");
 let clock=initial,commitCount=0,discoveryRoll=0;
 const realNow=Date.now;
 Date.now=()=>clock;
 try{
- const dayParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+ const dayParts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(clock));
  const part=k=>dayParts.find(x=>x.type===k)?.value;
  const day=part("year")+part("month")+part("day");
  const walletPath="qa_sparks_wallets/agent",dailyPath="qa_sparks_treasure_daily/agent-"+day,historyPath=walletPath+"/history/hidden-treasure-"+day;
@@ -129,4 +129,5 @@ try{
  assert.match(api,/\["treasure-state","treasure-start","treasure-find","treasure-open"\]/);
  assert.match(api,/const actor=await authorizeRewardUser\(body\)/);
  console.log("PASS QA Hidden Treasure: 10-second wait, 70% first attempt, guaranteed second attempt, unlimited searches, no duplicate payout, pending chest resume, atomic wallet history");
+ clock=Date.parse("2027-01-01T00:00:00+07:00");const beforeClose=commitCount;assert.equal((await game.state(actor)).closed,true);await assert.rejects(()=>game.start({caseId:"AA334880"},actor),/สิ้นสุด/);await assert.rejects(()=>game.find({visitId:"a".repeat(36)},actor),/สิ้นสุด/);await assert.rejects(()=>game.open({offerId:"a".repeat(36)},actor),/สิ้นสุด/);assert.equal(commitCount,beforeClose);console.log("PASS Hidden Chest closed server-side at Bangkok year boundary");
 }finally{Date.now=realNow;}
