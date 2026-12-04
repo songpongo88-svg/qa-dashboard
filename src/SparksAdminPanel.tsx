@@ -1,3 +1,4 @@
+import QAPerformanceRewardAdminAudit from "./QAPerformanceRewardAdminAudit";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./qaSparks.css";
 import { fetchStoredUserProfiles, readCachedUserProfiles } from "./userRoleStore";
@@ -612,6 +613,7 @@ export default function SparksAdminPanel({ actorUsername, sessionId, ownAccount,
           <ul>{questRepairReview.map((entry,i)=><li key={i}>{entry}</li>)}</ul></details>:null}
       </section>
     </section>
+    {adminSection === "settings" && actorUsername.trim().toLowerCase() === "songpon" && import.meta.env?.VITE_QA_PERFORMANCE_REWARDS_ENABLED === "1" ? <QAPerformanceRewardAdminAudit accounts={users} enabled={adminReady && !loading && !firestoreLimited && users.length>0}/> : null}
     <div hidden={adminSection !== "points" && adminSection !== "activity"}>
       <div className="sa-section-head"><div><h3>{adminSection === "activity" ? "ประวัติการจัดการรายผู้ใช้งาน" : "จัดการคะแนนรายผู้ใช้งาน"}</h3><p>{adminSection === "activity" ? "เลือกผู้ใช้งานเพื่อตรวจวันเวลา ผู้ดำเนินการ และเหตุผลจากประวัติที่บันทึกไว้" : "เลือกผู้ใช้งานเพื่อเพิ่ม หัก หรือเปิดดูประวัติ Sparks"}</p></div></div>
     {adminSection === "activity" ? <nav className="sa-activity-subtabs" aria-label="รูปแบบประวัติ Sparks">
