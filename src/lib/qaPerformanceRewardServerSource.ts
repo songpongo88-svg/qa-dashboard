@@ -5,6 +5,8 @@ import {canonicalizeAgentName,canonicalAgentIdentityKey} from "./agentIdentity";
 import {buildRewardAudit,type AuditAccount} from "./qaPerformanceRewardAudit";
 import {withEvaluationActivity,normalizeEvaluationActivity} from "../evaluationActivity";
 import { BACKFILL_MONTHS,currentRewardMonths } from "./qaPerformanceRewardPolicy";
+export {dueAtForMonth,rewardForMonth} from "./qaPerformanceRewardPolicy";
+import {createHash} from "node:crypto";
 import type {MonthlyResultLock} from "../monthlyResultLockStore";
 
 type SourceDocument={id:string;data:Record<string,unknown>};
@@ -54,6 +56,10 @@ export async function loadServerRewardAudit(reader:SourceReader,now=new Date(),m
   });
   const active=progress.map(d=>normalizeEvaluationActivity(d.data,d.id)).filter((x):x is NonNullable<typeof x>=>x!==null);
   const cases=withEvaluationActivity(report.cases,{ready:true,error:false,records:active,now:now.getTime()});
-  const rows=buildRewardAudit(accounts,cases,locks,months,now);
+  const rows=buildRewardAudit(accounts,cases,locks,months,now).map(row=>{
+    if(!row.snapshot)return row;
+    const digest=createHash("sha256").update(JSON.stringify(cases.filter(c=>c.monthKey===row.monthKey&&canonicalAgentIdentityKey(c.agent)===canonicalAgentIdentityKey(row.displayName)).map(c=>[c.caseId,c.finalScore,c.grade,c.lastUpdatedAt||"",c.pendingAppealCaseCount||0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))))).digest("hex");
+    return {...row,snapshot:{...row.snapshot,revision:row.snapshot.revision+":"+digest}};
+  });
   return {rows,counts:{evaluations:evaluations.length,appeals:appeals.length,profiles:profiles.length,signatures:signatureRows.length,canonicalCases:report.cases.length},sourceReadAt:now.toISOString()};
 }
