@@ -1,7 +1,7 @@
 import {createQaPerformanceRewardService} from "./qaPerformanceRewardService.js";
 
 // Complete server snapshot only; never accept payout amounts, grades or identities from HTTP bodies.
-export function createQaPerformanceRewardJob({db,policy,loadSource}){
+export function createQaPerformanceRewardJob({db,policy,loadSource,verifySourceGuard}){
   const {firestoreRequest,readDoc,recordValue,updateWrite,walletDocumentPath,canReceiveScheduledAward}=db;
   const retryable=e=>["ABORTED","FAILED_PRECONDITION","ALREADY_EXISTS"].includes(e?.firestoreStatus);
   async function writePlan(username,entries){
@@ -36,7 +36,8 @@ export function createQaPerformanceRewardJob({db,policy,loadSource}){
     }
     const service=createQaPerformanceRewardService({...db,loadVerifiedMonthlyResult:async(username,month)=>{
       const row=index.get(username+"|"+month);
-      return row?{snapshot:row.snapshot,complete:row.complete}:{snapshot:null,complete:false};
+      if(!row||!row.complete||!row.snapshot||typeof verifySourceGuard!=="function"||!await verifySourceGuard(row))return {snapshot:null,complete:false};
+      return {snapshot:row.snapshot,complete:true};
     }},policy);
     const result={ok:true,sourceCounts:source.counts,users:users.size,planned:0,paid:0,alreadyPaid:0,held:0,failed:0};
     // Bounded sequential work avoids amplifying Firestore quota / wallet contention.
