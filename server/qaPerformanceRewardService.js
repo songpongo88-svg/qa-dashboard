@@ -43,8 +43,12 @@ export function createQaPerformanceRewardService(db, policy) {
         const balance=spendableBalance(wallet,year)+amount;
         const lifetime=Math.max(safeInt(wallet.totalEarned),safeInt(wallet.firstLogin?.amount));
         const annual=annualEarnedFromWallet(wallet,year);
+        const oldReceipts=wallet.qaPerformanceRewardReceipts;
+        if(oldReceipts!==undefined&&(!oldReceipts||typeof oldReceipts!=="object"||Array.isArray(oldReceipts)))throw new Error("Reward receipt index invalid");
+        if(oldReceipts?.[month])throw new Error("Reward receipt index exists without ledger");
+        const receiptIndex={...(oldReceipts||{}),[month]:{userId:username,monthKey:month,grade:row.grade,score:row.score,amount,paidAt,revision:source.snapshot.revision}};
         await firestoreRequest(":commit","POST",{transaction,writes:[
-          updateWrite(wp,{username,balance,balanceYear:year,totalEarned:lifetime+amount,memberYear:year,memberYearEarned:annual+amount,rewardOrders:safeInt(wallet.rewardOrders),updatedAt:paidAt},wd),
+          updateWrite(wp,{username,balance,balanceYear:year,totalEarned:lifetime+amount,memberYear:year,memberYearEarned:annual+amount,rewardOrders:safeInt(wallet.rewardOrders),qaPerformanceRewardReceipts:receiptIndex,updatedAt:paidAt},wd),
           createWrite(hp,{createdAt:paidAt,paidAt,type:"earn",source:"qa-performance-reward",title:"QA Performance Reward",detail:month+" · Grade "+row.grade,userId:username,monthKey:month,grade:row.grade,score:row.score,amount,balanceAfter:balance,revision:source.snapshot.revision,performedBy:"system",status:"Completed"})
         ]});
         committed=true;
