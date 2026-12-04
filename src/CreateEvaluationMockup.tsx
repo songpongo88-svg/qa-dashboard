@@ -6,6 +6,8 @@ import { jsPDF } from "jspdf";
 import PageHero from "./PageHero";
 import { evaluationStatusLabel, WORKFLOW_STATUS, workflowStatusTone } from "./workflowStatusLabels";
 import { beginEvaluationEdit, cancelEvaluationEdit } from "./evaluationEditingStore";
+import { fetchEvaluationActivity } from "./evaluationActivityStore";
+import type { EvaluationActivity } from "./evaluationActivity";
 import TestCaseBadge, { TestCaseNotice } from "./TestCaseBadge";
 import { useMonthlyResultLock } from "./useMonthlyResultLock";
 import { monthlyResultScope, MonthlyResultLockCheckError, prepareMonthlyResultReferences } from "./monthlyResultLockStore";
@@ -1074,6 +1076,10 @@ export default function CreateEvaluationMockup({
     () => readEvaluateTabMemory()?.activeSubmittedRecordId || ""
   );
   const [activeEditToken, setActiveEditToken] = useState(() => readEvaluateTabMemory()?.activeEditToken || "");
+  const openingEditRef = useRef(false);
+  const [editLockRows, setEditLockRows] = useState<EvaluationActivity[]>([]);
+  const [editLockBusy, setEditLockBusy] = useState(false);
+  const [editLockMessage, setEditLockMessage] = useState("");
   const [workspaceView, setWorkspaceView] = useState<EvaluationWorkspaceView>(
     () => readEvaluateTabMemory()?.workspaceView || "form"
   );
@@ -1626,6 +1632,10 @@ export default function CreateEvaluationMockup({
 
   async function loadDraftIntoForm(draft: EvaluationDraft) {
     const normalizedDraft = normalizeDraft(draft);
+    if (openingEditRef.current || submitInProgress || (activeSubmittedRecordId && activeSubmittedRecordId !== normalizedDraft.activeSubmittedRecordId)) {
+      setDraftMessage("กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิด Draft อื่น");
+      return;
+    }
     let restoredCalls: EditableCallLog[];
     try {
       restoredCalls = restoreDraftCallLogs(normalizedDraft.callLogs || []);
@@ -2804,11 +2814,62 @@ export default function CreateEvaluationMockup({
   }
 
   async function startEditingWorkflow(id: string, name: string, editingCaseId: string, month: string, test: boolean, token?: string) {
-    const option = availableAgentOptions.find(item => canonicalizeAgentName(item.agentName || item.displayName) === canonicalizeAgentName(name));
-    return beginEvaluationEdit({ evaluationId: id, caseId: editingCaseId, username: option?.username || name, displayName: canonicalizeAgentName(name), monthKey: month, evaluatorUsername: currentUser?.username || "", evaluatorName, isTestCase: test, editToken: token });
+    if (openingEditRef.current || submitInProgress || (activeSubmittedRecordId && activeSubmittedRecordId !== id)) {
+      throw new Error("กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคสอื่น");
+    }
+    openingEditRef.current = true;
+    try {
+      const option = availableAgentOptions.find(item => canonicalizeAgentName(item.agentName || item.displayName) === canonicalizeAgentName(name));
+      return await beginEvaluationEdit({ evaluationId: id, caseId: editingCaseId, username: option?.username || name, displayName: canonicalizeAgentName(name), monthKey: month, evaluatorUsername: currentUser?.username || "", evaluatorName, isTestCase: test, editToken: token });
+    } finally {
+      openingEditRef.current = false;
+    }
+  }
+
+  async function inspectEditLocks() {
+    if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy) return;
+    setEditLockBusy(true);
+    setEditLockMessage("");
+    setEditLockRows([]);
+    try {
+      const snapshot = await fetchEvaluationActivity();
+      const owned = snapshot.records.filter(row => row.mode === "edit" && row.persistent && row.editToken && row.evaluationId &&
+        row.evaluatorUsername.toLowerCase() === currentUser.username.toLowerCase());
+      setEditLockRows(owned);
+      setEditLockMessage(owned.length ? `พบ ${owned.length} Edit Lock ของบัญชีนี้ ตรวจสอบ Case ID ก่อนยกเลิก` : "ไม่พบ Edit Lock ค้างของบัญชีนี้");
+    } catch (error) {
+      setEditLockMessage(error instanceof Error ? error.message : "ตรวจสอบ Edit Lock ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    } finally {
+      setEditLockBusy(false);
+    }
+  }
+
+  async function releaseOwnEditLock(row: EvaluationActivity) {
+    if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy || openingEditRef.current || submitInProgress ||
+      row.evaluationId === activeSubmittedRecordId || row.evaluatorUsername.toLowerCase() !== currentUser.username.toLowerCase()) return;
+    if (!window.confirm(`ยืนยันว่าไม่ได้แก้ไขเคส ${row.caseId || row.evaluationId} อยู่ในหน้าหรืออุปกรณ์อื่น?\nการยกเลิก Lock จะไม่เปลี่ยนคะแนนที่บันทึกแล้ว แต่ Draft แก้ไขเดิมอาจใช้ Submit ต่อไม่ได้`)) return;
+    setEditLockBusy(true);
+    try {
+      // The transaction checks the exact lock token and authenticated workflow owner again.
+      await cancelEvaluationEdit(row.evaluationId, row.editToken, currentUser.username);
+      setEditLockRows(current => current.filter(item => item.id !== row.id));
+      setEditLockMessage(`ยกเลิก Edit Lock ของ ${row.caseId || row.evaluationId} แล้ว โดยไม่แก้ไขผลประเมิน`);
+      window.dispatchEvent(new CustomEvent("qa-dashboard-data-refresh", { detail: Date.now() }));
+    } catch (error) {
+      setEditLockMessage(error instanceof Error ? error.message : "ยกเลิก Edit Lock ไม่สำเร็จ กรุณาตรวจสอบรายการใหม่");
+    } finally {
+      setEditLockBusy(false);
+    }
   }
 
   async function openSubmittedRecord(record: EvaluationRecord) {
+    if (openingEditRef.current || submitInProgress || activeSubmittedRecordId) {
+      const message = "กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคส";
+      setReportMessage(message);
+      setDraftMessage(message);
+      setWorkspaceView("form");
+      return;
+    }
     try {
       const scope = monthlyResultScope(record);
       if (!scope) throw new MonthlyResultLockCheckError();
@@ -3171,6 +3232,21 @@ export default function CreateEvaluationMockup({
       />
 
       <div className="mx-auto max-w-[1760px] space-y-6 px-4 py-6 sm:px-5 lg:px-6 2xl:px-8">
+        {currentUser?.role === "Quality Assurance" ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><div className="font-black text-slate-800">Edit Lock Recovery</div><p className="text-xs text-slate-500">ตรวจสอบเคสที่ติด Editing in Progress ของบัญชีคุณ โดยไม่เปลี่ยนคะแนน</p></div>
+              <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void inspectEditLocks()} className="rounded-lg border border-sky-300 px-3 py-2 text-xs font-bold text-sky-800 disabled:opacity-50">ตรวจสอบ Edit Lock</button>
+            </div>
+            {editLockMessage ? <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{editLockMessage}</p> : null}
+            {editLockRows.map(row => (
+              <div key={row.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <div><div className="font-bold">{row.caseId || row.evaluationId} · {row.displayName}</div><div className="text-xs text-slate-600">{row.monthKey} · {row.startedAt || "-"}</div></div>
+                {row.evaluationId === activeSubmittedRecordId ? <span className="text-xs font-bold">กำลังเปิดในฟอร์มนี้ — ใช้ Cancel Edit</span> : <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void releaseOwnEditLock(row)} className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50">ยกเลิก Lock</button>}
+              </div>
+            ))}
+          </section>
+        ) : null}
         <div className="grid gap-4 rounded-[26px] border border-emerald-200 bg-white p-4 shadow-[0_18px_48px_rgba(15,23,42,0.08)] lg:grid-cols-4">
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
             <div className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Workbook</div>
