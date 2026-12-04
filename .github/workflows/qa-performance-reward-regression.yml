@@ -1,0 +1,30 @@
+name: QA performance reward regression
+on:
+  pull_request:
+    paths:
+      - 'src/lib/qaPerformanceReward*.ts'
+      - 'src/QAPerformanceReward*.tsx'
+      - 'src/QASparks.tsx'
+      - 'src/SparksAdminPanel.tsx'
+      - 'src/DashboardMockup.tsx'
+      - 'server/qaPerformanceRewardService.js'
+      - 'scripts/test-qa-performance-reward-*.mjs'
+      - '.github/workflows/qa-performance-reward-regression.yml'
+permissions:
+  contents: read
+jobs:
+  offline-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test policy, reward settlement and canonical audit without production credentials
+        run: |
+          node scripts/test-qa-performance-reward-policy.mjs
+          node scripts/test-qa-performance-reward-settlement.mjs
+          node scripts/test-qa-performance-reward-audit.mjs
