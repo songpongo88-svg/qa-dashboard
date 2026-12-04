@@ -1534,7 +1534,7 @@ export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
     ]), [12, 44, 14, 24, 50, 58, 58]);
     const focusRows = key === "OCTOBER_2026" ? OCTOBER_FOCUS_TABLE_ROWS : key === "AUGUST_2026" ? AUGUST_FOCUS_TABLE_ROWS : JUNE_FOCUS_TABLE_ROWS;
     addSheet("Focus Items", ["หมวด", "หัวข้อหลัก", "หัวข้อประเมิน", "ข้อโฟกัส", "หัวข้อที่ดู", "วิธีประเมิน", "ตัวอย่างข้อผิดพลาดที่ควรหักคะแนน", "หลักฐาน", "Process Reference"], focusRows.map(row => [
-      row.categoryCode, row.category, row.assessment, `${row.categoryCode}.${row.focusNo}`, row.focusItem, row.reviewGuide, row.examples, row.evidence || "", row.processReference || "",
+      row.categoryCode, row.category, row.assessment, row.focusNo.startsWith(`${row.categoryCode}.`) ? row.focusNo : `${row.categoryCode}.${row.focusNo}`, row.focusItem, row.reviewGuide, row.examples, row.evidence || "", row.processReference || "",
     ]), [12, 38, 30, 12, 42, 60, 60, 30, 30]);
     const deductionGuide = key === "OCTOBER_2026" ? octoberRubric.deductionGuide : key === "AUGUST_2026" ? AUGUST_DEDUCTION_GUIDE : JUNE_DEDUCTION_GUIDE;
     addSheet("Deduction Guide", ["หมวด", "คะแนนเต็ม", "ระดับความผิดพลาด", "ช่วงคะแนนหัก", "คะแนนแนะนำ", "เงื่อนไข / คำอธิบาย", "ตัวอย่าง"], deductionGuide.map(row => {
