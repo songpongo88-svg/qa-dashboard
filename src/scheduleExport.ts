@@ -73,7 +73,8 @@ function createScheduleWorkbook(
     : uploadedShiftValue(entry);
   const scheduleCell = (entry: ShiftScheduleEntry) => {
     const value = shift(entry);
-    const mode = current && display ? cellText(display.workMode(entry)) : "";
+    const rawMode = current && display ? cellText(display.workMode(entry)) : "";
+    const mode = rawMode.toLowerCase() === "workspace" ? "Office" : rawMode;
     return mode ? `${value} (${mode})` : value;
   };
   const noteDetails = (entry: ShiftScheduleEntry) => current
@@ -91,16 +92,16 @@ function createScheduleWorkbook(
     }
     person.dates.set(cellText(entry.date), entry);
   }
-  const people = [...names.values()].sort((a, b) =>
-    cellText(a.agent.section).localeCompare(cellText(b.agent.section), "th") ||
-    cellText(a.agent.agentName).localeCompare(cellText(b.agent.agentName), "th"));
+  // Import stores entries in source-sheet order. Map insertion order retains it;
+  // do not alphabetically reorder employees in Current or Uploaded exports.
+  const people = [...names.values()];
 
   const grid: (string | number)[][] = [
     [current ? "SCH — ตารางกะล่าสุดหลังนำเข้าและแก้ไขในระบบ" : "SCH — ตารางกะจากข้อมูลที่เคยอัปโหลด", monthKey],
     ["Source file", cellText(month.sourceFileName) || "ไม่ทราบชื่อไฟล์"],
     ["Imported sheet", cellText(month.sheetName) || "ไม่ทราบชื่อ Sheet"],
     ["หมายเหตุ", current
-      ? "ตาราง SCH ปัจจุบันหลังนำเข้าและปรับกะ/WFH/Workspace/OT/วันลาในระบบ ไม่ใช่ไฟล์ Excel ต้นฉบับ"
+      ? "ตาราง SCH ปัจจุบันหลังนำเข้าและปรับกะ/WFH/Office/OT/วันลาในระบบ ไม่ใช่ไฟล์ Excel ต้นฉบับ"
       : "สร้างใหม่จากข้อมูลที่ระบบบันทึกไว้ ไม่ใช่ไฟล์ Excel ต้นฉบับทั้งไฟล์ และไม่รวมการแก้ไขกะ/OT ภายหลัง"],
     [],
     ["Employee ID", "Full Name", "Nickname", "Section", ...dates],
@@ -163,7 +164,7 @@ function createScheduleWorkbook(
       : "Uploaded baseline (excel* fields; excludes Dashboard edits)"],
     ["Original-file limitation", "ระบบเดิมไม่ได้เก็บไฟล์ต้นฉบับ จึงไม่สามารถกู้คืนสูตร การจัดหน้า Sheet อื่น หรือรูปแบบเซลล์ทั้งหมดได้"],
     [current ? "Work mode" : "Missing baseline", current
-      ? "แสดง WFH/Workspace ตามการประมวลผลใน SCH รวมถึงการเปลี่ยนแปลงล่าสุด"
+      ? "แสดง WFH/Office ตามการประมวลผลใน SCH รวมถึงการเปลี่ยนแปลงล่าสุด"
       : "ค่าที่แก้ไขแล้วแต่ไม่มี excel* เก็บไว้จะระบุว่าไม่พบค่าต้นฉบับ แทนการเดา"],
   ]);
   info["!cols"] = [{ wch: 26 }, { wch: 95 }];

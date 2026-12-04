@@ -84,10 +84,12 @@ try {
   const currentExcel = XLSX.read(currentBytes, { type: "buffer" });
   const currentGrid = XLSX.utils.sheet_to_json(currentExcel.Sheets["Current Schedule"], { header: 1, defval: "" });
   assert.deepEqual(currentGrid[5], grid[5], "current XLSX must keep the established calendar layout");
+  assert.deepEqual(currentGrid.slice(6).map(row => row[1]), ["Agent Test", "Another Agent"], "preserve imported employee order, not alphabetical order");
+  assert.deepEqual(grid.slice(6).map(row => row[1]), ["Agent Test", "Another Agent"]);
   const currentByName = new Map(currentGrid.slice(6).map(row => [row[1], row]));
   assert.equal(currentByName.get("Agent Test")[4], "12:00-21:00 (WFH)", "manual shift and WFH are exported");
   assert.equal(currentByName.get("Agent Test")[5], "OFF", "OFF after import is exported");
-  assert.equal(currentByName.get("Another Agent")[4], "08:00-17:00 (Workspace)", "processed shift and Workspace are exported");
+  assert.equal(currentByName.get("Another Agent")[4], "08:00-17:00 (Office)", "legacy Workspace values are displayed as Office");
   assert.ok(!JSON.stringify(currentGrid).includes("07:30-16:30"), "original baseline must not replace the SCH current value");
   const currentNotes = XLSX.utils.sheet_to_json(currentExcel.Sheets["Current OT Notes"], { header: 1, defval: "" });
   assert.deepEqual(currentNotes[1].slice(4), ["12:00-21:00 (WFH)", "OT 19:00-20:00", "edited later"]);
@@ -120,7 +122,10 @@ try {
   assert.match(source, /isWfhEntry\(entry\)/);
   assert.match(source, /ot:\s*\(entry\)\s*=>\s*scheduleOtLabel\(entry\)/);
   assert.match(source, /Export SCH Excel/);
-  console.log("PASS SCH current-view export: processed shifts, WFH, Workspace, OFF, edited OT/notes, unchanged layout and screen-format integration");
+  assert.ok(source.includes('isWfhEntry(entry) ? "WFH" : "Office"'));
+  assert.ok(source.includes('entry.workModeOverride === "Workspace"'), "keep legacy stored override compatible");
+  assert.ok(source.includes("cell?.s?.fgColor?.rgb"), "read flat SheetJS fill styles");
+  console.log("PASS SCH current-view export: processed shifts, WFH, Office, OFF, edited OT/notes, source order and screen-format integration");
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

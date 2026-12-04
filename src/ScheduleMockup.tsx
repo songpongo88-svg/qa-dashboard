@@ -255,6 +255,7 @@ function extractCellAppearance(ws: any, address: string) {
   const cell = ws?.[address];
   const fill =
     normalizeExcelHex(cell?.s?.fill?.fgColor?.rgb) ||
+    normalizeExcelHex(cell?.s?.fgColor?.rgb) ||
     normalizeExcelHex(cell?.s?.fill?.bgColor?.rgb);
   const fontColor = normalizeExcelHex(cell?.s?.font?.color?.rgb);
   return { fill, fontColor };
@@ -839,7 +840,7 @@ function isWorkingEntry(entry: ShiftScheduleEntry | null) {
 
 function workModeLabel(entry: ShiftScheduleEntry | null) {
   if (!isWorkingEntry(entry)) return "";
-  const mode = isWfhEntry(entry) ? "WFH" : "Workspace";
+  const mode = isWfhEntry(entry) ? "WFH" : "Office";
   if (isOtExtraEntry(entry)) return `${mode}, OT Extra`;
   return entry?.otText ? `${mode}, OT` : mode;
 }
@@ -858,9 +859,16 @@ function entryTone(entry: ShiftScheduleEntry | null) {
 }
 
 function entryStyle(entry: ShiftScheduleEntry | null): React.CSSProperties | undefined {
-  if (!entry || !isWorkingEntry(entry) || isOtExtraEntry(entry) || isWfhEntry(entry) || isScheduleChangedEntry(entry) || !entry.sourceFill) return undefined;
+  if (!entry || entry.manualShift || isOtExtraEntry(entry) || isScheduleChangedEntry(entry)) return undefined;
+  // Reuse imported colors when the source appearance still matches the live mode.
+  // A manually changed mode or forced holiday WFH must not inherit an Office fill.
+  if (isWorkingEntry(entry)) {
+    if (entry.workModeOverride) return undefined;
+    if (isWfhEntry(entry) !== isPinkishHex(entry.sourceFill || "")) return undefined;
+  }
+  if (!entry.sourceFill && !entry.sourceFontColor) return undefined;
   return {
-    backgroundColor: entry.sourceFill,
+    backgroundColor: entry.sourceFill || undefined,
     color: entry.sourceFontColor || undefined,
   };
 }
@@ -993,7 +1001,7 @@ export function ScheduleSidebarCard({
 
   const summary = entry
     ? isWorkingEntry(entry)
-      ? `วันนี้ · ${scheduleCellLabel(entry)}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""} · ${isWfhEntry(entry) ? "WFH" : "Workspace"}`
+      ? `วันนี้ · ${scheduleCellLabel(entry)}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""} · ${isWfhEntry(entry) ? "WFH" : "Office"}`
       : `วันนี้ · ${entry.status || entry.shiftCode || "—"}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""}`
     : month
       ? "วันนี้ · ไม่พบชื่อใน SCH"
@@ -1051,7 +1059,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
       // derived weekend/holiday WFH, processed shift times, OT and saved edits.
       const workbook = createDisplayedScheduleWorkbook(month, {
         shift: (entry) => scheduleCellLabel(entry),
-        workMode: (entry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Workspace") : "",
+        workMode: (entry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
         ot: (entry) => scheduleOtLabel(entry),
       });
       XLSX.writeFile(workbook, displayedScheduleExportFileName(month), {
@@ -1445,7 +1453,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                 </span>
               ) : null}
               {isWorkingEntry(todayEntry) ? (
-                <span className="ml-2 text-xs font-semibold opacity-80">· {isWfhEntry(todayEntry) ? "WFH" : "Workspace"}</span>
+                <span className="ml-2 text-xs font-semibold opacity-80">· {isWfhEntry(todayEntry) ? "WFH" : "Office"}</span>
               ) : null}
             </div>
             {todayEntry?.note ? <div className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-500">{todayEntry.note}</div> : null}
@@ -1571,7 +1579,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                 <button
                   type="button"
                   onClick={exportCurrentSchedule}
-                  title="ดาวน์โหลดตาราง SCH ที่แสดงหลังนำเข้า พร้อม WFH/Workspace, กะ, OT, วันลา และการแก้ไขล่าสุด โดยใช้รูปแบบ Excel เดิม"
+                  title="ดาวน์โหลดตาราง SCH ที่แสดงหลังนำเข้า พร้อม WFH/Office, กะ, OT, วันลา และการแก้ไขล่าสุด โดยใช้รูปแบบ Excel เดิม"
                   className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
                 >
                   Export SCH Excel
@@ -1732,7 +1740,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                                   {isWorkingEntry(entry) ? (
                                     <span className="absolute right-1.5 top-1 whitespace-nowrap text-[8px] font-black tracking-wide">
                                       <span className={isWfhEntry(entry) ? "text-pink-700" : "text-slate-500"}>
-                                        {isWfhEntry(entry) ? "WFH" : "Workspace"}
+                                        {isWfhEntry(entry) ? "WFH" : "Office"}
                                       </span>
                                     </span>
                                   ) : null}
@@ -1891,7 +1899,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-pink-200 bg-pink-50 px-3 py-3">
                   <span>
                     <span className="block text-xs font-bold text-pink-900">WFH</span>
-                    <span className="block text-[10px] text-pink-700">ติ๊กเพื่อกำหนดกะนี้เป็น Work From Home และใช้พื้นหลังสีชมพู</span>
+                    <span className="block text-[10px] text-pink-700">ติ๊กเพื่อกำหนดเป็น Work From Home (WFH) · ไม่ติ๊กเป็น Office ในวันที่ไม่บังคับ WFH</span>
                   </span>
                   <input
                     type="checkbox"
