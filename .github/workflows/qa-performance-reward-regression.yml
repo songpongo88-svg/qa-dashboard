@@ -37,3 +37,14 @@ jobs:
           node scripts/test-qa-performance-reward-job.mjs
           node scripts/test-qa-performance-reward-audit.mjs
           node scripts/build-qa-performance-reward-source.mjs
+      - name: Report exact guide review hash differences (read-only)
+        run: |
+          node --input-type=module <<'NODE'
+          import {reviewedSources} from './scripts/check-user-guide.mjs';
+          import fs from 'node:fs';
+          const previous=JSON.parse(fs.readFileSync('docs/guide-release-review.json','utf8')).sourceHashes;
+          const current=reviewedSources(process.cwd());
+          const changed=[...new Set([...Object.keys(current),...Object.keys(previous)])].filter(p=>current[p]!==previous[p]);
+          for(const p of changed)console.log('GUIDE_HASH '+JSON.stringify([p,current[p]||null]));
+          console.log('GUIDE_HASH_COUNT '+changed.length);
+          NODE
