@@ -2359,6 +2359,12 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       }
     }
     const admin = await authorizeAdmin(body);
+    if (body.action === "audit-profile-makeover") {
+      return res.status(200).json(await auditProfileMakeoverBonuses());
+    }
+    if (body.action === "repair-profile-makeover") {
+      return res.status(200).json(await repairProfileMakeoverBonuses(body,admin));
+    }
     if(body.action==="qa-performance-reward-audit"){
       if(process.env.QA_PERFORMANCE_REWARDS_AUDIT_ENABLED!=="1")fail("QA reward source audit is not enabled",503);
       const runtime=await qaPerformanceRewardRuntime();
@@ -2370,12 +2376,6 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       const runtime=await qaPerformanceRewardRuntime();
       const result=await runtime.run({settle:false});
       return res.status(result.ok?200:503).json(result);
-    }
-    if (body.action === "audit-profile-makeover") {
-      return res.status(200).json(await auditProfileMakeoverBonuses());
-    }
-    if (body.action === "repair-profile-makeover") {
-      return res.status(200).json(await repairProfileMakeoverBonuses(body,admin));
     }
     if (body.action === "set-truemoney-price") {
       return res.status(200).json(await setTrueMoneyPrice(body,admin));
