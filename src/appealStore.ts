@@ -275,6 +275,10 @@ async function cachedAppealEventRequest(
   return promise;
 }
 
+export function decodeAppealEventDocument(id:string,row:Record<string,unknown>): AppealLogEvent {
+  return toAppealLogEvent(id,row);
+}
+
 function toAppealLogEvent(id: string, row: any): AppealLogEvent {
   const fullReviewerName = canonicalizeAgentName(row.agent_name || row.agentName);
   return {
