@@ -469,6 +469,11 @@ function isStoredEvaluationRecord(item: StoredEvaluation) {
   );
 }
 
+export function decodeStoredEvaluationDocument(id:string,row:Record<string,unknown>): StoredEvaluation | null {
+  const item=toEvaluation({...row,id});
+  return isStoredEvaluationRecord(item)?item:null;
+}
+
 function toEvaluation(row: any): StoredEvaluation {
   return {
     isTestCase: isTestCaseEvaluation(row),
