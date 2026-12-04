@@ -1,0 +1,27 @@
+name: Verify SCH source styling and template export
+on:
+  pull_request:
+    paths:
+      - 'src/ScheduleMockup.tsx'
+      - 'src/schedule*.ts'
+      - 'scripts/test-schedule-export.mjs'
+      - '.github/workflows/sch-source-template-review.yml'
+  push:
+    branches: [fix/sch-office-source-order-colors]
+    paths-ignore:
+      - docs/guide-release-review.json
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-schedule-export.mjs
+      - run: npx vite build
