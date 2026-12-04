@@ -1,6 +1,7 @@
 import { createSign, randomUUID } from "node:crypto";
 import { normalizePermissionUsername, individualPermissionValuesForUser, validateIndividualPermissionValues, individualPermissionRoleMatches } from "../src/lib/individualPermissions.mjs";
 import { decodeDocument, getQaAudioManifest, qaAudioRole } from "./qaAudioDownload.js";
+import { lockedTagSnapshot, buildLockedTagWrite } from "./qaLockedTagCorrection.js";
 
 const PROJECT = "qa-dashboard-b0b5d";
 const FIRESTORE = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents";
@@ -237,7 +238,7 @@ export default async function handler(req, res) {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     if (!body || typeof body !== "object") fail("INVALID_BODY", 400);
     const action = String(body.action || "");
-    if (!["list", "create", "update", "delete", "reorder", "qa-audio-download", "qa-user-permissions-read", "qa-user-permissions-save"].includes(action))
+    if (!["list", "create", "update", "delete", "reorder", "qa-audio-download", "qa-user-permissions-read", "qa-user-permissions-save", "qa-locked-tags-read", "qa-locked-tags-save"].includes(action))
       fail("UNKNOWN_ACTION", 400);
     const username = safeName(body.actorUsername);
     if (action === "qa-user-permissions-read" || action === "qa-user-permissions-save") {
@@ -255,6 +256,56 @@ export default async function handler(req, res) {
         ? await saveIndividualRecord(actor, profile, stored, body, token)
         : permissionSnapshot(profile, stored);
       return res.status(200).json(result);
+    }
+    if (action === "qa-locked-tags-read" || action === "qa-locked-tags-save") {
+      const actor = await verifyQaSession(username, String(body.sessionId || ""), "individual-self");
+      if (!actor.profile || !qaAudioRole(actor.profile.role) || !qaAudioRole(actor.sessionRole))
+        fail("Quality Assurance role required",403);
+      const id=String(body.evaluationId||""), caseId=String(body.caseId||"");
+      // Single case IDs only. Combined/imported case IDs need a separate identity check.
+      if (!id || !isSafeDocumentId(id) || !/^AA\\d{3,}$/.test(caseId)) fail("Invalid case identity",400);
+      const collection=String(process.env.VITE_FIREBASE_QA_EVALUATION_COLLECTION || process.env.VITE_QA_EVALUATION_TABLE || "qa_evaluations");
+      if (!/^[a-zA-Z0-9_-]+$/.test(collection)) fail("Evaluation collection unavailable",503);
+      const token=await getGoogleToken();
+      const headers={authorization:"Bearer "+token,"content-type":"application/json"};
+      const getRaw=async path=>{
+        const response=await fetch(FIRESTORE+"/"+path,{headers,cache:"no-store",signal:AbortSignal.timeout(10000)});
+        if(response.status===404)return null;
+        if(!response.ok)fail("QA Tag data unavailable",503,"FIRESTORE_HTTP_"+response.status);
+        return response.json();
+      };
+      const document=await getRaw(collection+"/"+encodeURIComponent(id));
+      const row=decodeDocument(document);
+      if(!document || row.case_id!==caseId)fail("Case unavailable or changed",409);
+      const month=String(row.evaluation_month_key||row.raw_data_preview?.["Evaluation Month Key"]||row.audit_date||"").slice(0,7);
+      let agent=String(row.agent_name||row.target_display_name||"").replace(/\\u00a0/g," ").replace(/\\s+/g," ").trim();
+      if(["jirapongwongwangnoi","jirapongwongwaengnoi"].includes(agent.toLowerCase().replace(/[^a-z]/g,"")))agent="Jirapong Wongwangnoi";
+      if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)||!agent)fail("Monthly result identity unavailable",409);
+      const signature=await getRaw("qa_signature_documents/"+encodeURIComponent((month+"::"+agent).replace(/\\//g,"__")));
+      const lock=decodeDocument(signature);
+      if(!signature || !(lock.resultLockedAt||lock.result_locked_at||lock.confirmedAt||lock.confirmed_at))fail("Monthly result not confirmed locked; use normal edit",409);
+      // Reject any appeal record rather than mutating its original history.
+      const appealResponse=await fetch(FIRESTORE+":runQuery",{method:"POST",headers,body:JSON.stringify({structuredQuery:{from:[{collectionId:"qa_appeal_events"}],where:{fieldFilter:{field:{fieldPath:"case_id"},op:"EQUAL",value:{stringValue:caseId}}},limit:1}}),signal:AbortSignal.timeout(10000)});
+      if(!appealResponse.ok)fail("Appeal status verification unavailable",503,"FIRESTORE_HTTP_"+appealResponse.status);
+      if((await appealResponse.json()).some(x=>x.document))fail("Appeal history exists; this correction is not permitted",409);
+      const catalogDoc=await getRaw("qa_system_settings/evaluation_issue_tags");
+      const catalog=decodeDocument(catalogDoc)?.tags;
+      if(!Array.isArray(catalog))fail("Shared QA Tag catalog unavailable",503);
+      if(action==="qa-locked-tags-read")return res.status(200).json(lockedTagSnapshot(document,catalog,caseId));
+      const correction=buildLockedTagWrite(document,catalog,caseId,body.expectedRevision,body.changes,body.reason);
+      const prefix="projects/"+PROJECT+"/databases/(default)/documents/";
+      const now=new Date().toISOString();
+      const log={event_type:"qa_locked_tags_corrected",username:actor.username,role:actor.profile.role,timestamp:now,created_at:now,case_id:caseId,details:{evaluationId:id,agentName:agent,monthKey:month,reason:correction.reason,changes:correction.changes}};
+      const response=await fetch(FIRESTORE+":commit",{method:"POST",headers,body:JSON.stringify({writes:[
+        {update:{name:document.name,fields:correction.fields},updateMask:{fieldPaths:["topics","raw_data_preview"]},currentDocument:{updateTime:document.updateTime}},
+        {update:{name:prefix+"qa_access_logs/locked-tags-"+randomUUID(),fields:firestoreFields(log)},currentDocument:{exists:false}},
+        {update:{name:prefix+"qa_evaluation_progress/__result_revision::"+encodeURIComponent(actor.username),fields:firestoreFields({resultRevision:true,evaluationId:id,revision:randomUUID(),updatedAt:now})}}
+      ]}),signal:AbortSignal.timeout(10000)});
+      if(response.status===409||response.status===412)fail("Case changed; reopen before saving",409);
+      if(!response.ok)fail("QA Tag correction not saved",503,"FIRESTORE_HTTP_"+response.status);
+      const result=await response.json();
+      if(!result.writeResults?.[0]?.updateTime)fail("QA Tag save could not be verified",503);
+      return res.status(200).json({caseId,revision:result.writeResults[0].updateTime,topics:correction.topics});
     }
     if (action === "qa-audio-download") {
       const actor = await verifyQaSession(username, String(body.sessionId || ""), "audio");
