@@ -60,6 +60,8 @@ async function exercise(){
   verifyArt("targets",8,"0/3",false);verifyArt("craftTargets",8,"0/3",false);
   $("draw5").click();await wait(()=>!$("overlay").hidden,"draw result");
   check(s.balance===2495&&s.owned[0]===5,"five cost and items");
+  verifyArt("targets",0,"5/2",true);verifyArt("craftTargets",0,"5/2",true);
+  check($("progress").textContent==="2/21","surplus does not inflate collection progress");
   check($("modalResults").querySelectorAll(".result").length===5,"five result cards");
   check([...$("modalResults").querySelectorAll("img")].every(img=>img.src.startsWith("data:image/")),"approved image assets");
   $("closeModal").click();document.querySelector('.tabs [data-tab="inventory"]').click();
@@ -67,6 +69,8 @@ async function exercise(){
   document.querySelector('#inventoryItems [data-share="0"]').click();
   await wait(()=>f.copied===f.code,"automatic clipboard");
   check(s.reserved[0]===1&&s.owned[0]===5,"reserve without deduction");
+  verifyArt("targets",0,"4/2",true);
+  check($("targets").querySelectorAll(".item")[0].textContent.includes("สำรอง 1"),"reserved count remains separate");
   document.querySelector('.tabs [data-tab="share"]').click();
   check($("codes").textContent.includes(f.code),"pending code displayed");
   $("refresh").click();await wait(()=>!$("refresh").disabled,"refresh");
