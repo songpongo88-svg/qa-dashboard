@@ -5,6 +5,10 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import * as XLSX from "xlsx";
 
+import { JSDOM } from "jsdom";
+const dom = new JSDOM();
+globalThis.DOMParser = dom.window.DOMParser;
+globalThis.XMLSerializer = dom.window.XMLSerializer;
 const root = process.cwd();
 const temp = await mkdtemp(path.join(root, ".sch-export-test-"));
 try {
@@ -14,7 +18,7 @@ try {
     outfile: output, bundle: true, platform: "node", format: "esm",
     packages: "external", logLevel: "silent",
   });
-  const { createUploadedScheduleWorkbook, uploadedShiftValue, uploadedScheduleExportFileName, createDisplayedScheduleWorkbook, displayedScheduleExportFileName } =
+  const { currentScheduleColors, createUploadedScheduleWorkbook, uploadedShiftValue, uploadedScheduleExportFileName, createDisplayedScheduleWorkbook, displayedScheduleExportFileName } =
     await import(pathToFileURL(output).href);
   const records = [
     {
@@ -94,6 +98,30 @@ try {
   const currentNotes = XLSX.utils.sheet_to_json(currentExcel.Sheets["Current OT Notes"], { header: 1, defval: "" });
   assert.deepEqual(currentNotes[1].slice(4), ["12:00-21:00 (WFH)", "OT 19:00-20:00", "edited later"]);
   assert.ok(!JSON.stringify(currentNotes).includes("OT requested"), "outdated Excel note must not replace edited SCH note");
+  const styleOut=path.join(temp,"styles.mjs");
+  await build({entryPoints:[path.join(root,"src/scheduleExcelStyles.ts")],outfile:styleOut,bundle:true,platform:"node",format:"esm",packages:"external",logLevel:"silent"});
+  const {styledScheduleBytes,templateScheduleBytes,readScheduleSourceColors}=await import(pathToFileURL(styleOut).href);
+  const greenMonth={...modified,entries:modified.entries.map((entry,index)=>({...entry,manualShift:false,sourceFill:index===0?"#FFC7CE":index===1?"#C6EFCE":"#00FF00",sourceFontColor:"#000000"}))};
+  const greenBook=createDisplayedScheduleWorkbook(greenMonth,displayed);
+  const styled=await styledScheduleBytes(greenBook,currentScheduleColors(greenBook));
+  const readback=await readScheduleSourceColors(styled.buffer);
+  assert.equal(readback.get("Current Schedule").get("E8").fill,"#00FF00");
+  assert.equal(readback.get("Current Schedule").get("F7").fill,"#C6EFCE");
+  const templateBook=XLSX.utils.book_new();
+  const templateSheet=XLSX.utils.aoa_to_sheet([["Title"],[],["Agent","Day","Total"],["A",8,0]]);
+  templateSheet.C4={t:"n",f:"B4+1",v:9};
+  templateSheet["!merges"]=[XLSX.utils.decode_range("A1:C1")];
+  templateSheet["!cols"]=[{wch:32},{wch:11},{wch:11}];
+  XLSX.utils.book_append_sheet(templateBook,templateSheet,"Original");
+  const templateBytes=XLSX.write(templateBook,{type:"array",bookType:"xlsx"});
+  const updated=await templateScheduleBytes(templateBytes,"Original",[{address:"B4",value:9,colors:{fill:"#00FF00",font:"#000000"}}],XLSX.utils.aoa_to_sheet([["Mode"],["Office"]]));
+  const reopenedTemplate=XLSX.read(updated,{type:"array",cellStyles:true});
+  assert.equal(reopenedTemplate.Sheets.Original.B4.v,9);
+  assert.equal(reopenedTemplate.Sheets.Original.C4.f,"B4+1");
+  assert.equal(reopenedTemplate.Sheets.Original["!merges"].length,1);
+  assert.equal(reopenedTemplate.Sheets["SCH Current Details"].A2.v,"Office");
+  assert.equal((await readScheduleSourceColors(updated.buffer)).get("Original").get("B4").fill,"#00FF00");
+  console.log("PASS SCH styled export: two green fills, original coordinates, formulas, merges and live detail sheet");
   const currentInfo = XLSX.utils.sheet_to_json(currentExcel.Sheets["Export Info"], { header: 1, defval: "" });
   assert.ok(JSON.stringify(currentInfo).includes("Latest SCH view"));
   const rangesOutput = path.join(temp,"schedule-shift-ranges.mjs");
@@ -120,7 +148,7 @@ try {
   assert.match(source, /createDisplayedScheduleWorkbook\(month,\s*\{/);
   assert.match(source, /shift:\s*\(entry\)\s*=>\s*scheduleCellLabel\(entry\)/);
   assert.match(source, /isWfhEntry\(entry\)/);
-  assert.match(source, /ot:\s*\(entry\)\s*=>\s*scheduleOtLabel\(entry\)/);
+  assert.match(source, /scheduleOtLabel\(entry\)/);
   assert.match(source, /Export SCH Excel/);
   assert.ok(source.includes('isWfhEntry(entry) ? "WFH" : "Office"'));
   assert.ok(source.includes('entry.workModeOverride === "Workspace"'), "keep legacy stored override compatible");

@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import type { ShiftScheduleEntry, ShiftScheduleMonth } from "./scheduleStore";
+import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
 
 /**
  * Export the imported baseline from saved SCH rows, not the subsequently
@@ -58,9 +59,13 @@ export type ScheduleDisplayFormat = {
   shift: (entry: ShiftScheduleEntry) => string;
   workMode: (entry: ShiftScheduleEntry) => string;
   ot: (entry: ShiftScheduleEntry) => string;
+  colors?: (entry: ShiftScheduleEntry) => ScheduleColors;
 };
 
-/** Keeps the existing Excel layout, but selects the values rendered by SCH. */
+const currentColorMaps = new WeakMap<XLSX.WorkBook,Map<string,ScheduleColors>>();
+export function currentScheduleColors(workbook: XLSX.WorkBook) { return currentColorMaps.get(workbook) || new Map<string,ScheduleColors>(); }
+
+/** Reconstructed fallback for legacy imports; exact layout uses the original workbook. */
 function createScheduleWorkbook(
   month: ShiftScheduleMonth,
   source: "uploaded" | "displayed",
@@ -111,14 +116,17 @@ function createScheduleWorkbook(
       current ? "Current Shift / Mode" : "Uploaded Shift",
       current ? "Current OT" : "Uploaded OT", current ? "Current Note" : "Uploaded Note"],
   ];
+  const colors = new Map<string,ScheduleColors>();
   for (const person of people) {
     const agent = person.agent;
+    const row = grid.length;
     grid.push([
       cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname),
       cellText(agent.section),
-      ...dates.map((dateLabel) => {
+      ...dates.map((dateLabel, index) => {
         const [dd, mm, yyyy] = dateLabel.split("/");
         const entry = person.dates.get(`${yyyy}-${mm}-${dd}`);
+        if (current && entry && display) colors.set(XLSX.utils.encode_cell({r:row,c:index+4}), display.colors?.(entry) || scheduleColors(entry,display.workMode(entry)));
         return entry ? scheduleCell(entry) : "";
       }),
     ]);
@@ -169,6 +177,7 @@ function createScheduleWorkbook(
   ]);
   info["!cols"] = [{ wch: 26 }, { wch: 95 }];
   XLSX.utils.book_append_sheet(workbook, info, "Export Info");
+  currentColorMaps.set(workbook, colors);
   return workbook;
 }
 

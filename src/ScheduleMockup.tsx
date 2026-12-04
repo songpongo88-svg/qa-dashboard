@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
-import { createDisplayedScheduleWorkbook, displayedScheduleExportFileName } from "./scheduleExport";
+import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
+import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
+import { readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
 import {
   fetchScheduleMonths,
   findScheduleEntryForUser,
@@ -521,7 +523,7 @@ function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
   return /^Nickname$/i.test(nick) || /^Name\s+Chat[- ]?Non\s*Voice$/i.test(name);
 }
 
-function parseSheetCandidate(workbook: any, sheetName: string, fileName: string): ParsedCandidate | null {
+function parseSheetCandidate(workbook: any, sheetName: string, fileName: string, sourceColors?: Map<string,ScheduleColors>): ParsedCandidate | null {
   const ws = workbook.Sheets[sheetName];
   if (!ws) return null;
   const rows = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, raw: true, defval: "" });
@@ -645,6 +647,9 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string)
       const parsed = parseShiftValueWithNote(row?.[col], note);
       const excelOtText = extractOtText(note);
       const appearance = extractCellAppearance(ws, address);
+      const xmlColors = sourceColors?.get(address);
+      if (xmlColors?.fill) appearance.fill = xmlColors.fill;
+      if (xmlColors?.font) appearance.fontColor = xmlColors.font;
       const forcedWfhDate =
         isScheduleWeekend(monthKey, day) ||
         holidayDays.has(day) ||
@@ -665,6 +670,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string)
         status: parsed.status,
         otText: excelOtText,
         note,
+        sourceAddress: address,
         sourceFill: appearance.fill,
         sourceFontColor: appearance.fontColor,
         workMode,
@@ -858,19 +864,13 @@ function entryTone(entry: ShiftScheduleEntry | null) {
   return "border-slate-200 bg-white text-slate-800";
 }
 
+function liveColors(entry: ShiftScheduleEntry) {
+  return scheduleColors(entry,isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",isScheduleChangedEntry(entry),isOtExtraEntry(entry));
+}
 function entryStyle(entry: ShiftScheduleEntry | null): React.CSSProperties | undefined {
-  if (!entry || entry.manualShift || isOtExtraEntry(entry) || isScheduleChangedEntry(entry)) return undefined;
-  // Reuse imported colors when the source appearance still matches the live mode.
-  // A manually changed mode or forced holiday WFH must not inherit an Office fill.
-  if (isWorkingEntry(entry)) {
-    if (entry.workModeOverride) return undefined;
-    if (isWfhEntry(entry) !== isPinkishHex(entry.sourceFill || "")) return undefined;
-  }
-  if (!entry.sourceFill && !entry.sourceFontColor) return undefined;
-  return {
-    backgroundColor: entry.sourceFill || undefined,
-    color: entry.sourceFontColor || undefined,
-  };
+  if (!entry) return undefined;
+  const color = liveColors(entry);
+  return {backgroundColor:color.fill,color:color.font};
 }
 
 function formatOtLabel(value: string) {
@@ -1031,6 +1031,9 @@ export function ScheduleSidebarCard({
 export function ScheduleMockup({ currentUser, canManagePermission = true }: { currentUser: ScheduleUser; canManagePermission?: boolean }) {
   const today = useMemo(() => bangkokToday(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const templateInputRef = useRef<HTMLInputElement>(null);
+  const sourceFileRef = useRef<{name:string;bytes:ArrayBuffer}|null>(null);
+  const [exporting,setExporting] = useState(false);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const scrollSyncRef = useRef<"top" | "table" | null>(null);
@@ -1052,24 +1055,72 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   const [editWfhTouched, setEditWfhTouched] = useState(false);
   const canManage = canManageSchedule(currentUser.role) && canManagePermission;
 
-  const exportCurrentSchedule = () => {
-    if (!canManage || !month?.entries.length) return;
+  const exportCurrentSchedule = async (template?: {name:string;bytes:ArrayBuffer}) => {
+    if (!canManage || !month?.entries.length || exporting) return;
+    setExporting(true);
     try {
-      // Use the exact live SCH display rules, not excel* upload baselines:
-      // derived weekend/holiday WFH, processed shift times, OT and saved edits.
-      const workbook = createDisplayedScheduleWorkbook(month, {
-        shift: (entry) => scheduleCellLabel(entry),
-        workMode: (entry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
-        ot: (entry) => scheduleOtLabel(entry),
-      });
-      XLSX.writeFile(workbook, displayedScheduleExportFileName(month), {
-        bookType: "xlsx", compression: true,
-      });
-      setMessage(`Export ตาราง SCH หลังนำเข้าและแก้ไขล่าสุดของ ${formatMonthLabel(month.monthKey)} แล้ว`);
+      const display = {
+        shift: (entry: ShiftScheduleEntry) => scheduleCellLabel(entry),
+        workMode: (entry: ShiftScheduleEntry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
+        ot: (entry: ShiftScheduleEntry) => scheduleOtLabel(entry),
+        colors: liveColors,
+      };
+      const source = template || (sourceFileRef.current?.name === month.sourceFileName ? sourceFileRef.current : null);
+      if (source) {
+        const workbook = XLSX.read(source.bytes,{type:"array",cellDates:false,cellStyles:true});
+        const sourceColors = await readScheduleSourceColors(source.bytes);
+        const candidate = parseSheetCandidate(workbook,month.sheetName,source.name,sourceColors.get(month.sheetName));
+        if (!candidate || candidate.month.monthKey !== month.monthKey) throw Error("ไฟล์หรือ Sheet ไม่ตรงกับเดือนที่เลือก");
+        const identity = (entry:ShiftScheduleEntry) => (entry.employeeId.trim().toLowerCase() || normalizeScheduleName(entry.agentName))+"|"+entry.date;
+        const original = new Map(candidate.month.entries.map(entry=>[identity(entry),entry]));
+        const ws = workbook.Sheets[month.sheetName];
+        if (original.size !== month.entries.length || month.entries.some(entry=>!original.has(identity(entry)))) throw Error("รายชื่อหรือวันที่ในไฟล์ไม่ตรงกับ SCH");
+        const exemplar = candidate.month.entries.find(e=>e.shiftStart && typeof ws[e.sourceAddress || ""]?.v === "number");
+        const sample = exemplar && ws[exemplar.sourceAddress || ""]?.v;
+        const updates:TemplateCellUpdate[] = [];
+        const rows = [["Employee ID","Full Name","Date","Current Shift","Work Mode","OT","Current Note"]];
+        for (const entry of month.entries) {
+          const before = original.get(identity(entry))!;
+          const address = before.sourceAddress!;
+          const label = display.shift(entry), prior = scheduleCellLabel(before);
+          const mode = display.workMode(entry);
+          const originalMode = isWorkingEntry(before) ? (isWfhEntry(before) ? "WFH" : "Office") : "";
+          const update:TemplateCellUpdate = {address};
+          if (label !== prior) {
+            const base = entryBaseShift(entry);
+            const raw = ws[address]?.v;
+            const matching = candidate.month.entries.find(e=>scheduleCellLabel(e)===label && ws[e.sourceAddress || ""]?.v != null);
+            if (matching) update.value=ws[matching.sourceAddress!].v;
+            else if (!base) update.value=label==="—" ? "" : label;
+            else if (addMinutes(base.shiftStart,9*60)===base.shiftEnd) {
+              const [h,m]=base.shiftStart.split(":").map(Number);
+              const format = typeof raw==="number" ? raw : sample;
+              update.value=typeof format==="number" ? (format<1 ? (h*60+m)/1440 : h+m/100) : h+":"+String(m).padStart(2,"0");
+            } else update.value=label;
+          }
+          if (label !== prior || mode !== originalMode || entry.manualOtEdited || entry.manualNoteText) update.colors=liveColors(entry);
+          if (update.value!==undefined || update.colors) updates.push(update);
+          rows.push([entry.employeeId,entry.agentName,entry.date,label,mode,display.ot(entry),entry.note || ""]);
+        }
+        const details=XLSX.utils.aoa_to_sheet(rows);
+        details["!cols"]=[{wch:15},{wch:30},{wch:14},{wch:18},{wch:13},{wch:24},{wch:65}];
+        const bytes=await templateScheduleBytes(source.bytes,month.sheetName,updates,details);
+        sourceFileRef.current=source;
+        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
+        setMessage("Export โดยใช้ตำแหน่งและรูปแบบไฟล์ต้นฉบับ พร้อมข้อมูลกะปัจจุบันแล้ว");
+      } else {
+        const workbook=createDisplayedScheduleWorkbook(month, {
+          shift: (entry) => scheduleCellLabel(entry),
+          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors,
+        });
+        const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
+        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
+        setMessage("Export ตารางล่าสุดพร้อมสีแล้ว · หากต้องการตำแหน่ง/สูตรตรงต้นฉบับ ให้เลือก Export ตามไฟล์ต้นฉบับ");
+      }
     } catch (error) {
-      console.error("Export current SCH schedule failed", error);
-      setMessage("Export ตารางกะไม่สำเร็จ กรุณาลองใหม่");
-    }
+      console.error("Export current SCH schedule failed",error);
+      setMessage("Export ไม่สำเร็จ: "+(error instanceof Error ? error.message : "กรุณาลองใหม่"));
+    } finally {setExporting(false);}
   };
 
   const candidateMonthKeys = useMemo(
@@ -1225,12 +1276,14 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
     try {
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: "array", cellDates: false, cellStyles: true });
+      const sourceColors = await readScheduleSourceColors(buffer).catch(()=>new Map<string,Map<string,ScheduleColors>>());
+      sourceFileRef.current = /\.xlsx$/i.test(file.name) ? {name:file.name,bytes:buffer} : null;
       const sheetVisibility = new Map<string, number>(
         (workbook.Workbook?.Sheets || []).map((sheet: any) => [String(sheet?.name || ""), Number(sheet?.Hidden || 0)])
       );
       const next = workbook.SheetNames
         .map((name) => {
-          const candidate = parseSheetCandidate(workbook, name, file.name);
+          const candidate = parseSheetCandidate(workbook, name, file.name, sourceColors.get(name));
           if (!candidate) return null;
           return { ...candidate, isHidden: (sheetVisibility.get(name) || 0) > 0 };
         })
@@ -1578,13 +1631,18 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
               {canManage && month?.entries.length ? (
                 <button
                   type="button"
-                  onClick={exportCurrentSchedule}
-                  title="ดาวน์โหลดตาราง SCH ที่แสดงหลังนำเข้า พร้อม WFH/Office, กะ, OT, วันลา และการแก้ไขล่าสุด โดยใช้รูปแบบ Excel เดิม"
+                  onClick={() => void exportCurrentSchedule()}
+                  disabled={exporting}
+                  title="Export ตารางล่าสุดพร้อมสี; เลือกไฟล์ต้นฉบับหากต้องการตำแหน่งและสูตรเดิม"
                   className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
                 >
-                  Export SCH Excel
+                  {exporting ? "กำลัง Export..." : "Export SCH Excel"}
                 </button>
               ) : null}
+            {canManage && month?.entries.length ? <>
+              <input ref={templateInputRef} type="file" accept=".xlsx" className="hidden" onChange={async event=>{const file=event.target.files?.[0];event.target.value="";if(file) {try {await exportCurrentSchedule({name:file.name,bytes:await file.arrayBuffer()});} catch {setMessage("อ่านไฟล์ต้นฉบับไม่สำเร็จ");}}}} />
+              <button type="button" disabled={exporting} onClick={()=>templateInputRef.current?.click()} className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700">Export ตามไฟล์ต้นฉบับ</button>
+            </> : null}
             <select value={selectedMonthKey} onChange={(event) => setSelectedMonthKey(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
               {[...new Set([today.monthKey, ...months.map((item) => item.monthKey)])].sort((a, b) => b.localeCompare(a)).map((key) => (
                 <option key={key} value={key}>{formatMonthLabel(key)}</option>
