@@ -2873,7 +2873,6 @@ export default function CreateEvaluationMockup({
     try {
       const scope = monthlyResultScope(record);
       if (!scope) throw new MonthlyResultLockCheckError();
-      await prepareMonthlyResultReferences([scope]);
       const token = await startEditingWorkflow(record.recordId, record.agentName || record.targetDisplayName, record.caseId, scope.monthKey, isTestCaseEvaluation(record));
       setActiveEditToken(token);
     } catch (error) {
@@ -3239,7 +3238,7 @@ export default function CreateEvaluationMockup({
               <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void inspectEditLocks()} className="rounded-lg border border-sky-300 px-3 py-2 text-xs font-bold text-sky-800 disabled:opacity-50">ตรวจสอบ Edit Lock</button>
             </div>
             {editLockMessage ? <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{editLockMessage}</p> : null}
-            {editLockRows.map(row => (
+            {editLockRows.filter(row => row.evaluatorUsername.toLowerCase() === currentUser.username.toLowerCase()).map(row => (
               <div key={row.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
                 <div><div className="font-bold">{row.caseId || row.evaluationId} · {row.displayName}</div><div className="text-xs text-slate-600">{row.monthKey} · {row.startedAt || "-"}</div></div>
                 {row.evaluationId === activeSubmittedRecordId ? <span className="text-xs font-bold">กำลังเปิดในฟอร์มนี้ — ใช้ Cancel Edit</span> : <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void releaseOwnEditLock(row)} className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50">ยกเลิก Lock</button>}
