@@ -13,6 +13,7 @@ export type ShiftScheduleEntry = {
   status: string;
   otText: string;
   note: string;
+  sourceAddress?: string;
   sourceFill?: string;
   sourceFontColor?: string;
   workMode?: string;
@@ -84,6 +85,7 @@ export async function saveScheduleMonth(value: ShiftScheduleMonth) {
     status: String(entry.status || ""),
     otText: String(entry.otText || ""),
     note: String(entry.note || ""),
+    sourceAddress: String(entry.sourceAddress || ""),
     sourceFill: String(entry.sourceFill || ""),
     sourceFontColor: String(entry.sourceFontColor || ""),
     workMode: String(entry.workMode || ""),
