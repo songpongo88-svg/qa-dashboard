@@ -39,6 +39,8 @@ export function rewardForMonth(userId:string,monthKey:string,now:Date,
   const base={monthKey,score:null,grade:null,amount:null,dueAt,paidAt:null,netPaid:0};
   if(receipt) {
     if(receipt.userId!==userId||receipt.monthKey!==monthKey||!Number.isSafeInteger(receipt.amount)||receipt.amount<=0||
+      !["A","B","C"].includes(receipt.grade)||!Number.isFinite(receipt.score)||receipt.score<0||receipt.score>100||
+      typeof receipt.paidAt!=="string"||!Number.isFinite(Date.parse(receipt.paidAt))||typeof receipt.revision!=="string"||!receipt.revision.trim()||
       !Number.isSafeInteger(receipt.reversedAmount??0)||(receipt.reversedAmount??0)<0||(receipt.reversedAmount??0)>receipt.amount)
       return {...base,status:"Unavailable",reason:"Receipt identity or amount mismatch"};
     const reversed=receipt.reversedAmount??0;
@@ -50,13 +52,13 @@ export function rewardForMonth(userId:string,monthKey:string,now:Date,
   if(!snapshot) return {...base,status:"No Evaluation",reason:"No monthly QA result"};
   if(snapshot.userId!==userId||snapshot.monthKey!==monthKey||!Number.isFinite(snapshot.score)||snapshot.score<0||snapshot.score>100||
     !["A","B","C","D","F","G"].includes(snapshot.grade)||!Number.isSafeInteger(snapshot.caseCount)||snapshot.caseCount<0||
-    !Number.isSafeInteger(snapshot.requiredCases)||snapshot.requiredCases<=0)
+    !Number.isSafeInteger(snapshot.requiredCases)||snapshot.requiredCases<=0||typeof snapshot.accountStatus!=="string"||typeof snapshot.revision!=="string")
     return {...base,status:"Unavailable",reason:"QA result identity or data mismatch"};
   const amount=getIncentiveByGrade(snapshot.grade,monthKey).cash;
   const row={...base,score:snapshot.score,grade:snapshot.grade,amount};
   if(snapshot.accountStatus.trim().toLowerCase()!=="active")return {...row,amount:0,status:"Not Eligible",reason:"Account not active"};
   if(snapshot.caseCount<snapshot.requiredCases)return {...row,status:"On Hold",reason:"Evaluation incomplete"};
-  if(!snapshot.finalized||!snapshot.revision.trim())return {...row,status:"On Hold",reason:"Awaiting final QA result"};
+  if(snapshot.finalized!==true||!snapshot.revision.trim())return {...row,status:"On Hold",reason:"Awaiting final QA result"};
   if(amount===0)return {...row,status:"Not Eligible",reason:"Grade not eligible"};
   return {...row,status:now.getTime()<Date.parse(dueAt)?"Scheduled":"Ready",reason:""};
 }
