@@ -11,7 +11,7 @@ function dateTime(value: string) {
   return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Bangkok",dateStyle:"short",timeStyle:"medium",hour12:false}).format(d) : "-";
 }
 
-export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[], agents: Agent[], scope: string, filters: Filters) {
+export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[], agents: Agent[], scope: string, filters: Filters, coverage?: {verifiedCount:number}) {
   const report = buildTypingErrorSummary(records, agents, filters);
   if (!report.scopedCount) { window.alert("ไม่พบประวัติที่ตรงกับตัวกรอง"); return; }
   const doc = new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
@@ -66,6 +66,9 @@ export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[]
   section("ASSIGNED WORDS WITH TYPING ERRORS");
   note("Agents with recorded errors: "+report.users.length+" | แสดงเฉพาะคำหรือประโยคที่กำหนดให้พิมพ์แล้วพบข้อผิดพลาด โดยรวมคำซ้ำของแต่ละ Agent");
   const displayDate = (date:string) => date.split("-").reverse().join("/");
+  const actualPeriod=report.firstDate?displayDate(report.firstDate)+" - "+displayDate(report.lastDate):"-";
+  note("Records checked: "+report.scopedCount+" | Auto-Pass excluded: "+report.autoPassExcluded+" | Actual History: "+actualPeriod+(report.undatedCount?" | Undated: "+report.undatedCount:""));
+  if(coverage)note("Server count verified: "+coverage.verifiedCount+" | All Result statuses | ตรวจนับจากประวัติที่บันทึกไว้ ไม่รวมรอบที่ไม่เคยถูกบันทึก");
   const rows:string[][] = [];
   for(const g of report.users) {
     for(const target of g.targets){

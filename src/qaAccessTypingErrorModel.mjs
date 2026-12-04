@@ -1,4 +1,4 @@
-// Reuse persisted QA Access Check history. No database reads or writes.
+// Pure QA Access Check report model and cursor-pagination verification.
 export function typingReportDate(value) {
   const d = new Date(value);
   if (!Number.isFinite(d.getTime())) return "";
@@ -80,7 +80,7 @@ export function buildTypingErrorSummary(records, agents = [], filters = {}) {
   const users = report.users.filter(g=>g.errors>0).map(g=>{
     const targets = new Map();
     for (const row of g.rows) {
-      const target = row.target || "(ไม่พบคำที่กำหนด)";
+      const target = row.target || (row.correct !== "-" ? row.correct : "") || "(ไม่พบคำที่กำหนด)";
       if (!targets.has(target)) targets.set(target,{target,dates:new Set(),caseIds:new Set()});
       const item=targets.get(target);
       const date=typingReportDate(row.date);
@@ -89,5 +89,46 @@ export function buildTypingErrorSummary(records, agents = [], filters = {}) {
     }
     return {name:g.name,username:g.username,team:g.team,targets:[...targets.values()].map(t=>({target:t.target,dates:[...t.dates].sort(),caseIds:[...t.caseIds].sort()}))};
   });
-  return {users,scopedCount:report.scopedCount};
+  const normalize = value => String(value || "").trim().toLowerCase();
+  const roster = new Map(agents.map(a=>[normalize(a.username),a]));
+  const scoped = records.filter(r=>{
+    const date=typingReportDate(r.completedAt);
+    const a=roster.get(normalize(r.username));
+    const team=String(a?.teamName || a?.team || a?.department || "").trim();
+    return (!filters.start || (date && date>=filters.start)) && (!filters.end || (date && date<=filters.end)) &&
+      (!filters.team || filters.team==="all" || team===filters.team);
+  });
+  const dates=scoped.map(r=>typingReportDate(r.completedAt)).filter(Boolean).sort();
+  return {users,scopedCount:report.scopedCount,autoPassExcluded:report.autoPassExcluded,firstDate:dates[0]||"",lastDate:dates[dates.length-1]||"",undatedCount:scoped.length-dates.length};
+}
+
+// Preserve positive recorded evidence even when older documents lack typedCount.
+// Do not treat a Timeout/Fail with no recorded error as a spelling error.
+export function recordedTypingMistakeCount(row) {
+  const count = value => value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Math.max(0,Math.floor(Number(value)));
+  const explicit=count(row?.mistakeCount);
+  const typed=count(row?.typedCount),correct=count(row?.correctCount);
+  const details=Array.isArray(row?.mistakeDetails)?row.mistakeDetails.filter(d=>d && typeof d.expected==="string" && typeof d.typed==="string" && d.expected!==d.typed).length:0;
+  return Math.max(explicit ?? (typed!==null&&correct!==null ? Math.max(0,typed-correct):0),details);
+}
+
+// Strict, bounded-per-request scan. No partial export after a failed page or
+// changed count; final count verification detects many concurrent mutations,
+// but is not a transactional point-in-time snapshot.
+export async function collectTypingHistoryPages(fetchPage, verifyCount, pageSize=500) {
+  const records=[],seen=new Set();
+  let cursor=null;
+  while(true){
+    const page=await fetchPage(cursor,pageSize);
+    if(!Array.isArray(page)||page.length>pageSize)throw Error("Invalid history page");
+    for(const record of page){
+      if(!record.id||seen.has(record.id))throw Error("ประวัติซ้ำระหว่างโหลด กรุณาสร้างรายงานใหม่");
+      seen.add(record.id);records.push(record);
+    }
+    if(page.length<pageSize)break;
+    cursor=page[page.length-1].id;
+  }
+  const total=await verifyCount();
+  if(total!==records.length)throw Error("จำนวน History จากฐานข้อมูลไม่ตรงกับที่โหลด กรุณาสร้างรายงานใหม่");
+  return records;
 }

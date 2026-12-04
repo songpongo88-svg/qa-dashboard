@@ -1,5 +1,7 @@
-import { addDoc, collection, limit, onSnapshot, query, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, documentId, getCountFromServer, getDocsFromServer, limit, onSnapshot, orderBy, query, serverTimestamp, startAfter, where } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
+import { assertFirestoreReadAllowed, noteFirestoreReadError, noteFirestoreDisplayReadSuccess, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { collectTypingHistoryPages, recordedTypingMistakeCount } from "./qaAccessTypingErrorModel.mjs";
 
 const QA_TYPING_CHALLENGE_HISTORY_COLLECTION = "qa_typing_challenge_history";
 
@@ -99,4 +101,36 @@ export function subscribeQaTypingChallengeHistory(
     },
     (error) => onError?.(error)
   );
+}
+
+// Only called by the explicit report action. Existing live History remains capped.
+// A manager may read the full collection; personal exports query their own username.
+export async function fetchCompleteQaTypingChallengeHistory(scope: {canManage:boolean;username:string}): Promise<QaTypingChallengeHistoryRecord[]> {
+  const username=String(scope.username||"").trim();
+  if(!username) throw Error("ไม่พบข้อมูลบัญชีผู้ใช้งาน");
+  const ref=collection(firebaseDb, QA_TYPING_CHALLENGE_HISTORY_COLLECTION);
+  const base=scope.canManage ? query(ref) : query(ref,where("username","==",username));
+  try {
+    const records=await collectTypingHistoryPages(async (cursor: string|null, size:number)=>{
+      assertFirestoreReadAllowed();
+      const page=query(base,orderBy(documentId()),...(cursor?[startAfter(cursor)]:[]),limit(size));
+      const snapshot=await getDocsFromServer(page);
+      recordFirestoreSnapshotDocs("qa-access-report",snapshot.size);
+      return snapshot.docs.map(item=>{
+        const raw=item.data();
+        const record=normalizeHistoryRecord(item.id,raw);
+        const completedAt=raw.completedAt;
+        return {...record, completedAt:typeof completedAt?.toDate==="function"?completedAt.toDate().toISOString():record.completedAt,
+          mistakeCount:recordedTypingMistakeCount(raw)};
+      });
+    },async ()=>{
+      assertFirestoreReadAllowed();
+      return (await getCountFromServer(base)).data().count;
+    });
+    noteFirestoreDisplayReadSuccess();
+    return records;
+  } catch(error) {
+    noteFirestoreReadError(error);
+    throw error;
+  }
 }

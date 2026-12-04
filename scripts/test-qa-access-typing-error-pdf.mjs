@@ -31,7 +31,7 @@ try {
     {id:"other-team",username:"bob",displayName:"Agent Bob",completedAt:"2026-12-03T07:00:00Z",caseIds:["AA888888"],word:"other",result:"Fail",mistakeCount:1,mistakeDetails:[{expected:"other",typed:"othre"}]}
   ];
   const agents=[{username:"alice",teamName:"Team One"},{username:"bob",teamName:"Team Two"}];
-  downloadTypingErrorPdf(records,agents,"All Agents",{start:"2026-12-03",end:"2026-12-03",team:"Team One",result:"All"});
+  downloadTypingErrorPdf(records,agents,"All Agents",{start:"2026-12-03",end:"2026-12-03",team:"Team One",result:"All"},{verifiedCount:records.length});
   assert.equal(alerts.length,0);
   assert.equal(captured.length,1);
   const {name,doc}=captured[0];
@@ -52,7 +52,7 @@ try {
     pages.push((await page.getTextContent()).items.map(item=>item.str).join(" "));
   }
   const text=pages.join(" ").replace(/\s+/g," ");
-  for(const expected of ["TYPING ERROR SUMMARY","ASSIGNED WORDS WITH TYPING ERRORS","Agent Alice","AA350001","AA350002","AA350003","correct","03/12/2026","Agents with recorded errors: 1"]) assert.ok(text.includes(expected),expected);
+  for(const expected of ["TYPING ERROR SUMMARY","ASSIGNED WORDS WITH TYPING ERRORS","Agent Alice","AA350001","AA350002","AA350003","correct","03/12/2026","Agents with recorded errors: 1","Records checked: 4","Auto-Pass excluded: 1","Server count verified: 5"]) assert.ok(text.includes(expected),expected);
   for(const excluded of ["Agent Bob","AA888888","AA999999","corect","old-record","MOST FREQUENT TYPING ERRORS","Wrong units:","Timeout"]) assert.ok(!text.includes(excluded),excluded);
   assert.equal((text.match(/\bcorrect\b/g)||[]).length,1,"each assigned target appears once");
   globalThis.window = { alert: message => alerts.push(message) };
