@@ -5,6 +5,10 @@ import { createHash } from "node:crypto";
 // and pass records remain in Firebase. Use a durable, resumable operation;
 // never imply a cross-database atomic transaction.
 export const AUTO_PASS_PRICE = 160;
+export const AUTO_PASS_PACK_PRICE = 560;
+export const AUTO_PASS_PACK_START = Date.parse("2026-12-26T00:00:00+07:00");
+export const AUTO_PASS_PACK_END = Date.parse("2027-03-01T00:00:00+07:00");
+export const autoPassPackActive=(at=Date.now())=>Number.isFinite(Number(at))&&Number(at)>=AUTO_PASS_PACK_START&&Number(at)<AUTO_PASS_PACK_END;
 export const AUTO_PASS_FREE_QUANTITY = 5;
 export const AUTO_PASS_FREE_START = Date.parse("2026-11-11T00:00:00+07:00");
 export const AUTO_PASS_FREE_END_EXCLUSIVE = Date.parse("2026-12-26T00:00:00+07:00");
@@ -47,7 +51,7 @@ export function createQaAutoPassService({
       owned:count(wallet.autoPassOwned),typingReliefOwned:count(wallet.typingReliefOwned),balance:readBalance(wallet),
       freeClaimed:Boolean(wallet.autoPassFreeClaimedAt),
       freeActive:autoPassFreeActive(clock()),freeQuantity:AUTO_PASS_FREE_QUANTITY,
-      normalPrice:AUTO_PASS_PRICE,freeEndDate:"2026-12-25",
+      normalPrice:AUTO_PASS_PRICE,packActive:autoPassPackActive(clock()),packPrice:AUTO_PASS_PACK_PRICE,freeEndDate:"2026-12-25",
     };
   }
   async function claimFree(actor){
@@ -88,8 +92,10 @@ export function createQaAutoPassService({
     check(false,"มีการรับสิทธิ์พร้อมกัน กรุณาลองใหม่");
   }
   async function purchase(body,actor){
-    const expected=Number(body.expectedPrice);
-    check(expected===AUTO_PASS_PRICE,"ราคามีการเปลี่ยนแปลง กรุณาเปิด Item ใหม่",409);
+    const expected=Number(body.expectedPrice),quantity=body.quantity===undefined?1:Number(body.quantity);
+    check(quantity===1||quantity===5,"จำนวนสิทธิ์ไม่ถูกต้อง",400);
+    const price=quantity===5?AUTO_PASS_PACK_PRICE:AUTO_PASS_PRICE;
+    check(expected===price,"ราคามีการเปลี่ยนแปลง กรุณาเปิด Item ใหม่",409);
     const requestId=String(body.requestId||"").trim();
     check(/^[a-zA-Z0-9_-]{16,100}$/.test(requestId),"รหัสรายการซื้อไม่ถูกต้อง",400);
     const walletPath=walletDocumentPath(actor.username);
@@ -101,23 +107,25 @@ export function createQaAutoPassService({
         const prior=recordValue(existing);
         check(prior.rewardId==="qa-access-auto-pass"&&prior.source==="reward-redemption",
           "รหัสรายการซ้ำกับรางวัลอื่น");
+        check((prior.quantity??1)===quantity&&Number(prior.amount)===-price,"รหัสรายการซ้ำกับจำนวนหรือราคาอื่น");
         return {alreadyApplied:true,owned:count(prior.inventoryAfter),balance:count(prior.balanceAfter)};
       }
       const balance=readBalance(wallet);
-      check(balance>=AUTO_PASS_PRICE,"Sparks ไม่เพียงพอ ต้องใช้ 160 Sparks",400);
-      const owned=count(wallet.autoPassOwned)+1;
-      const now=new Date(clock()).toISOString(),nextBalance=balance-AUTO_PASS_PRICE;
+      check(quantity===1||autoPassPackActive(clock()),"แพ็ก 5 สิทธิ์ เปิดขาย 26 ธันวาคม 2026 ถึง 28 กุมภาพันธ์ 2027",409);
+      check(balance>=price,"Sparks ไม่เพียงพอ ต้องใช้ "+price+" Sparks",400);
+      const owned=count(wallet.autoPassOwned)+quantity;
+      const now=new Date(clock()).toISOString(),nextBalance=balance-price;
       const changes={
         username:actor.username,balance:nextBalance,balanceYear:currentMemberYear(),
-        autoPassOwned:owned,autoPassPurchased:count(wallet.autoPassPurchased)+1,
-        totalSpent:count(wallet.totalSpent)+AUTO_PASS_PRICE,
+        autoPassOwned:owned,autoPassPurchased:count(wallet.autoPassPurchased)+quantity,
+        totalSpent:count(wallet.totalSpent)+price,
         rewardOrders:count(wallet.rewardOrders)+1,updatedAt:now,
       };
       const ledger={
         createdAt:now,type:"spend",source:"reward-redemption",
         rewardId:"qa-access-auto-pass",title:"QA Access Auto-Pass Purchased",
-        detail:"ซื้อ QA Access Auto-Pass 1 สิทธิ์",amount:-AUTO_PASS_PRICE,
-        price:AUTO_PASS_PRICE,inventoryAfter:owned,balanceAfter:nextBalance,
+        detail:"ซื้อ QA Access Auto-Pass "+quantity+" สิทธิ์",amount:-price,
+        price,quantity,inventoryAfter:owned,balanceAfter:nextBalance,
         performedBy:actor.username,requestId,status:"Completed",
       };
       try{

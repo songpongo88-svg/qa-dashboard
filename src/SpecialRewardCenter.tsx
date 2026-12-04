@@ -5,7 +5,7 @@ import "./specialRewards.css";
 import ReceiptClaimForm from "./ReceiptClaimForm";
 
 export type SpecialReward={id:string;title:string;brand:string;price:number;maxTHB:number;type:"receipt"|"email";monthlyLimit:number};
-type Item={itemId:string;rewardId:string;title:string;price:number;status:string;redeemedAt:string;expiresAt:string;activatedAt:string;submittedAt?:string};
+type Item={itemId:string;rewardId:string;title:string;price:number;status:string;redeemedAt:string;expiresAt:string;activatedAt:string;submittedAt?:string;dueDate?:string};
 const REWARDS:SpecialReward[]=[
  {id:"punthai-65",title:"เครื่องดื่มพันธุ์ไทย",brand:"Punthai Coffee",price:6500,maxTHB:65,type:"receipt",monthlyLimit:1},
  {id:"netflix-1m",title:"Netflix 1 เดือน",brand:"Netflix",price:15000,maxTHB:0,type:"email",monthlyLimit:1},
@@ -25,7 +25,7 @@ const PRODUCT_COPY:Record<string,{headline:string;description:string;benefit:str
  "netflix-1m":{
    headline:"สนุกกับความบันเทิงบน Netflix",
    description:"เปลี่ยน Sparks ที่สะสมเป็นสิทธิ์รับชม Netflix นาน 1 เดือน สำหรับอีเมลที่เข้าเงื่อนไข",
-   benefit:"สิทธิ์ใช้งาน Netflix นาน 1 เดือน",
+   benefit:"สิทธิ์ใช้งาน Netflix นาน 1 เดือน (ไม่มีการคืนเงิน)",
    terms:"จำกัด 1 สิทธิ์ต่อเดือน เฉพาะอีเมลที่ไม่เคยถูกเรียกเก็บค่าสมาชิกมาก่อน"
  },
  "amazon-55":{
@@ -38,7 +38,7 @@ const PRODUCT_COPY:Record<string,{headline:string;description:string;benefit:str
    headline:"ช้อปของโปรดที่ 7-Eleven",
    description:"เปลี่ยน Sparks เป็นสิทธิ์รับเงินคืนสำหรับการซื้อสินค้าที่ 7-Eleven จะของกินหรือของใช้ก็เลือกได้",
    benefit:"คืนเงินตามยอดซื้อจริง สูงสุด 100 บาท",
-   terms:"สำหรับการซื้อสินค้าที่ 7-Eleven จำกัด 1 สิทธิ์ต่อเดือน"
+   terms:"สำหรับการซื้อสินค้าที่ 7-Eleven จำกัด 1 สิทธิ์ต่อเดือน คืนเงินภายใน 30 วันนับจากวันที่ยืนยันส่งใบเสร็จ"
  }
 };
 const LOGOS:Record<string,string>={
@@ -199,16 +199,16 @@ export default function SpecialRewardCenter({mode,username,sessionId,balance,loa
           <li>กดใช้ Item ก่อนวันหมดอายุ</li>
           <li>ซื้อสินค้าของร้านที่เลือกหลังจากกดใช้ Item แล้ว และเก็บใบเสร็จ</li>
           <li>แนบภาพใบเสร็จให้ระบบอ่านเลขที่ วันเวลา และยอดสุทธิ ตรวจข้อมูลที่เติมให้ แล้วกรอกเบอร์พร้อมเพย์</li>
-          <li>ส่งคำขอให้ Admin ตรวจสอบและดำเนินการคืนเงินตามยอดซื้อจริง สูงสุด {reward.maxTHB} บาท</li>
+          <li>ส่งคำขอให้ Admin ตรวจสอบและดำเนินการคืนเงินตามยอดซื้อจริง สูงสุด {reward.maxTHB} บาท{reward.id==="seven-100"?" ภายใน 30 วันนับจากวันที่ยืนยันส่งใบเสร็จ":""}</li>
         </ol>:<ol>
           <li>กดใช้ Item ภายใน 30 วันนับจากวันที่แลก</li>
           <li>กรอกอีเมลที่จะใช้ดู Netflix ซึ่งต้องไม่เคยถูกเรียกเก็บค่าสมาชิกมาก่อน</li>
-          <li>ส่งคำขอให้ Admin ตรวจสอบและจัดส่งสิทธิ์ใช้งาน 1 เดือน</li>
+          <li>ส่งคำขอให้ Admin ตรวจสอบและจัดส่งสิทธิ์ใช้งาน 1 เดือน ไม่มีการคืนเงิน</li>
         </ol>}
         <p className="sr-hint">{reward.type==="receipt"?"ใบเสร็จต้องมีวันและเวลาตั้งแต่กดใช้ Item เป็นต้นไป และห้ามใช้เลขที่ใบเสร็จซ้ำ":"การตรวจสอบคุณสมบัติอีเมลและการจัดส่งสิทธิ์ดำเนินการโดย Admin"}</p>
       </section>}
       {item?<div className="sr-item-status"><strong>{statusText(item)}</strong><span>แลกเมื่อ {date(item.redeemedAt)}</span>
-       <span>หมดอายุ {date(item.expiresAt)}</span>{item.activatedAt?<span>กดใช้เมื่อ {date(item.activatedAt)}</span>:null}</div>:null}
+       <span>หมดอายุ {date(item.expiresAt)}</span>{item.dueDate?<span>กำหนดคืนเงิน {item.dueDate}</span>:null}{item.activatedAt?<span>กดใช้เมื่อ {date(item.activatedAt)}</span>:null}</div>:null}
       {notice?<p className="sr-success" role="status">{notice}</p>:null}
       {error?<p className="sr-error" role="alert">{error}</p>:null}
       {mode==="reward"?<div className="sr-actions">

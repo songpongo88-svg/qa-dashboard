@@ -35,7 +35,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
     <button type="button" className="qa-sparks-mini-item qa-mb-card" data-reward-item="mining-lucky-boost" style={mode==="reward"?{order:-25}:undefined}
       onClick={()=>{setOpen(true);setError("");setNotice("");}} aria-haspopup="dialog" aria-expanded={open}>
       <span className="qa-sparks-mini-art"><MiningBoostArt/>{mode==="inventory"?<span className="qa-sparks-mini-quantity">×{owned}</span>:owned>0?<span className="qa-sparks-owned-chip">มี {owned} ชิ้น</span>:null}</span>
-      <strong className="qa-sparks-mini-name">Mining Lucky Boost +40%</strong>
+      <strong className="qa-sparks-mini-name">Mining Lucky Boost +50%</strong>
       <span className="qa-sparks-mini-value">{mode==="inventory"?owned+" ชิ้น":
         <span className="qa-sparks-shop-price"><strong className="qa-mb-price">25 Sparks</strong><small>ซื้อได้ 3 ครั้ง/วัน</small></span>}</span>
     </button>
@@ -46,7 +46,7 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
             <div className="qa-mb-hero-art"><MiningBoostArt large/></div>
             <div className="qa-mb-hero-copy">
               <span className="qa-mb-eyebrow">ไอเทมพิเศษสำหรับเหมืองแร่</span>
-              <h2 id="qa-mb-title">Mining Lucky Boost <span>+40%</span></h2>
+              <h2 id="qa-mb-title">Mining Lucky Boost <span>+50%</span></h2>
               <p id="qa-mb-intro">เพิ่มโอกาสได้รับรางวัลมูลค่าสูงเมื่อขุดเหมืองแร่ โดยไม่เพิ่มจำนวนครั้งที่ขุด</p>
             </div>
             <button type="button" className="qa-mb-close" onClick={()=>setOpen(false)} aria-label="ปิดรายละเอียด">×</button>
@@ -55,13 +55,13 @@ export default function MiningBoostCard({username,sessionId,mode="reward"}:{user
             <div className="qa-mb-columns">
               <section className="qa-mb-section">
                 <h3>✦ ไอเทมนี้ช่วยอะไร?</h3>
-                <p>เมื่อเปิดใช้ก่อนขุด ระบบจะเพิ่ม<strong>โอกาสสุ่มรางวัลระดับสูงอีก 40% จากโอกาสเดิม</strong> ไม่ใช่เพิ่ม Sparks ที่ได้รับ 40%</p>
-                <div className="qa-mb-chance" aria-label="ตัวอย่างโอกาสเดิม 5 เปอร์เซ็นต์ เพิ่มเป็น 7 เปอร์เซ็นต์">
+                <p>เมื่อเปิดใช้ก่อนขุด ระบบจะเพิ่ม<strong>โอกาสสุ่มรางวัลระดับสูงอีก 50% จากโอกาสเดิม</strong> ไม่ใช่เพิ่ม Sparks ที่ได้รับ 50%</p>
+                <div className="qa-mb-chance" aria-label="ตัวอย่างโอกาสเดิม 5 เปอร์เซ็นต์ เพิ่มเป็น 7.5 เปอร์เซ็นต์">
                   <div><small>โอกาสเดิม</small><strong>5%</strong></div>
                   <span className="qa-mb-arrow">➜</span>
-                  <div><small>เมื่อใช้ไอเทม</small><strong>7%</strong></div>
+                  <div><small>เมื่อใช้ไอเทม</small><strong>7.5%</strong></div>
                 </div>
-                <p className="qa-mb-tip">ตัวอย่างประกอบ: 5% × 1.40 = 7% ไม่รับประกันว่าจะได้รางวัลใหญ่</p>
+                <p className="qa-mb-tip">ตัวอย่างประกอบ: 5% × 1.50 = 7.5% ไม่รับประกันว่าจะได้รางวัลใหญ่</p>
               </section>
               <section className="qa-mb-section">
                 <h3>✦ วิธีใช้งาน</h3>

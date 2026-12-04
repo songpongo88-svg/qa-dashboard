@@ -224,7 +224,7 @@ export default function TypingReliefRewardCard({ username, sessionId, balance, o
             </div>
             {mode==="reward" && pricing.promoActive ? <div className="qa-relief-promo-copy" data-typing-relief-promo="70">
               <strong>โปรโมชันลดราคาซื้อใหม่ 70% — เหลือ 45 Sparks</strong>
-              <span>จากปกติ 150 Sparks · สิ้นสุดวันที่ 15 มกราคม 2027 เวลา 23:59 น. (ประเทศไทย) · รายการที่เคยซื้อแล้วไม่มีการคืนส่วนต่าง</span>
+              <span>จากราคาเดิม 150 Sparks · ราคาปกติใหม่ 60 Sparks เริ่ม 16 มกราคม 2027 · สิ้นสุดวันที่ 15 มกราคม 2027 เวลา 23:59 น. (ประเทศไทย) · รายการที่เคยซื้อแล้วไม่มีการคืนส่วนต่าง</span>
             </div> : null}
             {mode==="inventory"?<>
               <h3 className="qa-sparks-reward-detail-section-title">วิธีใช้งาน Item</h3>
@@ -255,7 +255,7 @@ export default function TypingReliefRewardCard({ username, sessionId, balance, o
               <li>ใช้ได้เฉพาะ QA Access Check แบบ Word Mode</li>
               <li>สะสมสิทธิ์ที่ยังไม่ได้ใช้ได้สูงสุด 10 สิทธิ์</li>
               <li>แลกแล้วเก็บไว้ใน My Items เพื่อใช้กับภารกิจครั้งถัดไป</li>
-              {pricing.promoActive ? <li>ราคาพิเศษ 45 Sparks ใช้กับการซื้อใหม่ถึง 15 มกราคม 2027 เวลา 23:59 น. (เวลาไทย) จากนั้นกลับเป็น 150 Sparks โดยอัตโนมัติ สิทธิ์เดิมยังใช้ได้เหมือนเดิม</li> : null}
+              {pricing.promoActive ? <li>ราคาพิเศษ 45 Sparks ใช้กับการซื้อใหม่ถึง 15 มกราคม 2027 เวลา 23:59 น. (เวลาไทย) จากนั้นใช้ราคาปกติใหม่ 60 Sparks โดยอัตโนมัติ สิทธิ์เดิมยังใช้ได้เหมือนเดิม</li> : null}
             </ul>}
           </div>
 

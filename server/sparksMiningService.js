@@ -3,12 +3,13 @@ import {randomInt} from "node:crypto";
 // Rewards are granted on the server, never selected by the browser.
 // Distribution: 60% 1–100, 25% 101–300, 10% 301–750,
 // 4% 751–1200 and 1% 1201–1500 Sparks. Every amount is possible.
+// Boost: multiply the three high tiers (301+) by 1.5; subtract 7.5 percentage points from the first tier.
 export function weightedMiningReward(boosted=false) {
   const tier = randomInt(10000);
-  if (tier < (boosted?5400:6000)) return randomInt(1, 101);
-  if (tier < (boosted?7900:8500)) return randomInt(101, 301);
-  if (tier < (boosted?9300:9500)) return randomInt(301, 751);
-  if (tier < (boosted?9860:9900)) return randomInt(751, 1201);
+  if (tier < (boosted?5250:6000)) return randomInt(1, 101);
+  if (tier < (boosted?7750:8500)) return randomInt(101, 301);
+  if (tier < (boosted?9250:9500)) return randomInt(301, 751);
+  if (tier < (boosted?9850:9900)) return randomInt(751, 1201);
   return randomInt(1201, 1501);
 }
 
@@ -109,7 +110,7 @@ export function createMiningService(db,{clock=()=>Date.now(),draw=weightedMining
             miningBoostOwned:owned+1,miningBoostAvailablePurchaseIds:[...tracked(wallet),purchaseId],miningBoostBoughtDay:local.day,
             miningBoostBoughtCount:bought+1,updatedAt:iso},walletDoc),
           createWrite(itemPath,{createdAt:iso,type:"spend",source:"mining-boost-purchase",
-            rewardId:"mining-lucky-boost",title:"Mining Lucky Boost +40% · ซื้อ Item",
+            rewardId:"mining-lucky-boost",title:"Mining Lucky Boost +50% · ซื้อ Item",
             amount:-25,balanceAfter:after,quantity:1,inventoryAfter:owned+1,
             performedBy:actor.username,status:"Completed"}),
         ]});

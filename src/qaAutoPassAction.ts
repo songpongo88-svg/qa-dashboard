@@ -6,7 +6,7 @@ export type AutoPassResponse = {
 };
 export async function qaAutoPassAction(
   action: AutoPassAction, username: string, sessionId: string,
-  data: { requestId?: string; expectedPrice?: number; challengeId?: string }={},
+  data: { requestId?: string; expectedPrice?: number; quantity?: number; challengeId?: string }={},
 ): Promise<AutoPassResponse> {
   if(!username||!sessionId)throw new Error("กรุณา Login QA Dashboard หรือ QA Sparks ก่อนใช้ Auto-Pass");
   let readGrant="";

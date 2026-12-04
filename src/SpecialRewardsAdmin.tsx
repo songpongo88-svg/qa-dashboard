@@ -2,7 +2,7 @@ import React,{useCallback,useState} from "react";
 import "./specialRewards.css";
 import RewardActionConfirmModal from "./RewardActionConfirmModal";
 type Request={requestId:string;itemId:string;rewardId:string;title:string;username:string;displayName:string;
- status:string;createdAt:string;amountTHB?:number;payoutTHB?:number;promptPay?:string;email?:string;
+ status:string;createdAt:string;dueDate?:string;amountTHB?:number;payoutTHB?:number;promptPay?:string;email?:string;
  ocrStatus?:string;ocrNote?:string;receiptNumber?:string;receiptAt?:string;adminNote?:string;
  resolvedAt?:string;resolvedBy?:string};
 export default function SpecialRewardsAdmin({actorUsername,sessionId,adminReady}:{actorUsername:string;sessionId:string;adminReady:boolean}){
@@ -72,7 +72,7 @@ export default function SpecialRewardsAdmin({actorUsername,sessionId,adminReady}
    {data.map(row=><article key={row.requestId} className="sr-admin-card">
      <div><div><strong>{row.title}</strong><span> · {row.displayName||row.username} (@{row.username})</span></div>
        <strong>{row.status}</strong></div>
-     <p>ส่งคำขอ {new Date(row.createdAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})}</p>
+     <p>ส่งคำขอ {new Date(row.createdAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"})}</p>{row.dueDate?<p>กำหนดคืนเงิน {row.dueDate}</p>:null}
      {row.receiptNumber?<><p>เลขที่ใบเสร็จ: <b>{row.receiptNumber}</b> · วันที่ซื้อ: {row.receiptAt?new Date(row.receiptAt).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}):"—"}</p>
        <p>ยอดจ่ายจริง: {row.amountTHB} บาท · <b>ยอดคืน: {row.payoutTHB} บาท</b> · พร้อมเพย์: <b>{row.promptPay}</b></p>
        <p>ผลตรวจ OCR: {row.ocrStatus||"manual"} · {row.ocrNote||"รอตรวจสอบด้วยตนเอง"}</p>

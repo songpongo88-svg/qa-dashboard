@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
- createQaAutoPassService, autoPassFreeActive,
+ createQaAutoPassService, autoPassFreeActive, autoPassPackActive,
  AUTO_PASS_PRICE, AUTO_PASS_FREE_QUANTITY,
 } from "../server/qaAutoPassService.js";
 
@@ -133,4 +133,26 @@ assert.equal((await svc.state(charlie)).freeActive,false);
 await assert.rejects(svc.claimFree({username:"never-used"}),/สิทธิ์รับฟรีสิ้นสุด/);
 assert.equal(doc("qa_sparks_wallets/charlie").autoPassOwned,5,
   "claim deadline is not an item expiration");
+const packActor={username:"pack-buyer"};
+documents.set("qa_sparks_wallets/pack-buyer",{fields:{username:"pack-buyer",balance:1000,autoPassOwned:2},updateTime:"v"+revision++});
+const packRequest={quantity:5,expectedPrice:560,requestId:"pack-purchase-test-123456789"};
+time=Date.parse("2026-12-25T23:59:59.999+07:00");
+assert.equal(autoPassPackActive(time),false);
+await assert.rejects(svc.purchase(packRequest,packActor),/เปิดขาย/);
+time=Date.parse("2026-12-26T00:00:00+07:00");
+assert.equal(autoPassPackActive(time),true);
+const pack=await svc.purchase(packRequest,packActor);
+assert.equal(pack.owned,7);assert.equal(pack.balance,440);
+assert.equal(doc("qa_sparks_wallets/pack-buyer").autoPassPurchased,5);
+assert.equal(doc("qa_sparks_wallets/pack-buyer/history/qa-auto-pass-buy-"+packRequest.requestId).quantity,5);
+assert.equal(doc("qa_sparks_wallets/pack-buyer/history/qa-auto-pass-buy-"+packRequest.requestId).amount,-560);
+assert.equal((await svc.purchase(packRequest,packActor)).alreadyApplied,true);
+assert.equal(doc("qa_sparks_wallets/pack-buyer").balance,440);
+time=Date.parse("2027-02-28T23:59:59.999+07:00");assert.equal(autoPassPackActive(time),true);
+time=Date.parse("2027-03-01T00:00:00+07:00");assert.equal(autoPassPackActive(time),false);
+await assert.rejects(svc.purchase({...packRequest,requestId:"late-pack-purchase-123456789"},packActor),/เปิดขาย/);
+assert.equal((await svc.purchase(packRequest,packActor)).alreadyApplied,true);
+const normalAfterPack=await svc.purchase({quantity:1,expectedPrice:160,requestId:"single-after-pack-123456789"},packActor);
+assert.equal(normalAfterPack.balance,280);assert.equal(normalAfterPack.owned,8);
+console.log("PASS Auto-Pass pack: exact Bangkok dates, five rights, 560 debit, idempotent replay, single after sale");
 console.log("PASS QA Auto-Pass: free 5 once (no wallet), 160 purchase, Word/Sentence pass, credited vs real typing, QA write failure recovery, history, deadline and no duplicate debit");

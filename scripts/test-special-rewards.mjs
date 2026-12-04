@@ -85,5 +85,14 @@ const paid=await service.adminAction({itemId:first.item.itemId,decision:"complet
 assert.equal(paid.status,"paid");
 assert.equal((await service.adminAction({itemId:first.item.itemId,decision:"complete"},admin)).alreadyApplied,true);
 assert.equal(db.get(wallet("agent-a")).balance,78500);
+const seven=await service.redeem({rewardId:"seven-100",requestId:makeId(5)},b);
+await service.activate({itemId:seven.item.itemId},b);
+const sevenImage=Buffer.alloc(3600,29);sevenImage[0]=0xff;sevenImage[1]=0xd8;
+const sevenRequest=await service.submit({itemId:seven.item.itemId,receiptNumber:"SEVEN20261201001",receiptAt,amountTHB:125,promptPay:"0812345678",imageData:"data:image/jpeg;base64,"+sevenImage.toString("base64")},b);
+assert.equal(sevenRequest.request.payoutTHB,100);
+assert.equal(sevenRequest.request.dueDate,"2026-12-31");
+assert.equal(db.get(wallet("agent-b")).specialRewardItems.find(x=>x.itemId===seven.item.itemId).dueDate,"2026-12-31");
+assert.equal((await service.adminList()).requests.find(x=>x.itemId===seven.item.itemId).dueDate,"2026-12-31");
+assert.equal(netflix.request.dueDate,undefined);
 globalThis.Date=RealDate;
 console.log("PASS 4 brand rewards: atomic Spark deduction, month cap, 30-day Item, receipt reuse lock, OCR manual fallback, Netflix attestation, Admin payout audit");
