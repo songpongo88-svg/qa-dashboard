@@ -33,13 +33,16 @@ export function buildRewardAudit(accounts:readonly AuditAccount[],cases:readonly
       const matchedLocks=locks.filter(l=>l.monthKey===monthKey&&canonicalAgentIdentityKey(l.agentName)===agent);
       const lock=matchedLocks.length===1?matchedLocks[0]:null;
       const held=selected.length?getAppealScoreHold(selected):null;
+      // Signature Center already treats January–April 2026 as Historical Paid.
+      // This is a read-only audit marker, not server authorization for payment.
+      const historical=monthKey >= "2026-01" && monthKey <= "2026-04";
       const score=selected.reduce((sum,c)=>sum+c.finalScore,0)/Math.max(1,selected.length);
       const invalidScores=named.some(c=>!c.isTestCase&&(!Number.isFinite(c.finalScore)||c.finalScore<0||c.finalScore>100));
       const snapshot=selected.length?{
         userId:username,monthKey,score,grade:scoreToGrade(score,monthKey),
         caseCount:selected.length,requiredCases:MONTHLY_KPI_CASE_TARGET,
-        accountStatus:account.status,finalized:Boolean(lock?.lockedAt&&lock?.revision&&!held),
-        revision:lock?.revision||""
+        accountStatus:account.status,finalized:Boolean((historical||lock?.lockedAt&&lock?.revision)&&!held),
+        revision:historical?"historical-paid-audit-only":lock?.revision||""
       }:null;
       const row=rewardForMonth(username,monthKey,now,snapshot,null,!ambiguous&&!invalidScores&&matchedLocks.length<=1);
       if(ambiguous)row.reason="Account identity requires verification";
