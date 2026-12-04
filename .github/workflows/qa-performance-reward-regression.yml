@@ -7,7 +7,11 @@ on:
       - 'src/QASparks.tsx'
       - 'src/SparksAdminPanel.tsx'
       - 'src/DashboardMockup.tsx'
-      - 'server/qaPerformanceRewardService.js'
+      - 'server/qaPerformanceReward*.js'
+      - 'api/sparks-admin.js'
+      - 'api/cron/qa-performance-rewards.js'
+      - 'vercel.json'
+      - 'package.json'
       - 'scripts/test-qa-performance-reward-*.mjs'
       - 'scripts/build-qa-performance-reward-source.mjs'
       - 'src/evaluationStore.ts'
@@ -30,5 +34,6 @@ jobs:
         run: |
           node scripts/test-qa-performance-reward-policy.mjs
           node scripts/test-qa-performance-reward-settlement.mjs
+          node scripts/test-qa-performance-reward-job.mjs
           node scripts/test-qa-performance-reward-audit.mjs
           node scripts/build-qa-performance-reward-source.mjs
