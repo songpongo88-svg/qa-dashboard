@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/qaAccessTypingError*'
       - 'src/QaTypingChallengeWorkspace.tsx'
+      - 'src/qaTypingChallengeHistoryStore.ts'
       - 'build/qaTypingChallengeFeaturePatch.js'
       - 'scripts/test-qa-access-typing-error-report.mjs'
       - 'scripts/test-qa-access-typing-error-pdf.mjs'
