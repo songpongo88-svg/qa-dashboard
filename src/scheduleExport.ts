@@ -60,12 +60,13 @@ export type ScheduleDisplayFormat = {
   workMode: (entry: ShiftScheduleEntry) => string;
   ot: (entry: ShiftScheduleEntry) => string;
   colors?: (entry: ShiftScheduleEntry) => ScheduleColors;
+  section?: (entry: ShiftScheduleEntry) => string;
 };
 
 const currentColorMaps = new WeakMap<XLSX.WorkBook,Map<string,ScheduleColors>>();
 export function currentScheduleColors(workbook: XLSX.WorkBook) { return currentColorMaps.get(workbook) || new Map<string,ScheduleColors>(); }
 
-/** Reconstructed fallback for legacy imports; exact layout uses the original workbook. */
+/** Export the current SCH report in the established layout. */
 function createScheduleWorkbook(
   month: ShiftScheduleMonth,
   source: "uploaded" | "displayed",
@@ -120,9 +121,10 @@ function createScheduleWorkbook(
   for (const person of people) {
     const agent = person.agent;
     const row = grid.length;
+    const section = cellText(current && display?.section ? display.section(agent) : agent.section);
     grid.push([
       cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname),
-      cellText(agent.section),
+      section,
       ...dates.map((dateLabel, index) => {
         const [dd, mm, yyyy] = dateLabel.split("/");
         const entry = person.dates.get(`${yyyy}-${mm}-${dd}`);
@@ -139,7 +141,7 @@ function createScheduleWorkbook(
       if (!ot && !note) continue;
       otNotes.push([
         cellText(agent.employeeId), cellText(agent.agentName),
-        cellText(agent.section), dateLabel, scheduleCell(entry), ot, note,
+        section, dateLabel, scheduleCell(entry), ot, note,
       ]);
     }
   }
