@@ -33,6 +33,7 @@ import { fetchAppealEvents } from "./appealStore";
 import { getIncentiveByGrade, getIncentivePolicyKey, hasRbhPromo, scoreToGrade, type Grade } from "./lib/scoreIncentivePolicy";
 import { fetchCachedStaticResponse } from "./staticFileCache";
 import { fetchStoredUserProfiles, type StoredUserProfile } from "./userRoleStore";
+import { resolveCaseAgentProfile } from "./lib/caseAgentTeam";
 import { fetchStoredProfilePhoto, getCachedStoredProfilePhoto } from "./profilePhotoStore";
 import { firestoreReadWaitMs } from "./firestoreReadPolicy";
 import PageHero from "./PageHero";
@@ -56,6 +57,7 @@ type CaseItem = AppealScoreState & {
   key: string;
   evaluationKey: string;
   agent: string;
+  targetUsername?: string;
   auditDate: string;
   auditDateObj: Date | null;
   monthKey: string;
@@ -351,13 +353,7 @@ function loadAgentAvatarOnDemand(username: string): Promise<string> {
 
 
 function getSummaryTeamName(account?: SummaryAccount | null) {
-  return String(
-    account?.teamName ||
-      account?.team_name ||
-      account?.team ||
-      account?.department ||
-      ""
-  ).trim();
+  return String(account?.teamName || "").trim();
 }
 
 function getPreviousMonthKey(monthKey: string) {
@@ -534,24 +530,8 @@ function shouldHideAgentByMonth(agentName: string, selectedMonthKey: string) {
   return selectedMonthKey >= hideFromMonth;
 }
 
-function buildAccountMatchValues(account: SummaryAccount) {
-  const email = String(account.email || account.registeredEmail || account.registered_email || "").trim();
-  const emailLocalPart = email.includes("@") ? email.split("@")[0] : "";
-  return [
-    account.displayName,
-    account.agentName,
-    account.username,
-    email,
-    emailLocalPart,
-    account.registeredEmail,
-    account.registered_email,
-  ]
-    .map((value) => String(value || "").trim())
-    .filter(Boolean);
-}
-
-function getAccountStatus(agentName: string, accounts: SummaryAccount[]) {
-  return accounts.find((account) => buildAccountMatchValues(account).some((value) => isSameAgent(value, agentName)));
+function getAccountStatus(agentName: string, accounts: SummaryAccount[], targetUsername?: string) {
+  return resolveCaseAgentProfile({ agent: agentName, targetUsername }, accounts);
 }
 
 function parseSummaryDateOnly(value: unknown) {
@@ -2025,12 +2005,7 @@ function AnalyticsAgentPerformanceV92({
           monthlyPerformance.eligible
             ? monthlyPerformance.incentive
             : null;
-        const profile =
-          accountProfiles.find(
-            (item) =>
-              isSameAgent(item.agentName, agent) ||
-              isSameAgent(item.displayName, agent)
-          ) || null;
+        const profile = getAccountStatus(agent, accountProfiles) || null;
         const displayName = profile?.displayName || agent;
         const initials =
           displayName
@@ -3081,6 +3056,7 @@ function getViewLabel(viewMode: SummaryView) {
 
 export default function SummaryMockup({
   currentUser,
+  userDirectory,
   externalSelectedAgent,
   externalSelectedMonth,
   externalSelectedWeek,
@@ -3101,6 +3077,7 @@ export default function SummaryMockup({
   onSelectedYearChange,
 }: {
   currentUser: any;
+  userDirectory?: StoredUserProfile[];
   externalSelectedAgent?: string;
   externalSelectedMonth?: string;
   externalSelectedWeek?: string;
@@ -3128,7 +3105,8 @@ export default function SummaryMockup({
   const [appealMergeCount, setAppealMergeCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [accountProfiles, setAccountProfiles] = useState<SummaryAccount[]>([]);
+  const [fallbackAccountProfiles, setAccountProfiles] = useState<SummaryAccount[]>([]);
+  const accountProfiles = userDirectory ?? fallbackAccountProfiles;
   const [viewMode, setViewMode] = useState<SummaryView>("monthly-dashboard");
   // data-agent-selection-stable-v119
   const [selectedAgent, setSelectedAgent] = useState<string>(() => {
@@ -3282,7 +3260,7 @@ export default function SummaryMockup({
 
   useEffect(() => {
     let alive = true;
-    if (displayRecoveryData) return;
+    if (displayRecoveryData || userDirectory !== undefined) return;
     fetchStoredUserProfiles()
       .then((profiles) => {
         if (alive) setAccountProfiles(profiles as SummaryAccount[]);
@@ -3294,7 +3272,7 @@ export default function SummaryMockup({
     return () => {
       alive = false;
     };
-  }, [Boolean(displayRecoveryData)]);
+  }, [Boolean(displayRecoveryData), userDirectory]);
 
   useEffect(() => {
     if (typeof externalSelectedAgent !== "string") return;
@@ -4320,7 +4298,7 @@ export default function SummaryMockup({
       }
 
       if (selectedTeam !== "all") {
-        const account = getAccountStatus(item.agent, accountProfiles);
+        const account = getAccountStatus(item.agent, accountProfiles, item.targetUsername);
         const itemTeam = getSummaryTeamName(account);
         if (normalizeText(itemTeam) !== normalizeText(selectedTeam)) return false;
       }
@@ -4481,7 +4459,7 @@ export default function SummaryMockup({
     if (!accountProfiles.length || !allCases.length) return;
 
     const casesAfterSuspendedDate = allCases.filter((item) => {
-      const account = getAccountStatus(item.agent, accountProfiles);
+      const account = getAccountStatus(item.agent, accountProfiles, item.targetUsername);
       const suspendedDate = getSuspendedDate(account);
       return isSuspendedAgent(item.agent, accountProfiles) && suspendedDate && !isCaseBeforeOrOnSuspendedDate(item.auditDateObj, suspendedDate);
     });
@@ -4493,7 +4471,7 @@ export default function SummaryMockup({
           caseId: item.caseId,
           agent: item.agent,
           auditDate: item.auditDate,
-          suspendedDate: formatSummaryDateOnly(getSuspendedDate(getAccountStatus(item.agent, accountProfiles))),
+          suspendedDate: formatSummaryDateOnly(getSuspendedDate(getAccountStatus(item.agent, accountProfiles, item.targetUsername))),
         }))
       );
     }
@@ -5136,24 +5114,9 @@ export default function SummaryMockup({
     normalizedCurrentRole.endsWith(" admin") ||
     normalizedCurrentRole.includes("admin live chat");
 
-  const currentUserAccount = useMemo(() => {
-    const matchValues = [
-      currentUser?.agentName,
-      currentUser?.displayName,
-      currentUser?.username,
-      currentUser?.email,
-    ]
-      .map((value) => String(value || "").trim())
-      .filter(Boolean);
-
-    return (
-      accountProfiles.find((account) =>
-        buildAccountMatchValues(account).some((accountValue) =>
-          matchValues.some((currentValue) => isSameAgent(accountValue, currentValue))
-        )
-      ) || null
-    );
-  }, [accountProfiles, currentUser]);
+  const currentUserAccount = useMemo(() =>
+    getAccountStatus(currentUser?.agentName || currentUser?.displayName || "", accountProfiles, currentUser?.username) || null,
+    [accountProfiles, currentUser]);
 
   const currentUserTeamName = useMemo(
     () => getSummaryTeamName(currentUserAccount),
@@ -5264,7 +5227,7 @@ export default function SummaryMockup({
   }, [teamMonthOptions, teamSelectedMonth]);
 
   const getCaseTeamName = (item: CaseItem) => {
-    const account = getAccountStatus(item.agent, accountProfiles);
+    const account = getAccountStatus(item.agent, accountProfiles, item.targetUsername);
     return getSummaryTeamName(account) || "Unassigned Team";
   };
 
