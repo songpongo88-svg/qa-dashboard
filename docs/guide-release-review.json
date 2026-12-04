@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-03T09:30:00.000Z",
-  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release. QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests. Added real generated-PDF verification and baseline Yearly diagnostic; full release tests remain enabled. Merged against Roles V6; preserved its source hashes and unrelated manual chapters. Corrected Node PDF fixture to avoid shadowing jsPDF global detection before import.",
+  "reason": "Reviewed approved V6 matrix and individual permission editor, authenticated role-bound override and atomic audit, edit lock, Thai descriptions with English labels, updated guide. Real account/browser and production storage policy verification remain required before release. QA Access Check: reviewed the new report-only filters, persisted mistake details, case references, source history limits, and manual instructions; model and existing workspace transforms verified, full CI required. CI installs Poppler for existing PDF font verification without changing tests. Added real generated-PDF verification and baseline Yearly diagnostic; full release tests remain enabled. Merged against Roles V6; preserved its source hashes and unrelated manual chapters. Corrected Node PDF fixture to avoid shadowing jsPDF global detection before import. Approved compact report: one assigned word or sentence per Agent, consolidated date range and case IDs, no typed variants, attempt rows or repeated detail pages.",
   "contentChanged": true,
   "reviewedChapters": [
     "roles",
@@ -753,7 +753,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "4ea413474a40aa2be5fcd7e94715bb50fc9395ca788c285ab05570674208169a",
-    "src/knowledge/manual.json": "4696a0997b734448d04f3d7eaff08367931521ba24e0b17da190acc8309ac038",
+    "src/knowledge/manual.json": "8e2a8799902fb8d681dd4d95c55bb1b5137051ba32d617d7870dea2500fb22ff",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
@@ -923,9 +923,9 @@
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
     "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37",
     ".github/workflows/qa-access-typing-error-report.yml": "b619858588718a4921f2225faa500f8e2078139afe25be095de3dcc30d452b6b",
-    "scripts/test-qa-access-typing-error-pdf.mjs": "95c7a8bc064d73ffa05da8b5c94188cb93f28773f2ee014dc96089ae29a62ace",
-    "scripts/test-qa-access-typing-error-report.mjs": "22b53bbfc559818b8ed59691be98f72967409072e3e8cc03baa1f96fbd750a38",
-    "src/qaAccessTypingErrorModel.mjs": "60aeb8f4714b70de866006660d160c304aab7edc9da159e0673420e4db7a72c2",
-    "src/qaAccessTypingErrorPdf.ts": "c8ad54c61d50cd96cf9da3dfe56928df302e623cefe827c584ba9a60eb00bb9d"
+    "scripts/test-qa-access-typing-error-pdf.mjs": "e36a5054a1af303054ace87cc633b5bfbdaa95cc6b2ac07e11495b9d9de57fa8",
+    "scripts/test-qa-access-typing-error-report.mjs": "9136fcb6830212eba06c1d69959eb0ae7d8a50360aeb6cd966493d0d5b905f9f",
+    "src/qaAccessTypingErrorModel.mjs": "447b0ce1286fc8c3a0959fe03876c27893f035254144c4a27d826ee27347d13a",
+    "src/qaAccessTypingErrorPdf.ts": "504fdcf2ca9c83e8e3c72d9c9bb9161790abdbbab93a297c877c5b18c3c570e7"
   }
 }

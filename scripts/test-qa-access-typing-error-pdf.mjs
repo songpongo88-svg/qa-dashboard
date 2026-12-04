@@ -36,7 +36,7 @@ try {
   assert.equal(captured.length,1);
   const {name,doc}=captured[0];
   assert.match(name,/^QA_Access_Check_Typing_Errors_.*\.pdf$/);
-  assert.ok(doc.getNumberOfPages()>=2);
+  assert.equal(doc.getNumberOfPages(),1);
   assert.ok(doc.internal.pageSize.getWidth()>doc.internal.pageSize.getHeight());
   const bytes=new Uint8Array(doc.output("arraybuffer"));
   assert.ok(bytes.length>1000);
@@ -52,13 +52,14 @@ try {
     pages.push((await page.getTextContent()).items.map(item=>item.str).join(" "));
   }
   const text=pages.join(" ").replace(/\s+/g," ");
-  for(const expected of ["TYPING ERROR ANALYSIS","REPORT OVERVIEW","Agent Alice","AA350001","AA350002","AA350003","correct","corect","old-record","MOST FREQUENT TYPING ERRORS","Auto-Pass excluded: 1","Wrong units: 5","Recorded details: 3","Details unavailable: 2"]) assert.ok(text.includes(expected),expected);
-  for(const excluded of ["Agent Bob","AA888888","AA999999"]) assert.ok(!text.includes(excluded),excluded);
+  for(const expected of ["TYPING ERROR SUMMARY","ASSIGNED WORDS WITH TYPING ERRORS","Agent Alice","AA350001","AA350002","AA350003","correct","03/12/2026","Agents with recorded errors: 1"]) assert.ok(text.includes(expected),expected);
+  for(const excluded of ["Agent Bob","AA888888","AA999999","corect","old-record","MOST FREQUENT TYPING ERRORS","Wrong units:","Timeout"]) assert.ok(!text.includes(excluded),excluded);
+  assert.equal((text.match(/\bcorrect\b/g)||[]).length,1,"each assigned target appears once");
   globalThis.window = { alert: message => alerts.push(message) };
   downloadTypingErrorPdf(records,agents,"No match",{start:"2026-12-04"});
   assert.equal(captured.length,1);
   assert.equal(alerts.length,1);
-  console.log("PASS real QA Access PDF generation, scoped case and error details, embedded Thai font, missing history and Auto-Pass exclusions");
+  console.log("PASS real QA Access PDF generation, deduplicated assigned words and scoped case references, embedded Thai font, missing history and Auto-Pass exclusions");
   await parsed.destroy();
 } finally {
   delete globalThis.__qaAccessPdfFixture;

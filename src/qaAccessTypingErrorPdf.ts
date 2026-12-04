@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import { registerTHSarabunNew } from "./THSarabunNew-jsPDF";
-import { buildTypingErrorReport, typingReportDate, typingDifference } from "./qaAccessTypingErrorModel.mjs";
+import { buildTypingErrorSummary, typingReportDate } from "./qaAccessTypingErrorModel.mjs";
 import type { QaTypingChallengeHistoryRecord } from "./qaTypingChallengeHistoryStore";
 
 type Agent = {username:string; displayName?:string; agentName?:string; teamName?:string; team?:string; department?:string};
@@ -12,7 +12,7 @@ function dateTime(value: string) {
 }
 
 export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[], agents: Agent[], scope: string, filters: Filters) {
-  const report = buildTypingErrorReport(records, agents, filters);
+  const report = buildTypingErrorSummary(records, agents, filters);
   if (!report.scopedCount) { window.alert("ไม่พบประวัติที่ตรงกับตัวกรอง"); return; }
   const doc = new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
   registerTHSarabunNew(doc as any);
@@ -22,7 +22,7 @@ export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[]
   const font = (size:number,bold=false) => {doc.setFont("THSarabunNew",bold?"bold":"normal");doc.setFontSize(size);};
   const header = () => {
     doc.setFillColor(...navy); doc.roundedRect(M,10,TW,19,2,2,"F");
-    doc.setTextColor(255,255,255);font(19,true);doc.text("QA ACCESS CHECK | TYPING ERROR ANALYSIS",M+4,17);
+    doc.setTextColor(255,255,255);font(19,true);doc.text("QA ACCESS CHECK | TYPING ERROR SUMMARY",M+4,17);
     font(11);doc.text("Robinhood Delivery • Quality Assurance",M+4,23);
     doc.text("Generated: "+dateTime(new Date().toISOString()),W-M-4,23,{align:"right"});
     y=34;
@@ -62,35 +62,21 @@ export function downloadTypingErrorPdf(records: QaTypingChallengeHistoryRecord[]
     }
     y+=4;
   };
-  const comparison = (correct:string,typed:string|null,side:"expected"|"typed") => {
-    const original=side==="expected"?correct:typed;
-    if(original===null)return "ไม่พบข้อมูลคำที่พิมพ์จริง";
-    if(typed===null)return original||"(ว่าง)";
-    const spans=typingDifference(correct,typed);
-    if(!spans.length)return original||"(ว่าง)";
-    const excerpt=spans.map(span=>JSON.stringify(span[side])).join(" / ");
-    return (original||"(ว่าง)")+"\nจุดต่าง: "+excerpt;
-  };
   header();
-  section("01 | REPORT OVERVIEW");
-  note("Users: "+report.users.length+"   |   Attempts: "+report.attempts+"   |   Wrong units: "+report.errors+"   |   Recorded details: "+report.captured+"   |   Details unavailable: "+report.missing+"   |   Unique error pairs: "+report.unique);
-  note("Auto-Pass excluded: "+report.autoPassExcluded+" | Counts reflect recorded incorrect words or sentence rounds, not inferred spelling errors. Sentence difference spans are comparisons only; full recorded text is retained. Date/time is attempt completion. Multiple linked cases do not multiply counts.");
-  note("Source: currently loaded QA Access Check History (up to 1,500 records). A missing detail is not a zero error and cannot be reconstructed.");
-  table(["Agent / Username","Team","Attempts","Wrong units","Recorded","Unavailable","Unique pairs"],[76,46,30,35,30,32,28],report.users.map(g=>[g.name+" (@"+g.username+")",g.team||"-",String(g.attempts),String(g.errors),String(g.captured),String(g.missing),String(g.pairs.length)]));
-  if(!report.users.length)note("No manually typed attempts in the selected records.");
-  for(const g of report.users){
-    newPage();
-    section("02 | INDIVIDUAL TYPING ERROR DETAIL");
-    note(g.name+" (@"+g.username+") | Team: "+(g.team||"-")+" | Attempts: "+g.attempts+" | Wrong units: "+g.errors+" | Recorded: "+g.captured+" | Unavailable: "+g.missing);
-    if(g.rows.length){
-      table(["Date / Time","Case ID / History ID","Correct word / sentence","Typed word / sentence","Count","Result"],[37,51,73,73,19,24],
-        g.rows.map(r=>[dateTime(r.date),r.reference,comparison(r.correct,r.typed,"expected"),comparison(r.correct,r.typed,"typed"),String(r.count),r.result]),3);
-    } else note("No recorded wrong units.");
-    section("03 | MOST FREQUENT TYPING ERRORS");
-    if(g.pairs.length) table(["Correct word / sentence","Typed word / sentence","Count"],[125,125,27],g.pairs.map(p=>[comparison(p.correct,p.typed,"expected"),comparison(p.correct,p.typed,"typed"),String(p.count)]),1);
-    else note("No recorded error pairs available for coaching.");
-    if(g.pairs.length)note("Coaching Focus: ทบทวนคำหรือประโยคที่พิมพ์ผิดบ่อยที่สุดตามตาราง (ไม่นับข้อมูลที่ไม่มีคำผิดจริง)");
+  section("ASSIGNED WORDS WITH TYPING ERRORS");
+  note("Agents with recorded errors: "+report.users.length+" | แสดงเฉพาะคำหรือประโยคที่กำหนดให้พิมพ์แล้วพบข้อผิดพลาด โดยรวมคำซ้ำของแต่ละ Agent");
+  const displayDate = (date:string) => date.split("-").reverse().join("/");
+  const rows:string[][] = [];
+  for(const g of report.users) {
+    for(const target of g.targets){
+      const dates=target.dates;
+      const period=dates.length ? displayDate(dates[0])+(dates.length>1?" - "+displayDate(dates[dates.length-1]):"") : "-";
+      rows.push([g.name, target.target, period, target.caseIds.join(", ")||"-"]);
+    }
   }
+  if(rows.length) table(["Agent","Assigned word / sentence","Date / Date range","Case ID"],[67,112,51,47],rows);
+  else note("ไม่พบคำที่พิมพ์ผิดในขอบเขตที่เลือก");
+  note("หมายเหตุ: ไม่รวม Auto-Pass | วันที่คือวันที่จบรอบที่พบข้อผิดพลาด | Case ID แสดงเมื่อมีข้อมูล | ประวัติเดิมที่มีจำนวนผิดแต่ไม่มีคำที่พิมพ์จริงยังแสดงคำที่กำหนดได้ตามข้อมูลที่บันทึกไว้");
   const count=doc.getNumberOfPages();
   for(let i=1;i<=count;i++){doc.setPage(i);font(10);doc.setTextColor(100,110,125);doc.text("QA Access Check | Confidential",M,H-5);doc.text("Page "+i+" / "+count,W-M,H-5,{align:"right"});}
   const safe=scope.replace(/[^a-zA-Z0-9ก-๙_-]+/g,"_").slice(0,80)||"History";
