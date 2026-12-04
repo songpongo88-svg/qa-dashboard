@@ -9,6 +9,9 @@ on:
       - 'src/DashboardMockup.tsx'
       - 'server/qaPerformanceRewardService.js'
       - 'scripts/test-qa-performance-reward-*.mjs'
+      - 'scripts/build-qa-performance-reward-source.mjs'
+      - 'src/evaluationStore.ts'
+      - 'src/appealStore.ts'
       - '.github/workflows/qa-performance-reward-regression.yml'
 permissions:
   contents: read
@@ -28,3 +31,4 @@ jobs:
           node scripts/test-qa-performance-reward-policy.mjs
           node scripts/test-qa-performance-reward-settlement.mjs
           node scripts/test-qa-performance-reward-audit.mjs
+          node scripts/build-qa-performance-reward-source.mjs
