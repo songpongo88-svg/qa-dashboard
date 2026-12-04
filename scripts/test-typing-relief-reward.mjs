@@ -181,7 +181,7 @@ try {
   const packLedgerId = "qa-auto-pass-buy-synthetic-pack-123456789";
   const packWallet = {...wallet(),balance:1000,autoPassOwned:5};
   docs.set(key("qa_sparks_wallets","agent"),packWallet);
-  docs.set(key("qa_sparks_wallets","agent","history",packLedgerId),{source:"reward-redemption",rewardId:"qa-access-auto-pass",quantity:5,amount:-560,createdAt:new Date().toISOString(),status:"Completed"});
+  docs.set(key("qa_sparks_wallets","agent/history/"+packLedgerId),{source:"reward-redemption",rewardId:"qa-access-auto-pass",quantity:5,amount:-560,createdAt:new Date().toISOString(),status:"Completed"});
   const packRefund=await call("adjust",{operation:"refund",targetUsername:"Agent",reason:"QA bundle regression test",referenceId:packLedgerId,requestId:"qa-pack-refund-test-123456789"},"Songpon",qaSessionId);
   assert.equal(packRefund.status,200,JSON.stringify(packRefund.data));
   assert.equal(wallet().autoPassOwned,0);

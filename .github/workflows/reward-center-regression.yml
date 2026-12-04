@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      npm_lifecycle_event: "test:qa-sparks"
       SPARKS_AUTH_MODE: legacy
       SPARKS_WRITES_PAUSED: "0"
       SPARKS_MIGRATED_DOCUMENTS: "301"
