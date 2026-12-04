@@ -351,7 +351,8 @@ export function buildWeeklySlide(model: WeeklySlideModel): SlideElement[] {
     }
     rect(x+13,y+47,3,15,palette.accent,"",1);
     text("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)",x+22,y+43,385,20,12,true);
-    text("จำนวนเคส",x+409,y+44,75,18,10.5,false,COLORS.muted,"right");
+    const caseCountHeader = "จำนวนเคส ("+total.toLocaleString("en-US")+")";
+    text(caseCountHeader,x+399,y+44,85,18,fittedSlideSize(caseCountHeader,85,10.5),false,COLORS.muted,"right");
     text("สัดส่วน (%)",x+489,y+44,86,18,10.5,false,COLORS.muted,"right");
     rect(x+13,y+64,w-26,1,COLORS.border);
     const tags=topic.tags;
@@ -366,7 +367,7 @@ export function buildWeeklySlide(model: WeeklySlideModel): SlideElement[] {
       const dot=Math.min(5,pitch*0.35);
       rect(x+16,yy+(pitch-dot)/2,dot,dot,palette.accent,"",2);
       text(tag.name,x+28,yy,377,pitch,fittedSlideSize(tag.name,377,rowSize),false);
-      const count=tag.count+" / "+total;
+      const count=tag.count.toLocaleString("en-US");
       text(count,x+409,yy,75,pitch,fittedSlideSize(count,75,rowSize),true,COLORS.navy,"right");
       text(percent(tag.percent),x+497,yy,74,pitch,rowSize,true,palette.accent,"right");
     });
