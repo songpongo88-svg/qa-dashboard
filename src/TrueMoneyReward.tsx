@@ -181,7 +181,7 @@ export default function TrueMoneyReward({username,sessionId,balance,loaded,mode,
                 <span><small>มูลค่าสิทธิพิเศษ</small><strong>20 บาท</strong></span>
                 <span><small>คะแนนที่ใช้แลก</small><strong>{price.toLocaleString("en-US")} Sparks</strong></span>
               </div>
-              <p className="qa-money-product-terms">Item มีอายุ 30 วันหลังแลก · ส่งคำขอรับเงินผ่าน My Items · ดำเนินการภายใน 14 วันทำการนับจากวันที่ส่งคำขอ</p>
+              <p className="qa-money-product-terms">แลกได้สูงสุด 5 ครั้งต่อเดือน (เวลาไทย) · Item มีอายุ 30 วันหลังแลก · ส่งคำขอรับเงินผ่าน My Items · ดำเนินการภายใน 14 วันทำการนับจากวันที่ส่งคำขอ</p>
             </section>:<section className="qa-money-product-guide" aria-label="วิธีใช้งาน TrueMoney Item">
               <h3>วิธีใช้งาน Item</h3>
               <ol>

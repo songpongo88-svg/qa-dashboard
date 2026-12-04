@@ -231,10 +231,11 @@ export function createQaRewardsService(db){
      if(reward.type==="receipt"&&(documents[2]||documents[3]))
        err("เลขที่ใบเสร็จหรือรูปใบเสร็จนี้เคยใช้ส่งคำขอแล้ว ไม่สามารถส่งซ้ำได้",409);
      const now=new Date().toISOString(),next=[...items];
-     next[index]={...current,status:"submitted",submittedAt:now,requestId:id};
+     const dueDate=reward.id==="seven-100"?localDate(new Date(Date.parse(now)+30*86400000)):"";
+     next[index]={...current,status:"submitted",submittedAt:now,requestId:id,...(dueDate?{dueDate}:{})};
      const request={requestId:id,itemId:id,rewardId:reward.id,title:reward.title,
        username:actor.username,displayName:actor.displayName,status:"pending_review",
-       createdAt:now,redeemedAt:current.redeemedAt,activatedAt:current.activatedAt,...details};
+       createdAt:now,redeemedAt:current.redeemedAt,activatedAt:current.activatedAt,...details,...(dueDate?{dueDate}:{})};
      const writes=[
        updateWrite(wp,{specialRewardItems:next,updatedAt:now},documents[0]),
        createWrite(requestPath,request),
@@ -259,7 +260,7 @@ export function createQaRewardsService(db){
  }
  async function adminList(){
    const found=await listCollection(C,["requestId","itemId","rewardId","title","username","displayName",
-     "status","createdAt","amountTHB","payoutTHB","promptPay","email","ocrStatus","ocrNote",
+     "status","createdAt","dueDate","amountTHB","payoutTHB","promptPay","email","ocrStatus","ocrNote",
      "receiptNumber","receiptAt","adminNote","resolvedAt","resolvedBy"]);
    return {requests:found.documents.map(recordValue).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||""))),
      truncated:found.truncated};

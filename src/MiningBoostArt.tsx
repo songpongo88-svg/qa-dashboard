@@ -4,7 +4,7 @@ import React,{useId} from "react";
 export default function MiningBoostArt({large=false}:{large?:boolean}){
   const uid=useId().replace(/:/g,"");
   const gold="url(#"+uid+"gold)",purple="url(#"+uid+"purple)";
-  return <svg className={"qa-mb-art"+(large?" qa-mb-art-large":"")} viewBox="0 0 300 250" aria-label="พลั่วขุดทองประกายแสงและผลึกแร่สีม่วง ไอเทมโบนัส 40%" role="img">
+  return <svg className={"qa-mb-art"+(large?" qa-mb-art-large":"")} viewBox="0 0 300 250" aria-label="พลั่วขุดทองประกายแสงและผลึกแร่สีม่วง ไอเทมโบนัส 50%" role="img">
     <defs>
       <linearGradient id={uid+"gold"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff4a9"/><stop offset=".35" stopColor="#fbc949"/><stop offset=".75" stopColor="#dc8515"/><stop offset="1" stopColor="#fff09b"/></linearGradient>
       <linearGradient id={uid+"purple"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#f5d3ff"/><stop offset=".38" stopColor="#b96dff"/><stop offset=".8" stopColor="#7431ca"/><stop offset="1" stopColor="#4b148d"/></linearGradient>
@@ -40,6 +40,6 @@ export default function MiningBoostArt({large=false}:{large?:boolean}){
       <circle cx="57" cy="15" r="16" fill="#fff5bc" stroke="#b58327" strokeWidth="6"/>
       <circle cx="57" cy="15" r="8" fill="#fff"/>
     </g>:null}
-    <g filter={"url(#"+uid+"shadow)"}><rect x="174" y="187" width="109" height="47" rx="18" fill="#6817ac" stroke="#ffd565" strokeWidth="4"/><text x="228" y="219" fontSize="30" textAnchor="middle" fill="#fff4af" fontWeight="900">+40%</text></g>
+    <g filter={"url(#"+uid+"shadow)"}><rect x="174" y="187" width="109" height="47" rx="18" fill="#6817ac" stroke="#ffd565" strokeWidth="4"/><text x="228" y="219" fontSize="30" textAnchor="middle" fill="#fff4af" fontWeight="900">+50%</text></g>
   </svg>;
 }

@@ -11,8 +11,8 @@ import { getTypingReliefPricing } from "../src/typingReliefPricing.mjs";
 assert.equal(getTypingReliefPricing(Date.parse("2026-11-10T23:59:59+07:00")).price,150);
 assert.equal(getTypingReliefPricing(Date.parse("2026-11-11T00:00:00+07:00")).price,45);
 assert.equal(getTypingReliefPricing(Date.parse("2027-01-15T23:59:59.999+07:00")).price,45);
-assert.equal(getTypingReliefPricing(Date.parse("2027-01-16T00:00:00+07:00")).price,150);
-assert.equal(getTypingReliefPricing(Number.NaN).price,150);
+assert.equal(getTypingReliefPricing(Date.parse("2027-01-16T00:00:00+07:00")).price,60);
+assert.equal(getTypingReliefPricing(Number.NaN).price,60);
 const checkoutPrice = getTypingReliefPricing(Date.now()).price;
 
 const { privateKey } = generateKeyPairSync("rsa", {
