@@ -77,6 +77,7 @@ export type SparksAccount = {
   firstLogin: FirstLoginPrize | null;
   sparkJourney2026: SparkJourneyPrize | null;
   history: SparksHistoryItem[];
+  qaPerformanceRewardData?: Record<string,unknown>;
   historyUnavailable?: boolean;
   recoverySource?: "client"|"server";
 };
@@ -186,6 +187,7 @@ export async function getSparksAccount(username: string, options: { historyLimit
     const year = sparksCalendarYear();
     return {
       memberYear:year,historyUnavailable:false,recoverySource:"server",
+      qaPerformanceRewardData:{qaPerformanceRewardReceipts:data.qaPerformanceRewardReceipts,qaPerformanceRewardPlan:data.qaPerformanceRewardPlan},
       memberYearEarned:annualEarnedFromWallet(data,year),
       profileMakeoverClaimedAt:String(data.profileMakeoverClaimedAt||""),
       birthdayMMDD:String(data.birthdayMMDD||""),
@@ -264,6 +266,7 @@ export async function getSparksAccount(username: string, options: { historyLimit
     memberYear,
     historyUnavailable,
     recoverySource,
+    qaPerformanceRewardData:{qaPerformanceRewardReceipts:data.qaPerformanceRewardReceipts,qaPerformanceRewardPlan:data.qaPerformanceRewardPlan},
     memberYearEarned: annualEarnedFromWallet(data, memberYear),
     profileMakeoverClaimedAt: String(data.profileMakeoverClaimedAt || ""),
     birthdayMMDD: String(data.birthdayMMDD || ""),
