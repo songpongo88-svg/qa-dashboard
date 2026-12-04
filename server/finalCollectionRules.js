@@ -85,3 +85,35 @@ export function craftCollection(s,now=Date.now()){
 export function eligibleCarryover(wallet,year){
   return year===2027&&Number(wallet.balanceYear||2026)===2026&&wallet.finalCollection2026Crafted===true&&validCount(wallet.balance)?wallet.balance:0;
 }
+
+// Smart Item Fusion: approved thematic weights; never return them to a client.
+export function fusionWeights(a,b){
+ const groups=[[0,6,9,10,15,19,20,24,25,26,27,28,29,30,31,32],[1,2,3,4,8,11,12,13,16,18,21,33,34,35,44],[5,17,22,36,37,39,40,41,42,43],[7,14,38],[45],[23,46,47,48]];
+ const targets=[[0,6],[1,2,3,4,8],[5,6,8],[7,5],[6,5],[7,8]];
+ const links=[[4,2],[0,2],[1,3,4],[2,5],[0,2],[3,1]];
+ const g=x=>groups.findIndex(y=>y.includes(x)),ga=g(a),gb=g(b);
+ const examples={"27,29":[9,19,31,28,0],"13,18":[11,16,12,1,2],"21,34":[35,33,11,3,4],"17,43":[22,42,41,5],"15,20":[19,31,32,6],"14,46":[47,23,38,7],"5,6":[43,15,22,8],"22,45":[39,40,41,42,6,5]};
+ const key=[a,b].sort((x,y)=>x-y).join(","),ex=examples[key]||[],pool=new Set([...targets[ga],...targets[gb],...ex.filter(x=>x<9)].filter(x=>x!==a&&x!==b));
+ if(!pool.size)for(const x of [0,6,5,8])if(x!==a&&x!==b)pool.add(x);
+ const w=Array(49).fill(0);let n=0;
+ for(let i=9;i<49;i++){if(i===a||i===b)continue;const gi=g(i);w[i]=ex.includes(i)?10:gi===ga||gi===gb?5:links[ga].includes(gi)||links[gb].includes(gi)?1:0.06;n+=w[i];}
+ // Preview tuning: 90% ordinary, 10% target, rare fish max 0.3%, even for pairs related only to fish.
+ const regular=[...pool].filter(x=>x!==7);const fish=pool.has(7)?0.003:0;
+ if(!regular.length)for(const x of [5,8,6,0])if(x!==a&&x!==b){regular.push(x);break;}
+ for(let i=9;i<49;i++)w[i]=w[i]/n*0.9;
+ let t=regular.reduce((s,x)=>s+(ex.includes(x)?2:1),0);for(const i of regular)w[i]=(0.1-fish)*(ex.includes(i)?2:1)/t;w[7]=fish;return w;
+}
+export function fusionRisk(s,a,b){
+ check(s);checkItem(a);checkItem(b);
+ guard(available(s,a)>=(a===b?2:1)&&available(s,b)>=1,"ไอเทมพร้อมใช้ไม่เพียงพอ");
+ return !s.crafted&&[...new Set([a,b])].some(i=>i<9&&available(s,i)-(a===i?1:0)-(b===i?1:0)<REQUIRED[i]);
+}
+export function fuseCollection(s,{a,b,confirmRisk=false,now=Date.now(),random=randomInt}){
+ active(now);const risk=fusionRisk(s,a,b);guard(!risk||confirmRisk===true,"กรุณายืนยันการใช้ไอเทมเป้าหมายก่อนผสม",409);
+ const roll=random(1000000000);guard(Number.isInteger(roll)&&roll>=0&&roll<1000000000,"ระบบสุ่มไม่ถูกต้อง",503);
+ let result=-1;
+ if(roll>=150000000){const w=fusionWeights(a,b).map((v,i)=>i<9?v:v*75/90);let r=roll/1000000000-.15;for(let i=0;i<w.length;i++){r-=w[i];if(r<0&&w[i]>0){result=i;break}}if(result<0)result=w.findLastIndex(v=>v>0);guard(result>=0,"ระบบสุ่มไม่ถูกต้อง",503)}
+ const next={...s,owned:[...s.owned],received:receivedCounts(s)};next.owned[a]--;next.owned[b]--;
+ if(result>=0){guard(validCount(next.owned[result]+1),"ข้อมูลคลังไม่ถูกต้อง",503);next.owned[result]++;if(result<9)next.received[result]=Math.min(REQUIRED[result],next.received[result]+1)}
+ return {state:next,result,failed:result<0};
+}
