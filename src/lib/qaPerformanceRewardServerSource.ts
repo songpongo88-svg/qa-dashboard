@@ -59,7 +59,11 @@ export async function loadServerRewardAudit(reader:SourceReader,now=new Date(),m
   const rows=buildRewardAudit(accounts,cases,locks,months,now).map(row=>{
     if(!row.snapshot)return row;
     const digest=createHash("sha256").update(JSON.stringify(cases.filter(c=>c.monthKey===row.monthKey&&canonicalAgentIdentityKey(c.agent)===canonicalAgentIdentityKey(row.displayName)).map(c=>[c.caseId,c.finalScore,c.grade,c.lastUpdatedAt||"",c.pendingAppealCaseCount||0]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))))).digest("hex");
-    return {...row,snapshot:{...row.snapshot,revision:row.snapshot.revision+":"+digest}};
+    const historical=row.monthKey<="2026-04";
+    const matched=signatureRows.filter(d=>{const id=String(d.data.docId||d.data.doc_id||d.id);const i=id.indexOf("::");return i>0&&id.slice(0,i)===row.monthKey&&canonicalAgentIdentityKey(id.slice(i+2))===canonicalAgentIdentityKey(row.displayName);});
+    const doc=matched.length===1?matched[0]:null;
+    const guard=historical?{historical:true}:doc?{historical:false,id:doc.id,revision:String(doc.data.resultRevision||""),lockedAt:String(doc.data.resultLockedAt||doc.data.result_locked_at||doc.data.confirmedAt||doc.data.confirmed_at||"")}:null;
+    return {...row,guard,snapshot:{...row.snapshot,revision:row.snapshot.revision+":"+digest}};
   });
   return {rows,counts:{evaluations:evaluations.length,appeals:appeals.length,profiles:profiles.length,signatures:signatureRows.length,canonicalCases:report.cases.length},sourceReadAt:now.toISOString()};
 }
