@@ -5553,13 +5553,15 @@ export default function SummaryMockup({
       return [];
     }
 
-    const baseMonthCases = allCases.filter(
-      (item) => item.monthKey === performanceStatusBaseMonthKey
+    // A watchlist reports evaluated agents in the selected scope; directory-only
+    // teams or people without a case in the base month do not create rows.
+    const baseMonthCases = allCases.filter((item) =>
+      item.monthKey === performanceStatusBaseMonthKey &&
+      (!roleScopedAgentList.length || roleScopedAgentList.some(agent => isSameAgent(agent, item.agent))) &&
+      (!effectiveSelectedAgent || effectiveSelectedAgent === "all" || isSameAgent(effectiveSelectedAgent, item.agent)) &&
+      (selectedTeam === "all" || normalizeText(getSummaryTeamName(getAccountStatus(item.agent, accountProfiles, item.targetUsername))) === normalizeText(selectedTeam))
     );
-
-    const candidateAgents = roleScopedAgentList.length
-      ? getUniqueNormalizedAgents(roleScopedAgentList)
-      : getUniqueNormalizedAgents(baseMonthCases.map((item) => item.agent));
+    const candidateAgents = getUniqueNormalizedAgents(baseMonthCases.map(item => item.agent));
 
     return candidateAgents.map((agent) => {
       const trend = performanceStatusMonthKeys.map((monthKey) => {
@@ -5629,7 +5631,10 @@ export default function SummaryMockup({
         actions.push("Contract Renewal Review");
       }
 
-      const account = getAccountStatus(agent, accountProfiles);
+      const linkedUsernames = [...new Set(baseMonthCases
+        .filter(item => canonicalAgentIdentityKey(item.agent) === canonicalAgentIdentityKey(agent))
+        .map(item => String(item.targetUsername || "").trim().toLowerCase()).filter(Boolean))];
+      const account = linkedUsernames.length > 1 ? undefined : getAccountStatus(agent, accountProfiles, linkedUsernames[0]);
 
       return {
         agent,
@@ -5651,6 +5656,8 @@ export default function SummaryMockup({
     allCases,
     accountProfiles,
     roleScopedAgentList,
+    effectiveSelectedAgent,
+    selectedTeam,
   ]);
 
   const performanceStatusSummary = useMemo(
