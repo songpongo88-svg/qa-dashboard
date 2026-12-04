@@ -47,6 +47,17 @@ async function exercise(){
   s.phase="open";s.serverNow=Date.parse("2026-12-03T17:00:00Z");$("gateRetry").click();
   await wait(()=>!$("gameRoot").hidden&&!$("draw5").disabled,"open date");
   check($("balance").textContent.includes("2,500"),"actual wallet balance");
+  const verifyArt=(id,i,count,colored)=>{const card=$(id).querySelectorAll(".item")[i],img=card.querySelector("img"),style=getComputedStyle(img);check(card.querySelector(".count").textContent===count,id+" count "+count);check(colored?style.filter==="none"&&style.opacity==="1":style.filter.includes("grayscale")&&Number(style.opacity)<1,id+" art "+count);};
+  verifyArt("targets",8,"0/3",false);verifyArt("craftTargets",8,"0/3",false);
+  s.owned[8]=1;$("refresh").click();await wait(()=>!$("refresh").disabled,"partial banana leaf");
+  verifyArt("targets",8,"1/3",true);verifyArt("craftTargets",8,"1/3",true);
+  check($("targets").querySelectorAll(".item")[8].textContent.includes("ขาด 2 ชิ้น"),"partial requirement unchanged");
+  s.owned[8]=2;$("refresh").click();await wait(()=>!$("refresh").disabled,"two leaves");
+  verifyArt("targets",8,"2/3",true);
+  s.owned[8]=3;$("refresh").click();await wait(()=>!$("refresh").disabled,"complete leaves");
+  verifyArt("targets",8,"3/3",true);
+  s.owned[8]=0;$("refresh").click();await wait(()=>!$("refresh").disabled,"no leaves");
+  verifyArt("targets",8,"0/3",false);verifyArt("craftTargets",8,"0/3",false);
   $("draw5").click();await wait(()=>!$("overlay").hidden,"draw result");
   check(s.balance===2495&&s.owned[0]===5,"five cost and items");
   check($("modalResults").querySelectorAll(".result").length===5,"five result cards");

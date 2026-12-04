@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-04T09:00:00.000Z",
-  "reason": "Approved Quest Center full-artwork presentation: contain instead of crop, fixed art rows, aligned title/reward/status, responsive two/three/five columns, preserved production artwork and quest handlers; no transaction, price or date changes.",
+  "reason": "Approved Quest Center full-artwork presentation: contain instead of crop, fixed art rows, aligned title/reward/status, responsive two/three/five columns, preserved production artwork and quest handlers; no transaction, price or date changes. Reviewed Final Collection partial ownership image color and browser tests; no gameplay, procedure or T&C changes.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -415,7 +415,7 @@
     "scripts/test-evaluation-visibility.mjs": "1fb35211bf2e992f346080b0c07afc7fdbd4cfc48ff38018bd82c031808fb89e",
     "scripts/test-festival-themes.mjs": "e3fbc9cc06625fbd62958085cc1337a83c9dfecf44fac3f2f69f2a42720f1555",
     "scripts/test-fifteen-puzzle-weekly.mjs": "e00b9646d2dd16b4f76f44afe6aeb50bb6f0d9ef5e9f3fb8f8c7698eec20c832",
-    "scripts/test-final-collection-browser.mjs": "17612eb79def852832a7ba992830c1a794b7b2ca4c447803bd96ec5bf274d95e",
+    "scripts/test-final-collection-browser.mjs": "79a3137e2ca34897dcfc2b82e424692c6a89988b7abdff5160b95caf9925b1e2",
     "scripts/test-final-collection-rules.mjs": "7d1e75dfb427430342afce9160b37203199444c29ef8a4f29dc60287a9fee3d3",
     "scripts/test-final-collection-service.mjs": "be6a97277141ebb2663c7a9a042c4231478f12cc0928d1a3d1361b666c7694f1",
     "scripts/test-firestore-quota-controls.mjs": "8f0dd95084dd526e0870a2cfec45bfa2a802495fd9309610a1d08e5671c59fb8",
