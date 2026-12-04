@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createFinalCollectionService} from "../server/finalCollectionService.js";
 import {START,END,EVENT,REQUIRED,initialCollection,drawCollection,profileFor,eligibleCarryover} from "../server/finalCollectionRules.js";
 const docs=new Map(),versions=new Map(),txs=new Map();
-let seq=0,codeSeq=0,commits=0,now=START-1,abort=false;
+let seq=0,codeSeq=0,commits=0,now=START-1,abort=false,roll=0,rollCalls=0;
 const wp=u=>"qa_sparks_wallets/"+u;
 for(const u of ["a","b","c"])docs.set(wp(u),{balance:700,balanceYear:2026,totalSpent:0});
 const db={path:(...x)=>x.join("/"),walletDocumentPath:wp,currentMemberYear:()=>2026,annualEarnedFromWallet:w=>w.memberYearEarned||0,spendableBalance:w=>w?.balance||0,recordValue:d=>d?.value||{},
@@ -18,7 +18,7 @@ firestoreRequest:async(a,m,b)=>{
  txs.delete(b.transaction);commits++;return {}}
  throw Error(a)
 }};
-const service=createFinalCollectionService(db,{clock:()=>now,random:n=>0,codeGenerator:()=>String(++codeSeq).padStart(32,"0")});
+const service=createFinalCollectionService(db,{clock:()=>now,random:n=>{if(n===1000000000){rollCalls++;return roll}return 0},codeGenerator:()=>String(++codeSeq).padStart(32,"0")});
 let req=0;const run=(u,a,body={},id)=>service.run({action:"final-collection-"+a,requestId:id||("request-"+String(++req).padStart(12,"0")),...body},{username:u});
 assert.equal((await run("a","state")).phase,"hidden");await assert.rejects(()=>run("a","draw",{count:1}));assert.equal(commits,0);
 now=START;
@@ -41,7 +41,15 @@ assert.equal(docs.get(wp("a")).balance,before+1);assert.equal((await run("a","st
 const key="qa_sparks_reward_settings/"+EVENT+"-player-c",cs=initialCollection();REQUIRED.forEach((q,i)=>cs.owned[i]=q);docs.set(key,cs);
 let crafted=await run("c","craft");assert.equal(crafted.crafted,true);assert.ok(crafted.owned.slice(0,9).every(x=>x===0));assert.equal(docs.get(wp("c")).finalCollection2026Crafted,true);await assert.rejects(()=>run("c","craft"));
 assert.equal(eligibleCarryover(docs.get(wp("c")),2027),700);assert.equal(eligibleCarryover(docs.get(wp("a")),2027),0);
-now=END;await assert.rejects(()=>run("a","draw",{count:1}));await assert.rejects(()=>run("a","share",{item:0}));assert.equal((await run("a","state")).phase,"ended");
+// Fusion shares the authoritative collection, no balance or transfer-entitlement mutation.
+const fk="qa_sparks_reward_settings/"+EVENT+"-player-a",fusionStock=initialCollection();fusionStock.owned[22]=8;fusionStock.owned[45]=8;fusionStock.owned[0]=2;docs.set(fk,fusionStock);const fb=docs.get(wp("a")).balance;
+let ff=await run("a","fuse",{a:22,b:45},"fusion-failed-0001");assert.equal(ff.failed,true);assert.equal(ff.owned[22],7);assert.equal(ff.owned[45],7);assert.equal(ff.balance,fb);assert.equal(ff.fusionFailed,1);
+let replay=await run("a","fuse",{a:22,b:45},"fusion-failed-0001");assert.equal(replay.alreadyApplied,true);assert.equal(replay.owned[22],7);assert.deepEqual(replay.fusion,ff.fusion);
+await assert.rejects(()=>run("a","fuse",{a:22,b:22},"fusion-failed-0001"));await assert.rejects(()=>run("a","fuse",{a:0,b:22}));assert.equal((await run("a","state")).owned[0],2);
+roll=150000000;let calls=rollCalls;abort=true;ff=await run("a","fuse",{a:0,b:22,confirmRisk:true});assert.equal(rollCalls,calls+1);assert.equal(ff.failed,false);assert.ok(ff.fusion.result>=0&&ff.fusion.result<9);assert.equal(ff.fusionSuccess,1);assert.equal(ff.balance,fb);
+roll=999999999;let concurrent=await Promise.all([run("a","fuse",{a:22,b:45},"fusion-duplicate01"),run("a","fuse",{a:22,b:45},"fusion-duplicate01")]);assert.equal(concurrent.filter(x=>x.alreadyApplied).length,1);assert.equal((await run("a","state")).fusionSuccess,2);assert.equal((await run("a","state")).fusionHistory.length,3);assert.equal(docs.get(wp("a")).balance,fb);
+let reservedState=docs.get(fk);reservedState.reserved[45]=reservedState.owned[45];docs.set(fk,reservedState);await assert.rejects(()=>run("a","fuse",{a:22,b:45}));assert.equal((await run("a","state")).fusionHistory.length,3);assert.ok(docs.has(wp("a")+"/history/"+EVENT+"-fusion-failed-0001"));
+now=END;await assert.rejects(()=>run("a","fuse",{a:22,b:22}));await assert.rejects(()=>run("a","draw",{count:1}));await assert.rejects(()=>run("a","share",{item:0}));assert.equal((await run("a","state")).phase,"ended");
 // Anti-farming: once a target has been obtained, selling/sharing does not restore its guarantee.
 let farm=initialCollection();farm.draws=599;farm.received=[...REQUIRED];let x=drawCollection(farm,{username:"farm",count:1,balance:1,now:START,random:n=>n-1});assert.ok(x.rewards[0]>=9);
 for(let k=0;k<1000;k++){
