@@ -75,7 +75,13 @@ try{
  assert.ok(!('editingWorkflowToken' in f.docs.get('qa_evaluations/saved-case')));
  await assert.rejects(api.upsertStoredEvaluation({...record,finalScore:12,editingWorkflowToken:token}),/Edit Session Ended/);
  assert.equal(f.docs.get('qa_evaluations/saved-case').final_score,98);
- const cancelToken=await api.beginEvaluationEdit(begin);await api.cancelEvaluationEdit(record.id,cancelToken,'qa-a');
+ const cancelToken=await api.beginEvaluationEdit(begin);
+ await assert.rejects(api.cancelEvaluationEdit(record.id,cancelToken,'qa-b'),/Editing in Progress/);
+ await assert.rejects(api.cancelEvaluationEdit(record.id,'invalid-token','qa-a'),/Edit Session Ended/);
+ assert.ok(f.docs.has(lockPath));assert.equal(f.docs.get('qa_evaluations/saved-case').final_score,98);
+ const recoveryRows=(await api.fetchEvaluationActivity()).records.filter(row=>row.persistent && row.mode==='edit' && row.evaluatorUsername==='qa-a');
+ assert.equal(recoveryRows.length,1);assert.equal(recoveryRows[0].caseId,record.caseId);
+ await api.cancelEvaluationEdit(recoveryRows[0].evaluationId,recoveryRows[0].editToken,'qa-a');
  assert.equal(f.docs.has(lockPath),false);assert.equal(f.docs.get('qa_evaluations/saved-case').final_score,98);
  console.log('PASS atomic save/unhide, failed save retains original and lock, stale edit rejected, explicit Cancel restores saved result');
  const live=api.normalizeEvaluationActivity({username:'agent-a',displayName:record.agentName,evaluatorUsername:'qa-a',mode:'evaluation',monthKey:'2026-10',expiresAt:new Date(Date.now()+60000).toISOString()},'lease');
