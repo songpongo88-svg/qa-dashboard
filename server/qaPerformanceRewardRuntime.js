@@ -10,7 +10,9 @@ export async function createQaPerformanceRewardRuntime(db){
   const reader={
     list:async collection=>{
       if(!COLLECTIONS.has(collection))throw Error("Unexpected reward source collection");
-      const page=await db.listCollection(collection);
+      // Never read account passwords, emails or session credentials for a reward audit.
+      const mask=collection==="qa_user_profiles"?["username","agentName","agent_name","displayName","display_name","status","role","suspendEffectiveDate","suspendEndDate","suspendAutoReactivate"]:collection==="qa_signature_documents"?["docId","doc_id","resultRevision","resultLockedAt","result_locked_at","confirmedAt","confirmed_at"]:[];
+      const page=await db.listCollection(collection,mask);
       return {truncated:page.truncated,documents:page.documents.map(doc=>({id:decodeURIComponent(String(doc.name||"").split("/").pop()),data:db.recordValue(doc)}))};
     },
     staticFile:async path=>{
