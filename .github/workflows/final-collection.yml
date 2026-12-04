@@ -1,4 +1,4 @@
-name: Final Collection V9 regression
+name: Final Collection V10 regression
 on:
   pull_request:
     paths:
@@ -12,7 +12,7 @@ on:
       - 'scripts/test-qa-sparks-member-levels.mjs'
       - '.github/workflows/final-collection.yml'
   push:
-    branches: ['feat/final-collection-2026']
+    branches: ['feat/final-collection-2026','qa/final-collection-v10-early-launch']
 permissions:
   contents: read
 concurrency:

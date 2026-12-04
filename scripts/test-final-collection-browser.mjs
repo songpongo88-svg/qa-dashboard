@@ -9,7 +9,7 @@ assert.equal(JSON.parse(file.match(/^const ASSETS=(.+);$/m)[1]).length,9);
 assert.equal(JSON.parse(file.match(/^const GENERAL_ASSETS=(.+);$/m)[1]).length,40);
 assert.doesNotMatch(file,/PROFILE_RATES|function pick\(|Player A|Player B|HTML PROTOTYPE|จำลอง 1 มกราคม/);
 function setup(){
- const s={ok:true,phase:"hidden",serverNow:Date.parse("2026-12-14T16:59:59Z"),balance:2500,owned:Array(49).fill(0),reserved:Array(49).fill(0),draws:0,junk:0,crafted:false,carriedAt:"",carriedAmount:null,last:[],saleUnits:0,salePaid:0,shareCodes:[],logs:[]};
+ const s={ok:true,phase:"hidden",serverNow:Date.parse("2026-12-03T16:59:59Z"),balance:2500,owned:Array(49).fill(0),reserved:Array(49).fill(0),draws:0,junk:0,crafted:false,carriedAt:"",carriedAmount:null,last:[],saleUnits:0,salePaid:0,shareCodes:[],logs:[]};
  const fixture=window.__fixture={s,code:"A".repeat(32),copied:"",requests:[],loseNext:false};
  Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async v=>{fixture.copied=v}}});
  window.AudioContext=undefined;
@@ -29,7 +29,7 @@ function setup(){
    case "final-collection-cancel":s.reserved[0]--;s.shareCodes[0].status="cancelled";return res(s);
    case "final-collection-redeem":s.owned[1]++;return res({...s,item:1,code:b.code});
    case "final-collection-sell":s.owned[b.item]-=b.qty;s.balance+=1;s.saleUnits=1;s.salePaid++;return res({...s,amount:1});
-   case "final-collection-craft":s.owned=s.owned.map((v,i)=>i<9?v-1:v);s.crafted=true;return res(s);
+   case "final-collection-craft":s.owned=s.owned.map((v,i)=>i<9?v-[2,2,2,2,2,3,3,2,3][i]:v);s.crafted=true;return res(s);
    default:throw Error("Unknown action "+b.action)
   }
  };
@@ -42,9 +42,9 @@ async function exercise(){
  try{
   await wait(()=>f.requests.some(b=>b.action==="final-collection-state"),"initial request");
   await new Promise(r=>setTimeout(r,30));
-  check($("gameRoot").hidden,"hidden before 15th");
+  check($("gameRoot").hidden,"hidden before launch");
   check(!$("gate").hidden,"gate visible");
-  s.phase="open";s.serverNow=Date.parse("2026-12-14T17:00:00Z");$("gateRetry").click();
+  s.phase="open";s.serverNow=Date.parse("2026-12-03T17:00:00Z");$("gateRetry").click();
   await wait(()=>!$("gameRoot").hidden&&!$("draw5").disabled,"open date");
   check($("balance").textContent.includes("2,500"),"actual wallet balance");
   $("draw5").click();await wait(()=>!$("overlay").hidden,"draw result");
@@ -75,7 +75,7 @@ async function exercise(){
   check($("draw1").disabled,"prevents duplicate draw on network error");
   const lost=f.requests.at(-1).requestId;$("refresh").click();await wait(()=>!$("draw1").disabled,"retry");
   check(f.requests.filter(b=>b.requestId===lost).length===2,"same request id reused");
-  for(let i=0;i<9;i++)s.owned[i]=Math.max(1,s.owned[i]);$("refresh").click();await wait(()=>!$("refresh").disabled,"load full collection");
+  for(let i=0;i<9;i++)s.owned[i]=Math.max([2,2,2,2,2,3,3,2,3][i],s.owned[i]);s.owned[7]=1;$("refresh").click();await wait(()=>!$("refresh").disabled,"missing fish");check($("craftBtn").disabled,"cannot craft with one fish");check($("progress").textContent==="20/21","21-piece progress");s.owned[7]=2;$("refresh").click();await wait(()=>!$("refresh").disabled,"load full collection");
   document.querySelector('.tabs [data-tab="craft"]').click();$("craftBtn").click();await wait(()=>!$("overlay").hidden,"craft");
   check(s.crafted&&$("inventoryItems").textContent.includes("Sparks Transfer 2027"),"crafted relic in inventory");
   $("closeModal").click();
