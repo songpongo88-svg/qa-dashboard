@@ -4460,6 +4460,21 @@ export default function App() {
     [profileOverrides, roleOverrides]
   );
 
+  // Reports share the same effective directory as Administration. Project only
+  // display and scope fields; never pass account credentials to reports.
+  const reportUserDirectory = useMemo<StoredUserProfile[]>(() => effectiveUserAccounts.map(account => ({
+    username: account.username,
+    displayName: account.displayName,
+    agentName: account.agentName,
+    email: account.email || "",
+    role: account.role,
+    teamLead: account.teamLead || "",
+    teamName: account.teamName || "",
+    status: account.status || "Active",
+    suspendReason: account.suspendReason || "",
+    suspendEffectiveDate: account.suspendEffectiveDate || "",
+  })), [effectiveUserAccounts]);
+
   const caseAgentDirectory = useMemo(
     () => effectiveUserAccounts.map(({ username, displayName, agentName, teamLead, teamName }) => ({
       username, displayName, agentName, teamLead, teamName,
@@ -8273,6 +8288,7 @@ export default function App() {
               dataRefreshKey={qaDataRefreshKey}
               analyticsContent={analyticsAllowed ? (
                 <SummaryMockup
+                  userDirectory={reportUserDirectory}
                   embedded
                   currentUser={currentUser}
                   externalSelectedAgent={dashboardSummarySelectedAgent}
@@ -8304,6 +8320,7 @@ export default function App() {
               ) : null}
               reportGeneratorContent={reportCenterAllowed ? (
                 <ReportCenterMockup
+                            userDirectory={reportUserDirectory}
                             currentUser={currentUser}
                             roleScopedAgentNames={roleScopedAgentNames}
                             canExport={analyticsAllowed && analyticsExportAllowed}
@@ -8475,6 +8492,7 @@ export default function App() {
           <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
         ) : activeTab === "report-center" ? (
           <ReportCenterMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             roleScopedAgentNames={roleScopedAgentNames}
             canExport={analyticsAllowed && analyticsExportAllowed}
@@ -8484,6 +8502,7 @@ export default function App() {
           />
         ) : activeTab === "summary" && analyticsAllowed ? (
           <SummaryMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             externalSelectedAgent={analyticsSelectedAgent}
             externalSelectedMonth={analyticsSelectedMonth}
@@ -8504,6 +8523,7 @@ export default function App() {
           </SignatureCenterErrorBoundary>
         ) : activeTab === "presentation-builder" ? (
           <PresentationMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             roleScopedAgentNames={roleScopedAgentNames}
             dataRefreshKey={qaDataRefreshKey}
