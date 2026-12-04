@@ -323,3 +323,65 @@
 @media(max-width:1050px){[data-sparks-visual="premium-ai"] .qa-premium-unified-center>.qa-sparks-quest-center,[data-sparks-visual="premium-ai"] .qa-premium-unified-center>.qa-premium-unified-rewards{padding:18px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-art{height:88px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-reward-grid .qa-sparks-mini-item:not(.qa-coffee-promo){grid-template-rows:90px 43px 44px 34px}}
 @container(max-width:720px){[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-reward-grid .qa-sparks-mini-item:not(.qa-coffee-promo),[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]){grid-column:span 15;grid-template-columns:minmax(0,1fr);grid-template-rows:85px 40px 44px 30px;padding:7px;gap:5px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-reward-grid[data-reward-category="all"]:has(.qa-coffee-promo) :is([data-reward-item="typing-relief"],[data-reward-item="announcement-shield"],[data-reward-item="mining-lucky-boost"]) .qa-sparks-mini-art{grid-column:auto;grid-row:auto}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-reward-grid .qa-sparks-mini-item.qa-coffee-promo{grid-column:span 30;grid-template-columns:52% minmax(0,1fr);min-height:165px}}
 @media(max-width:720px){[data-sparks-visual="premium-ai"] .qa-premium-unified-center{border-radius:15px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center>.qa-sparks-quest-center,[data-sparks-visual="premium-ai"] .qa-premium-unified-center>.qa-premium-unified-rewards{padding:14px 10px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center>.qa-premium-unified-rewards::before{left:10px;right:10px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-quest-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-quest-grid>.qa-sparks-mini-item{padding:4px 4px 8px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-art{height:70px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-quest-grid .qa-sparks-mini-name{font-size:12px;min-height:30px}[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-sparks-compact-header h2,[data-sparks-visual="premium-ai"] .qa-premium-unified-center .qa-premium-reward-heading h2{font-size:21px}}
+
+/* Quest Center: approved full-artwork layout, scoped to quest tiles only.
+   Keep existing artwork, actions and live status. Do not crop the art. */
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:stretch
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item{
+  width:100%;max-width:none;min-width:0;min-height:0;height:auto;display:grid;
+  grid-template-columns:minmax(0,1fr);grid-template-rows:154px minmax(38px,auto) 22px minmax(24px,auto);
+  align-items:center;justify-items:stretch;align-content:start;gap:6px;padding:8px 8px 11px;
+  background:#fff;border:1px solid #e5dcec;border-radius:18px;box-shadow:0 3px 9px #3420520a;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item:hover{
+  transform:translateY(-4px);border-color:#c5a2e4;box-shadow:0 12px 26px #35244f15
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-art{
+  width:100%;height:100%;max-width:none;min-width:0;min-height:0;max-height:none;aspect-ratio:auto;
+  grid-row:1;position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);
+  place-items:center;border-radius:12px;overflow:hidden;
+  background-size:contain!important;background-repeat:no-repeat!important;background-position:center!important;
+  box-shadow:none;isolation:isolate
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid [data-quest-item="profile-makeover"] .qa-sparks-mini-art,
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid [data-quest-item="qa-lottery"] .qa-sparks-mini-art{
+  background-color:#ead4f7
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid [data-quest-item="christmas-lucky-draw"] .qa-sparks-mini-art{
+  background-color:#741c31!important
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid [data-quest-item="final-collection-2026"] .qa-sparks-mini-art>img{
+  position:absolute;inset:0;width:100%!important;height:100%!important;min-width:0;min-height:0;
+  max-width:100%;max-height:100%;object-fit:contain!important;box-sizing:border-box;padding:12px;object-position:center
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-name{
+  grid-row:2;width:100%;max-width:none;min-height:38px;margin:0;padding:0 3px;
+  display:flex;justify-content:center;align-items:center;text-align:center;white-space:normal;
+  font-size:15px;line-height:1.25;font-weight:800;text-wrap:balance;overflow-wrap:anywhere;overflow:visible
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-value{
+  grid-row:3;display:flex;align-items:center;justify-content:center;width:100%;max-width:none;
+  min-height:22px;padding:0;margin:0;font-size:13px;line-height:1.25
+}
+[data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-hint{
+  grid-row:4;display:flex;align-items:center;justify-content:center;min-height:24px;
+  width:100%;margin:0;padding:0 2px;font-size:11px;line-height:1.3;text-align:center;overflow-wrap:anywhere
+}
+@media(max-width:1000px){
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:580px){
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item{
+    grid-template-rows:125px minmax(34px,auto) 22px minmax(24px,auto);gap:5px;padding:5px 5px 8px;border-radius:14px
+  }
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-name{min-height:34px;font-size:13px}
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item>.qa-sparks-mini-value{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item{transition:none}
+  [data-sparks-visual="premium-ai"] .qa-sparks-mini-grid.qa-sparks-quest-grid>.qa-sparks-mini-item:hover{transform:none}
+}

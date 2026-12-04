@@ -99,6 +99,7 @@ export default function ProfileMakeoverQuest({username,claimedAt,loaded}:Props){
       </span>
       <strong className="qa-sparks-mini-name">Profile Makeover</strong>
       <span className="qa-sparks-mini-value">+150 Sparks</span>
+      <span className="qa-sparks-mini-hint">{loaded && done ? "รับรางวัลแล้ว" : expired ? "สิ้นสุดกิจกรรม" : "ถึง 15 ธ.ค. 2026"}</span>
     </button>
     {open&&typeof document!=="undefined"?createPortal(
       <div className="qa-sparks-profile-quest-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
