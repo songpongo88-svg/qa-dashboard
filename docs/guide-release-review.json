@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-04T14:00:00.000Z",
-  "reason": "Reviewed Bangkok year-end Mining and Hidden Chest server and UI cutoffs, non-Shield critical notices, unchanged pricing and documented planned unused purchase refunds. Refund job must be separately tested and installed before production release.",
+  "reason": "Reviewed Bangkok year-end Mining and Hidden Chest server and UI cutoffs, non-Shield critical notices, unchanged pricing and documented planned unused purchase refunds. Refund job must be separately tested and installed before production release. Private scheduled refund SQL preserves existing receipt identity and annual earned points; isolated PostgreSQL fixture required.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -22,7 +22,7 @@
     ".github/workflows/finalize-clean-guide-review.yml": "ae7fe55619dfe6e653da0d8ba40667b5b33720bf5e37ca50624facd5433aa0cd",
     ".github/workflows/fix-appeal-submit-fallback.yml": "0631240497880c45c648ec3252780206de2c0f31db0870f2403b2cac3e13e4b8",
     ".github/workflows/maintenance-cancellation-review.yml": "3c32c7f4be963549948fbde436d67aeb4af7de7e01b5fc4c66db15ea5280cca6",
-    ".github/workflows/mining-regression.yml": "21f94276775334ca3502a0e886370a688f3bb17092930cc94753b686a432d0c0",
+    ".github/workflows/mining-regression.yml": "0dad5c7c1bdc56216c81ee856b90454602ceb5e0cca0563e80b2a80d8f5aa233",
     ".github/workflows/qa-access-typing-error-report.yml": "b089b4a81a384ea818457ca343c742df6cbc6688de132a31890ccea9b954a254",
     ".github/workflows/qa-firestore-read-budget.yml": "a22f2b17b76607d55c64aac60ed172ff6ffcd44f870ecf9a192c2a9398af55c4",
     ".github/workflows/reward-center-regression.yml": "64e86ad6e669f6f1309cb8b15193bea46db3c6281d2dd26f90ac478886cb9c05",
