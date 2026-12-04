@@ -46,6 +46,13 @@ const {createRoot}=await import("react-dom/client");
 const root=createRoot(document.querySelector("#root"));
 try{
   const css=await readFile("src/qaSparks.css","utf8");
+  const productCss=await readFile("src/qaSparksProductCards.css","utf8");
+  const questLayout=productCss.slice(productCss.indexOf("/* Quest Center: approved full-artwork layout"));
+  assert.match(questLayout,/background-size:contain!important/,"quest artwork must not be cropped");
+  assert.match(questLayout,/grid-template-rows:154px minmax\(38px,auto\) 22px minmax\(24px,auto\)/,"equal aligned desktop quest rows");
+  assert.match(questLayout,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/,"two columns on small screens");
+  assert.match(questLayout,/object-fit:contain!important/,"Final Collection artwork fits within its bounds");
+  assert.doesNotMatch(questLayout,/\.qa-sparks-reward-grid/,"quest-only style scope");
   assert.match(css,/--qa-theme-700/, "QA Sparks accent must inherit live QA theme color");
   assert.match(css,/--qa-theme-900/, "QA Sparks active navigation/panels inherit selected theme");
   assert.match(css,/@media \(max-width: 850px\)/, "responsive layout required");
@@ -151,6 +158,7 @@ try{
   const profileQuest = main.querySelector('[data-quest-item="profile-makeover"]');
   assert.ok(profileQuest, "Profile Makeover quest is listed in Overview");
   assert.ok(profileQuest.textContent.includes("+150"));
+  assert.ok(profileQuest.querySelector(".qa-sparks-mini-hint"),"profile status occupies the same footer row as other quest cards");
   const trueMoneyReward = main.querySelector('[data-reward-item="truemoney-20"]');
   assert.ok(trueMoneyReward, "TrueMoney Reward item is listed alongside Typing Relief");
   assert.ok(trueMoneyReward.classList.contains("qa-sparks-mini-item"), "TrueMoney uses mini slot");
