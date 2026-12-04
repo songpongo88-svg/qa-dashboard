@@ -47,4 +47,6 @@ jobs:
           node scripts/test-sparks-mining.mjs
           node scripts/test-report-team-directory.mjs
       - name: Build application
-        run: npm run build:app
+        env:
+          VERCEL: '1'
+        run: npm run build

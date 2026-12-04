@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-04T07:15:00.000Z",
-  "reason": "Reviewed approved Reward Center source changes and documented the reward conditions, plus the existing main-branch Evaluation Edit Lock, QA Slides single-slide layout and Rubrics Excel export. Updated matching source hashes; regression and production verification remain pending. Synchronized main PR #305 report directory and documented current team filtering; added dedicated offline reward transaction regression and standard application build. No production writes or skipped tests. Corrected the CI-only test lifecycle environment and synthetic history key; production access controls are unchanged.",
+  "reason": "Reviewed approved Reward Center source changes and documented the reward conditions, plus the existing main-branch Evaluation Edit Lock, QA Slides single-slide layout and Rubrics Excel export. Updated matching source hashes; regression and production verification remain pending. Synchronized main PR #305 report directory and documented current team filtering; added dedicated offline reward transaction regression and standard application build. No production writes or skipped tests. Corrected the CI-only test lifecycle environment and synthetic history key; production access controls are unchanged. Reward transaction regressions passed. Use the standard Vercel build lifecycle including prebuild instead of directly invoking build:app, preserving PDF preparation and test gates.",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks",
@@ -30,7 +30,7 @@
     ".github/workflows/mining-regression.yml": "3e2198bf38f89a91a88aeb4b89f43b29f7a99b5ca6ed48d62ca20a7fd33053f2",
     ".github/workflows/qa-access-typing-error-report.yml": "b089b4a81a384ea818457ca343c742df6cbc6688de132a31890ccea9b954a254",
     ".github/workflows/qa-firestore-read-budget.yml": "a22f2b17b76607d55c64aac60ed172ff6ffcd44f870ecf9a192c2a9398af55c4",
-    ".github/workflows/reward-center-regression.yml": "cf2609cfd3353e56ec4df251af0d2826daaac8e502135f0ceee733a1dafc50b1",
+    ".github/workflows/reward-center-regression.yml": "64e86ad6e669f6f1309cb8b15193bea46db3c6281d2dd26f90ac478886cb9c05",
     ".github/workflows/sch-dynamic-shift-review.yml": "bb4a6dd2fbc56eb3c15944340a8dfe5f7855b896f4abd0833567d2e3d385c000",
     ".github/workflows/sch-source-template-review.yml": "6ee3d957102817f9af83320c1892885cb7460dbb8314922b45569e8bb574c835",
     ".github/workflows/sparks-preview-guide-review.yml": "e0a45ce278a21b30f5adbb44991223b7a2ff48e7a03a7956499ed79f22d74214",
