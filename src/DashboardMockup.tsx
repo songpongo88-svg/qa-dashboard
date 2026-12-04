@@ -11,6 +11,8 @@ import { WeekdayDashboardLayout } from "./WeekdayScene";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VoiceRecordingPlayer from "./VoiceRecordingPlayer";
 import QaAudioDownload from "./QaAudioDownload";
+import LockedQaTags from "./LockedQaTags";
+import { invalidateStoredEvaluationCache } from "./evaluationStore";
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
@@ -9465,6 +9467,20 @@ export default function DashboardMockup({
                                   >
                                     Edit Evaluation
                                   </button>
+                                ) : null}
+                                {isQualityAssuranceRole(currentUser?.role) && !readOnlyRecovery && selectedCaseResult.locked &&
+                                  !activeSelectedCase.hasAppealHistory && !activeSelectedCase.appealStatus && !activeSelectedCase.isTestCase &&
+                                  activeSelectedCase.audioEvaluationId && /^AA\d{3,}$/.test(activeSelectedCase.caseId) ? (
+                                  <LockedQaTags key={activeSelectedCase.audioEvaluationId} actor={currentUser}
+                                    evaluationId={activeSelectedCase.audioEvaluationId} caseId={activeSelectedCase.caseId}
+                                    onSaved={(topics) => {
+                                      const id = activeSelectedCase.audioEvaluationId;
+                                      setAllCases(rows => rows.map(row => row.audioEvaluationId === id ? {...row,
+                                        topics: row.topics.map(topic => ({...topic,issueTags:topics.find(t=>t.code===topic.code)?.tags ?? topic.issueTags}))
+                                      } : row));
+                                      dashboardWorkbookCacheV155 = null;
+                                      invalidateStoredEvaluationCache();
+                                    }} />
                                 ) : null}
                                 <button
                                   type="button"
