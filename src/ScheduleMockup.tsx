@@ -4,7 +4,8 @@ import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
 import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
-import { readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
+import { readScheduleSourceColors, styledScheduleBytes, downloadScheduleBytes } from "./scheduleExcelStyles";
+import { normalizeScheduleSection, resolveScheduleSection, type ScheduleDirectoryPerson } from "./scheduleSection";
 import {
   fetchScheduleMonths,
   findScheduleEntryForUser,
@@ -503,19 +504,7 @@ function mergeImportedScheduleMonth(
   };
 }
 
-function sectionName(value: unknown) {
-  const text = String(value || "").replace(/\s+/g, " ").trim();
-  const cleaned = text
-    .replace(/^Full Name/i, "")
-    .replace(/^Name\s+/i, "")
-    .replace(/^Name$/i, "")
-    .replace(/\bSernior\b/gi, "Senior")
-    .replace(/\bVitual\b/gi, "Virtual")
-    .replace(/Non[_ ]+Voice/gi, "Non Voice")
-    .replace(/\s+/g, " ")
-    .trim();
-  return cleaned || "Team";
-}
+const sectionName = normalizeScheduleSection;
 
 function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
   const name = String(agentName || "").replace(/\s+/g, " ").trim();
@@ -523,7 +512,7 @@ function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
   return /^Nickname$/i.test(nick) || /^Name\s+Chat[- ]?Non\s*Voice$/i.test(name);
 }
 
-function parseSheetCandidate(workbook: any, sheetName: string, fileName: string, sourceColors?: Map<string,ScheduleColors>): ParsedCandidate | null {
+function parseSheetCandidate(workbook: any, sheetName: string, fileName: string, sourceColors?: Map<string,ScheduleColors>, directory: readonly ScheduleDirectoryPerson[] = []): ParsedCandidate | null {
   const ws = workbook.Sheets[sheetName];
   if (!ws) return null;
   const rows = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, raw: true, defval: "" });
@@ -543,6 +532,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string,
   let employeeIdCol = -1;
   let agentNameCol = 0;
   let nicknameCol = 1;
+  let sectionCol = -1;
 
   const buildDayColumns = (dateRow: any[]) => {
     const result = new Map<number, number>();
@@ -578,7 +568,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string,
 
       let bestDayColumns = new Map<number, number>();
       let bestDayRowIndex = -1;
-      for (let offset = 1; offset <= 4; offset += 1) {
+      for (let offset = 0; offset <= 4; offset += 1) {
         const candidate = buildDayColumns(rows[rowIndex + offset] || []);
         if (candidate.size > bestDayColumns.size) {
           bestDayColumns = candidate;
@@ -601,6 +591,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string,
       });
 
       const firstDayCol = Math.min(...dayColumns.keys());
+      sectionCol = row.findIndex((value,col)=>col < firstDayCol && /^(section|position|role|ตำแหน่ง|แผนก)$/i.test(String(value || "").trim()));
       employeeIdCol = -1;
       agentNameCol = headerCol;
       nicknameCol = headerCol + 1;
@@ -640,6 +631,8 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string,
     if (employeeId && !/^RBH\d+/i.test(employeeId)) return;
     if (/Headcount|^\d{1,2}:\d{2}/i.test(agentName)) return;
 
+    const explicitSection = sectionCol >= 0 ? String(row?.[sectionCol] || "").trim() : "";
+    const personSection = explicitSection ? sectionName(explicitSection) : resolveScheduleSection({agentName,section:currentSection},directory);
     dayColumns.forEach((day, col) => {
       const date = `${monthKey}-${String(day).padStart(2, "0")}`;
       const address = XLSX.utils.encode_cell({ r: rowIndex, c: col });
@@ -662,7 +655,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string,
         employeeId,
         agentName,
         nickname,
-        section: currentSection || "Team",
+        section: personSection,
         date,
         shiftCode: parsed.shiftCode,
         shiftStart: parsed.shiftStart,
@@ -1028,11 +1021,9 @@ export function ScheduleSidebarCard({
   );
 }
 
-export function ScheduleMockup({ currentUser, canManagePermission = true }: { currentUser: ScheduleUser; canManagePermission?: boolean }) {
+export function ScheduleMockup({ currentUser, canManagePermission = true, directory = [] }: { currentUser: ScheduleUser; canManagePermission?: boolean; directory?: readonly ScheduleDirectoryPerson[] }) {
   const today = useMemo(() => bangkokToday(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const templateInputRef = useRef<HTMLInputElement>(null);
-  const sourceFileRef = useRef<{name:string;bytes:ArrayBuffer}|null>(null);
   const [exporting,setExporting] = useState(false);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
@@ -1055,71 +1046,23 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   const [editWfhTouched, setEditWfhTouched] = useState(false);
   const canManage = canManageSchedule(currentUser.role) && canManagePermission;
 
-  const exportCurrentSchedule = async (template?: {name:string;bytes:ArrayBuffer}) => {
+  const exportCurrentSchedule = async () => {
     if (!canManage || !month?.entries.length || exporting) return;
     setExporting(true);
     try {
-      const display = {
-        shift: (entry: ShiftScheduleEntry) => scheduleCellLabel(entry),
-        workMode: (entry: ShiftScheduleEntry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
-        ot: (entry: ShiftScheduleEntry) => scheduleOtLabel(entry),
+      const workbook = createDisplayedScheduleWorkbook(month, {
+        shift: (entry) => scheduleCellLabel(entry),
+        workMode: (entry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
+        ot: (entry) => scheduleOtLabel(entry),
         colors: liveColors,
-      };
-      const source = template || (sourceFileRef.current?.name === month.sourceFileName ? sourceFileRef.current : null);
-      if (source) {
-        const workbook = XLSX.read(source.bytes,{type:"array",cellDates:false,cellStyles:true});
-        const sourceColors = await readScheduleSourceColors(source.bytes);
-        const candidate = parseSheetCandidate(workbook,month.sheetName,source.name,sourceColors.get(month.sheetName));
-        if (!candidate || candidate.month.monthKey !== month.monthKey) throw Error("ไฟล์หรือ Sheet ไม่ตรงกับเดือนที่เลือก");
-        const identity = (entry:ShiftScheduleEntry) => (entry.employeeId.trim().toLowerCase() || normalizeScheduleName(entry.agentName))+"|"+entry.date;
-        const original = new Map(candidate.month.entries.map(entry=>[identity(entry),entry]));
-        const ws = workbook.Sheets[month.sheetName];
-        if (original.size !== month.entries.length || month.entries.some(entry=>!original.has(identity(entry)))) throw Error("รายชื่อหรือวันที่ในไฟล์ไม่ตรงกับ SCH");
-        const exemplar = candidate.month.entries.find(e=>e.shiftStart && typeof ws[e.sourceAddress || ""]?.v === "number");
-        const sample = exemplar && ws[exemplar.sourceAddress || ""]?.v;
-        const updates:TemplateCellUpdate[] = [];
-        const rows = [["Employee ID","Full Name","Date","Current Shift","Work Mode","OT","Current Note"]];
-        for (const entry of month.entries) {
-          const before = original.get(identity(entry))!;
-          const address = before.sourceAddress!;
-          const label = display.shift(entry), prior = scheduleCellLabel(before);
-          const mode = display.workMode(entry);
-          const originalMode = isWorkingEntry(before) ? (isWfhEntry(before) ? "WFH" : "Office") : "";
-          const update:TemplateCellUpdate = {address};
-          if (label !== prior) {
-            const base = entryBaseShift(entry);
-            const raw = ws[address]?.v;
-            const matching = candidate.month.entries.find(e=>scheduleCellLabel(e)===label && ws[e.sourceAddress || ""]?.v != null);
-            if (matching) update.value=ws[matching.sourceAddress!].v;
-            else if (!base) update.value=label==="—" ? "" : label;
-            else if (addMinutes(base.shiftStart,9*60)===base.shiftEnd) {
-              const [h,m]=base.shiftStart.split(":").map(Number);
-              const format = typeof raw==="number" ? raw : sample;
-              update.value=typeof format==="number" ? (format<1 ? (h*60+m)/1440 : h+m/100) : h+":"+String(m).padStart(2,"0");
-            } else update.value=label;
-          }
-          if (label !== prior || mode !== originalMode || entry.manualOtEdited || entry.manualNoteText) update.colors=liveColors(entry);
-          if (update.value!==undefined || update.colors) updates.push(update);
-          rows.push([entry.employeeId,entry.agentName,entry.date,label,mode,display.ot(entry),entry.note || ""]);
-        }
-        const details=XLSX.utils.aoa_to_sheet(rows);
-        details["!cols"]=[{wch:15},{wch:30},{wch:14},{wch:18},{wch:13},{wch:24},{wch:65}];
-        const bytes=await templateScheduleBytes(source.bytes,month.sheetName,updates,details);
-        sourceFileRef.current=source;
-        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
-        setMessage("Export โดยใช้ตำแหน่งและรูปแบบไฟล์ต้นฉบับ พร้อมข้อมูลกะปัจจุบันแล้ว");
-      } else {
-        const workbook=createDisplayedScheduleWorkbook(month, {
-          shift: (entry) => scheduleCellLabel(entry),
-          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors,
-        });
-        const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
-        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
-        setMessage("Export ตารางล่าสุดพร้อมสีแล้ว · หากต้องการตำแหน่ง/สูตรตรงต้นฉบับ ให้เลือก Export ตามไฟล์ต้นฉบับ");
-      }
+        section: (entry) => resolveScheduleSection(entry,directory),
+      });
+      const bytes = await styledScheduleBytes(workbook,currentScheduleColors(workbook));
+      downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
+      setMessage("Export ตารางกะล่าสุดพร้อมตำแหน่งและสีแล้ว");
     } catch (error) {
       console.error("Export current SCH schedule failed",error);
-      setMessage("Export ไม่สำเร็จ: "+(error instanceof Error ? error.message : "กรุณาลองใหม่"));
+      setMessage("Export ตารางกะไม่สำเร็จ กรุณาลองใหม่");
     } finally {setExporting(false);}
   };
 
@@ -1277,13 +1220,12 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: "array", cellDates: false, cellStyles: true });
       const sourceColors = await readScheduleSourceColors(buffer).catch(()=>new Map<string,Map<string,ScheduleColors>>());
-      sourceFileRef.current = /\.xlsx$/i.test(file.name) ? {name:file.name,bytes:buffer} : null;
       const sheetVisibility = new Map<string, number>(
         (workbook.Workbook?.Sheets || []).map((sheet: any) => [String(sheet?.name || ""), Number(sheet?.Hidden || 0)])
       );
       const next = workbook.SheetNames
         .map((name) => {
-          const candidate = parseSheetCandidate(workbook, name, file.name, sourceColors.get(name));
+          const candidate = parseSheetCandidate(workbook, name, file.name, sourceColors.get(name), directory);
           if (!candidate) return null;
           return { ...candidate, isHidden: (sheetVisibility.get(name) || 0) > 0 };
         })
@@ -1633,16 +1575,12 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                   type="button"
                   onClick={() => void exportCurrentSchedule()}
                   disabled={exporting}
-                  title="Export ตารางล่าสุดพร้อมสี; เลือกไฟล์ต้นฉบับหากต้องการตำแหน่งและสูตรเดิม"
+                  title="ดาวน์โหลด Current Schedule พร้อมตำแหน่งพนักงาน กะล่าสุด และสี"
                   className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
                 >
                   {exporting ? "กำลัง Export..." : "Export SCH Excel"}
                 </button>
               ) : null}
-            {canManage && month?.entries.length ? <>
-              <input ref={templateInputRef} type="file" accept=".xlsx" className="hidden" onChange={async event=>{const file=event.target.files?.[0];event.target.value="";if(file) {try {await exportCurrentSchedule({name:file.name,bytes:await file.arrayBuffer()});} catch {setMessage("อ่านไฟล์ต้นฉบับไม่สำเร็จ");}}}} />
-              <button type="button" disabled={exporting} onClick={()=>templateInputRef.current?.click()} className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700">Export ตามไฟล์ต้นฉบับ</button>
-            </> : null}
             <select value={selectedMonthKey} onChange={(event) => setSelectedMonthKey(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
               {[...new Set([today.monthKey, ...months.map((item) => item.monthKey)])].sort((a, b) => b.localeCompare(a)).map((key) => (
                 <option key={key} value={key}>{formatMonthLabel(key)}</option>

@@ -8472,7 +8472,7 @@ export default function App() {
             }}
           />
         ) : activeTab === "schedule" ? (
-          <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
+          <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} directory={effectiveUserAccounts.map(({agentName,displayName,role})=>({agentName,displayName,role}))} />
         ) : activeTab === "report-center" ? (
           <ReportCenterMockup
             currentUser={currentUser}

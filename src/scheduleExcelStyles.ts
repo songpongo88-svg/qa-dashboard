@@ -4,8 +4,6 @@ import type { ScheduleColors } from "./scheduleAppearance";
 
 const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
-const CT = "http://schemas.openxmlformats.org/package/2006/content-types";
 const parse = (xml: string) => {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   if (doc.getElementsByTagName("parsererror").length) throw Error("Invalid Excel XML");
@@ -125,71 +123,6 @@ export async function styledScheduleBytes(workbook: XLSX.WorkBook, colors: Map<s
   return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
 }
 
-export type TemplateCellUpdate = {address:string; value?:string|number; colors?:ScheduleColors};
-export async function templateScheduleBytes(bytes: ArrayBuffer, sheetName: string, updates: TemplateCellUpdate[], details: XLSX.WorkSheet) {
-  const zip = await JSZip.loadAsync(bytes);
-  const {wb,rels,paths} = await workbookSheets(zip);
-  const path = paths.get(sheetName);
-  if (!path) throw Error("Selected source sheet not found");
-  const sheet = await read(zip,path), styles = await read(zip,"xl/styles.xml");
-  const apply = styleEditor(styles);
-  const cells = new Map(Array.from(sheet.getElementsByTagNameNS("*","c")).map(c=>[c.getAttribute("r"),c]));
-  const rows = new Map(Array.from(sheet.getElementsByTagNameNS("*","row")).map(r=>[Number(r.getAttribute("r")),r]));
-  for (const update of updates) {
-    let c = cells.get(update.address);
-    if (!c) {
-      const pos = XLSX.utils.decode_cell(update.address), row = rows.get(pos.r+1);
-      if (!row) throw Error("Missing original row "+update.address);
-      c = el(sheet,"c",{r:update.address});
-      const following = children(row,"c").find(other=>XLSX.utils.decode_cell(other.getAttribute("r") || "A1").c > pos.c);
-      row.insertBefore(c,following || null);
-    }
-    if (update.value !== undefined) {
-      if (one(c,"f")) throw Error("Refusing to replace original formula at "+update.address);
-      for (const child of Array.from(c.children)) if (["v","is"].includes(child.localName)) child.remove();
-      if (typeof update.value === "number") {
-        c.setAttribute("t","n");
-        const v = el(sheet,"v"); v.textContent=String(update.value); c.appendChild(v);
-      } else {
-        c.setAttribute("t","inlineStr");
-        const inline = el(sheet,"is"), t = el(sheet,"t");
-        t.textContent=update.value; inline.appendChild(t); c.appendChild(inline);
-      }
-    }
-    if (update.colors) apply(c,update.colors);
-  }
-  zip.file(path,serialize(sheet));
-  zip.file("xl/styles.xml",serialize(styles));
-  // Preserve the source worksheet coordinates and formulas; force recalculation.
-  const calc = one(wb,"calcPr");
-  if (calc) {calc.setAttribute("fullCalcOnLoad","1");calc.setAttribute("forceFullCalc","1");calc.setAttribute("calcMode","auto");}
-  // Append live mode/OT/note details without inserting any columns in the source.
-  const detailsBook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(detailsBook,details,"Details");
-  const detailsZip = await JSZip.loadAsync(XLSX.write(detailsBook,{type:"array",bookType:"xlsx",bookSST:false}));
-  const detailXml = await read(detailsZip,"xl/worksheets/sheet1.xml");
-  for (const c of Array.from(detailXml.getElementsByTagNameNS("*","c"))) c.removeAttribute("s");
-  let detailName = "SCH Current Details", n=2;
-  while (paths.has(detailName)) detailName="SCH Current Details "+n++;
-  let detailPath="xl/worksheets/schCurrentDetails.xml", i=2;
-  while (zip.file(detailPath)) detailPath="xl/worksheets/schCurrentDetails"+i+++".xml";
-  let rid="rIdSchCurrentDetails", j=2;
-  const ids = new Set(Array.from(rels.documentElement.children).map(r=>r.getAttribute("Id")));
-  while(ids.has(rid)) rid="rIdSchCurrentDetails"+j++;
-  const sheets = one(wb,"sheets");
-  const sid = Math.max(0,...children(sheets,"sheet").map(s=>Number(s.getAttribute("sheetId")) || 0))+1;
-  const added = el(wb,"sheet",{name:detailName,sheetId:String(sid)});
-  added.setAttributeNS(REL,"r:id",rid);
-  sheets.appendChild(added);
-  rels.documentElement.appendChild(el(rels,"Relationship",{Id:rid,Type:REL+"/worksheet",Target:detailPath.slice(3)},PKG));
-  const types = await read(zip,"[Content_Types].xml");
-  types.documentElement.appendChild(el(types,"Override",{PartName:"/"+detailPath,ContentType:"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"},CT));
-  zip.file(detailPath,serialize(detailXml));
-  zip.file("xl/workbook.xml",serialize(wb));
-  zip.file("xl/_rels/workbook.xml.rels",serialize(rels));
-  zip.file("[Content_Types].xml",serialize(types));
-  return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
-}
 export function downloadScheduleBytes(bytes: Uint8Array, filename: string) {
   const blob = new Blob([new Uint8Array(bytes)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const url = URL.createObjectURL(blob), a = document.createElement("a");
