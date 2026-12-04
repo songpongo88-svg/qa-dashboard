@@ -38,7 +38,7 @@ export function createQaPerformanceRewardService(db, policy) {
         const checked=policy.rewardForMonth(username,month,now,fresh?.snapshot??null,null,fresh?.complete===true);
         if(checked.status!=="Ready"||checked.amount!==row.amount||fresh.snapshot.revision!==source.snapshot.revision||checked.score!==row.score||checked.grade!==row.grade)return {status:"On Hold",amount:0,reason:"QA result changed before payment"};
         const wallet=recordValue(wd);
-        if(wallet.username&&wallet.username!==username)throw new Error("Wallet identity conflict");
+        if(wallet.username&&String(wallet.username).trim().toLowerCase()!==username)throw new Error("Wallet identity conflict");
         const year=currentMemberYear(),amount=row.amount,paidAt=new Date().toISOString();
         const balance=spendableBalance(wallet,year)+amount;
         const lifetime=Math.max(safeInt(wallet.totalEarned),safeInt(wallet.firstLogin?.amount));
