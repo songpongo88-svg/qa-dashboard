@@ -1,17 +1,17 @@
-import {randomBytes} from "node:crypto";
-import {EVENT,ITEMS,REQUIRED,REQUIRED_TOTAL,START,END,phase,initialCollection,drawCollection,reserveShare,cancelShare,redeemShare,sellCollection,craftCollection} from "./finalCollectionRules.js";
+import {randomBytes,randomInt} from "node:crypto";
+import {EVENT,ITEMS,REQUIRED,REQUIRED_TOTAL,START,END,phase,initialCollection,drawCollection,reserveShare,cancelShare,redeemShare,sellCollection,craftCollection,fuseCollection} from "./finalCollectionRules.js";
 
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status})};
 const guard=(ok,message,status)=>{if(!ok)fail(message,status)};
 const num=v=>Number.isSafeInteger(v)&&v>=0?v:0;
 const usernameOK=u=>typeof u==="string"&&/^[a-z0-9._-]{1,64}$/.test(u);
-const ACTIONS=new Set(["final-collection-state","final-collection-draw","final-collection-share","final-collection-redeem","final-collection-cancel","final-collection-sell","final-collection-craft"]);
+const ACTIONS=new Set(["final-collection-state","final-collection-draw","final-collection-share","final-collection-redeem","final-collection-cancel","final-collection-sell","final-collection-craft","final-collection-fuse"]);
 export function createFinalCollectionService(db,{clock=Date.now,random,codeGenerator=()=>randomBytes(16).toString("hex").toUpperCase()}={}){
   const {firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance}=db;
   const root="qa_sparks_reward_settings",key=u=>path(root,EVENT+"-player-"+u),codeKey=c=>path(root,EVENT+"-code-"+c);
   const opKey=(u,id)=>path(root,EVENT+"-op-"+u+"-"+id);
   const write=(p,v,d)=>d?updateWrite(p,v,d):createWrite(p,v);
-  const publicState=(s,balance,now,wallet={})=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,required:REQUIRED,requiredTotal:REQUIRED_TOTAL,balance,owned:s.owned,reserved:now>=END?s.reserved.map(()=>0):s.reserved,crafted:s.crafted,carriedAt:String(wallet.finalCollection2026CarriedAt||""),carriedAmount:wallet.finalCollection2026CarriedAt?num(wallet.finalCollection2026CarriedAmount):null,saleUnits:now>=END?0:s.saleUnits,draws:s.draws,junk:s.junk||0,salePaid:s.salePaid||0,last:s.last||[],shareCodes:(s.shareCodes||[]).map(c=>({...c,status:now>=END&&c.status==="pending"?"expired":c.status})),logs:s.logs||[]});
+  const publicState=(s,balance,now,wallet={})=>({ok:true,phase:phase(now),serverNow:now,start:START,end:END,required:REQUIRED,requiredTotal:REQUIRED_TOTAL,balance,owned:s.owned,reserved:now>=END?s.reserved.map(()=>0):s.reserved,crafted:s.crafted,carriedAt:String(wallet.finalCollection2026CarriedAt||""),carriedAmount:wallet.finalCollection2026CarriedAt?num(wallet.finalCollection2026CarriedAmount):null,saleUnits:now>=END?0:s.saleUnits,draws:s.draws,junk:s.junk||0,salePaid:s.salePaid||0,last:s.last||[],shareCodes:(s.shareCodes||[]).map(c=>({...c,status:now>=END&&c.status==="pending"?"expired":c.status})),logs:s.logs||[],fusionHistory:s.fusionHistory||[],fusionSuccess:num(s.fusionSuccess),fusionFailed:num(s.fusionFailed)});
   const log=(s,text,at)=>({...s,logs:[{text,at},...(s.logs||[])].slice(0,50)});
   const retain=codes=>[...codes.filter(c=>c.status==="pending"),...codes.filter(c=>c.status!=="pending").slice(-50)];
   const closeCode=(s,code,status)=>({...s,shareCodes:retain((s.shareCodes||[]).map(c=>c.code===code?{...c,status}:c))});
@@ -53,6 +53,8 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
     // Generate once for safe retries. Never use a caller-supplied sharing code.
     const code=action==="final-collection-share"?codeGenerator():String(body.code||"").trim().toUpperCase();
     if(["final-collection-redeem","final-collection-cancel","final-collection-share"].includes(action))guard(/^[0-9A-F]{32}$/.test(code),"โค้ดไม่ถูกต้อง",400);
+    let fusionRoll;
+    const stableFusionRandom=n=>{if(fusionRoll===undefined)fusionRoll=(random||randomInt)(n);return fusionRoll};
     return transact(async tx=>{
       const timestamp=clock();
       guard(phase(timestamp)==="open","กิจกรรมยังไม่เปิดหรือสิ้นสุดแล้ว",423);
@@ -60,7 +62,7 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
       const wallet=recordValue(wd),year=currentMemberYear();
       guard(wd&&year===2026,"ไม่พบกระเป๋า Sparks ที่ใช้งานได้",409);
       const balance=spendableBalance(wallet,year),state=getState(sd);
-      const fingerprint=JSON.stringify([action,body.item??null,body.qty??null,body.count??null,action==="final-collection-share"?null:code]);
+      const fingerprint=JSON.stringify([action,body.item??null,body.qty??null,body.count??null,action==="final-collection-share"?null:code,...(action==="final-collection-fuse"?[body.a??null,body.b??null,body.confirmRisk===true]:[])]);
       if(od){
         const prev=recordValue(od);guard(prev.fingerprint===fingerprint,"requestId ถูกใช้กับรายการอื่นแล้ว",409);
         return {writes:[],result:{...publicState(state,balance,timestamp),...prev.receipt,alreadyApplied:true}};
@@ -102,6 +104,12 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
         const x=sellCollection(state,body.item,body.qty,timestamp);next=x.state;after=balance+x.paid;receipt={item:body.item,qty:body.qty,amount:x.paid};
         next=log(next,"ขาย "+ITEMS[body.item]+" ×"+body.qty+" · รับ "+x.paid+" Sparks",new Date(timestamp).toISOString());
         if(x.paid)updates={balance:after,balanceYear:year,finalCollectionSaleRefunded:num(wallet.finalCollectionSaleRefunded)+x.paid};
+      }else if(action==="final-collection-fuse"){
+        const x=fuseCollection(state,{a:body.a,b:body.b,confirmRisk:body.confirmRisk,now:timestamp,random:stableFusionRandom});
+        const at=new Date(timestamp).toISOString(),entry={a:body.a,b:body.b,result:x.result,at};
+        next={...x.state,fusionHistory:[entry,...(state.fusionHistory||[])].slice(0,50),fusionSuccess:num(state.fusionSuccess)+(x.failed?0:1),fusionFailed:num(state.fusionFailed)+(x.failed?1:0)};
+        next=log(next,"ผสม "+ITEMS[body.a]+" + "+ITEMS[body.b]+" · "+(x.failed?"แตกสลาย":ITEMS[x.result]+" ×1"),at);
+        receipt={fusion:entry,failed:x.failed,amount:0};
       }else if(action==="final-collection-craft"){
         next=log(craftCollection(state,timestamp),"สร้าง Sparks Transfer 2027 ×1",new Date(timestamp).toISOString());
         guard(wallet.finalCollection2026Crafted!==true,"ได้รับสิทธิ์แล้ว");
@@ -113,7 +121,7 @@ export function createFinalCollectionService(db,{clock=Date.now,random,codeGener
       const writes=[write(sp,next,sd),...extra,createWrite(op,{fingerprint,receipt,createdAt:at})];
       if(Object.keys(updates).length)writes.push(updateWrite(wp,{...updates,updatedAt:at},wd));
       // Record every action, including zero-point shares and crafting, once.
-      writes.push(createWrite(wp+"/history/"+EVENT+"-"+id,{createdAt:at,source:EVENT,performedBy:user,status:"Completed",type:receipt.amount<0?"spend":"event",title:"The Final Collection 2026",detail:action,amount:receipt.amount||0,balanceAfter:after,...(Number.isInteger(receipt.item)?{itemName:ITEMS[receipt.item],itemId:String(receipt.item)}:{}),...(receipt.rewards?{items:receipt.rewards.map(i=>ITEMS[i])}:{})}));
+      writes.push(createWrite(wp+"/history/"+EVENT+"-"+id,{createdAt:at,source:EVENT,performedBy:user,status:"Completed",type:receipt.amount<0?"spend":"event",title:"The Final Collection 2026",detail:receipt.fusion?"Smart Item Fusion · "+ITEMS[receipt.fusion.a]+" + "+ITEMS[receipt.fusion.b]+" → "+(receipt.failed?"แตกสลาย":ITEMS[receipt.fusion.result]):action,amount:receipt.amount||0,...(receipt.fusion?{fusion:receipt.fusion,failed:receipt.failed}:{}),balanceAfter:after,...(Number.isInteger(receipt.item)?{itemName:ITEMS[receipt.item],itemId:String(receipt.item)}:{}),...(receipt.rewards?{items:receipt.rewards.map(i=>ITEMS[i])}:{})}));
       return {writes,result:{...publicState(next,after,last),...receipt,alreadyApplied:false}};
     });
   }

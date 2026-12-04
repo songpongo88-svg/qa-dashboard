@@ -29,6 +29,7 @@ function setup(){
    case "final-collection-cancel":s.reserved[0]--;s.shareCodes[0].status="cancelled";return res(s);
    case "final-collection-redeem":s.owned[1]++;return res({...s,item:1,code:b.code});
    case "final-collection-sell":s.owned[b.item]-=b.qty;s.balance+=1;s.saleUnits=1;s.salePaid++;return res({...s,amount:1});
+   case "final-collection-fuse":{s.owned[b.a]--;s.owned[b.b]--;const result=fixture.failFusion?-1:9;fixture.failFusion=false;if(result>=0)s.owned[result]++;const fusion={a:b.a,b:b.b,result,at:new Date().toISOString()};s.fusionHistory=[fusion,...(s.fusionHistory||[])];s.fusionSuccess=(s.fusionSuccess||0)+(result>=0?1:0);s.fusionFailed=(s.fusionFailed||0)+(result<0?1:0);return res({...s,fusion,failed:result<0,amount:0})}
    case "final-collection-craft":s.owned=s.owned.map((v,i)=>i<9?v-[2,2,2,2,2,3,3,2,3][i]:v);s.crafted=true;return res(s);
    default:throw Error("Unknown action "+b.action)
   }
@@ -90,6 +91,11 @@ async function exercise(){
   check($("draw1").disabled,"prevents duplicate draw on network error");
   const lost=f.requests.at(-1).requestId;$("refresh").click();await wait(()=>!$("draw1").disabled,"retry");
   check(f.requests.filter(b=>b.requestId===lost).length===2,"same request id reused");
+  s.owned[22]=5;s.owned[45]=5;$("refresh").click();await wait(()=>!$("refresh").disabled,"fusion stock");document.querySelector('.tabs [data-tab="craft"]').click();
+  check(!document.querySelector('.tabs [data-tab="fusion"]'),"existing crafting tab only");const pick=i=>document.querySelector('#picker [data-fusion-pick="'+i+'"]').click();
+  const balance=s.balance;pick(1);pick(22);$("fuse").click();check($("fusionWarning").open,"custom confirmation");$("cancelFusion").click();check(s.owned[22]===5&&!$("fusionWarning").open,"cancel preserves inventory");$("clear").click();
+  pick(22);pick(45);$("fuse").click();await wait(()=>$("message").textContent.includes("ผลลัพธ์เข้าคลังแล้ว"),"fusion success");check(s.owned[22]===4&&s.owned[45]===4&&s.owned[9]===1&&s.balance===balance,"automatic inventory credit");
+  f.failFusion=true;pick(9);pick(45);$("fuse").click();await wait(()=>$("stage").textContent.includes("Fusion Failed"),"fusion shatter");check(s.owned[9]===0&&s.owned[45]===3&&s.balance===balance,"shatter consumes two without reward");check($("historyList").textContent.includes("แตกสลาย"),"failure history");
   for(let i=0;i<9;i++)s.owned[i]=Math.max([2,2,2,2,2,3,3,2,3][i],s.owned[i]);s.owned[7]=1;$("refresh").click();await wait(()=>!$("refresh").disabled,"missing fish");check($("craftBtn").disabled,"cannot craft with one fish");check($("progress").textContent==="20/21","21-piece progress");s.owned[7]=2;$("refresh").click();await wait(()=>!$("refresh").disabled,"load full collection");
   document.querySelector('.tabs [data-tab="craft"]').click();$("craftBtn").click();await wait(()=>!$("overlay").hidden,"craft");
   check(s.crafted&&$("inventoryItems").textContent.includes("Sparks Transfer 2027"),"crafted relic in inventory");
