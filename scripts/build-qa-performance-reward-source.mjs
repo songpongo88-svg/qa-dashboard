@@ -9,8 +9,9 @@ await build({
   define:{"import.meta.env":"{}"},
   // No browser Firebase client, network sessions or UI-side auth in the server bundle.
   plugins:[{name:"server-only-firebase-boundary",setup(builder){
+    builder.onResolve({filter:/\\?url$/},()=>({path:"asset",namespace:"qa-server-no-client"}));
     builder.onResolve({filter:/firebaseClient$/},()=>({path:"client",namespace:"qa-server-no-client"}));
-    builder.onLoad({filter:/.*/,namespace:"qa-server-no-client"},()=>({contents:"export const firebaseApp=null,firebaseAuth=null,firebaseDb=null;",loader:"js"}));
+    builder.onLoad({filter:/.*/,namespace:"qa-server-no-client"},args=>({contents:args.path==="asset"?"export default \"\";":"export const firebaseApp=null,firebaseAuth=null,firebaseDb=null;",loader:"js"}));
   }}],
   logLevel:"warning"
 });
