@@ -13,11 +13,14 @@ const path = new URL('../src/CreateEvaluationMockup.tsx', import.meta.url);
 const source = fs.readFileSync(path, 'utf8');
 // The workspace prebuild puts Submit Evaluation on one JSX line before Vite runs.
 const afterPrebuild = source.replace(
-  /(onClick=\{submitEvaluation\})\s+(disabled=\{Boolean\(missingScoreTopics\.length\)(?:\s*\|\|\s*!monthlyResult\.editable)?\})/,
+  /(onClick=\{submitEvaluation\})\s+(disabled=\{Boolean\(missingScoreTopics\.length\s*\|\|\s*missingIssueTagTopics\.length\)\s*\|\|\s*!monthlyResult\.editable\})/,
   '$1 $2',
 );
 const transformed = draftQueueIsolationPatch().transform(afterPrebuild, path.pathname)?.code;
 assert.ok(transformed, 'production transform must succeed');
+assert.match(transformed, /onClick=\{submitEvaluation\}\s+disabled=\{Boolean\(missingScoreTopics\.length\s*\|\|\s*missingIssueTagTopics\.length\)\s*\|\|\s*!monthlyResult\.editable\}/, 'Submit requires every score and issue Tags for deducted topics');
+assert.doesNotMatch(transformed, /onClick=\{saveDraft\}\s+disabled=\{[^}]*missingIssueTagTopics/, 'Draft must not require issue Tags');
+assert.throws(() => draftQueueIsolationPatch().transform(afterPrebuild.replace('missingScoreTopics.length || missingIssueTagTopics.length', 'missingScoreTopics.length'), path.pathname), /Submit score or issue Tag validation/, 'production transform must reject removal of mandatory Tag guard');
 
 const backLabel = transformed.indexOf('Back to Form', transformed.indexOf('Saved Draft Cases'));
 const buttonStart = transformed.lastIndexOf('<button', backLabel);
