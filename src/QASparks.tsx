@@ -12,6 +12,7 @@ import SparksQaCredentialMigration from "./SparksQaCredentialMigration";
 import TypingReliefRewardCard from "./TypingReliefRewardCard";
 import MiningBoostCard from "./MiningBoostCard";
 import {SparksClosureNotice} from "./SparksClosureNotice";
+import FruitHarvest2027 from "./FruitHarvest2027";
 import QaAutoPassRewardCard from "./QaAutoPassRewardCard";
 import DailyCheckinQuest, {bangkokQuestToday} from "./DailyCheckinQuest";
 import DecemberCheckinQuest from "./DecemberCheckinQuest";
@@ -301,6 +302,7 @@ export default function QASparks({ displayName = "", username = "", adminAccess 
         </button>)}
       </nav>
       <div role="tabpanel" id={"qa-sparks-panel-" + view} aria-labelledby={"qa-sparks-tab-" + view} className="qa-sparks-content">
+        {(view==="overview"||view==="games")&&walletLoaded?<FruitHarvest2027 key={username+":"+sparksSessionId} username={username} sessionId={sparksSessionId} active={active&&sparksAllowed}/>:null}
         {gamesOpened && view==="games" ? <section className="qa-sparks-games-container" aria-label="Mini Games">
           {gameMode===null
             ? <SparksMiniGamesGallery privateSnakes={adminAccess&&username.trim().toLowerCase()==="songpon"} adminAngel={adminAccess&&username.trim().toLowerCase()==="songpon"} onSelect={choice=>{if(choice==="fruit"||choice==="angel"||choice==="fifteen"||choice==="crab"||(choice==="snakes"&&adminAccess&&username.trim().toLowerCase()==="songpon"))setGameMode(choice);}}/>

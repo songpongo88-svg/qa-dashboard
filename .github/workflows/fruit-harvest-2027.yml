@@ -1,0 +1,39 @@
+name: Fruit Harvest 2027 staging rules
+on:
+  pull_request:
+    paths:
+      - 'server/fruitHarvest2027Rules.js'
+      - 'server/fruitHarvest2027Service.js'
+      - 'scripts/test-fruit-harvest-2027-service.mjs'
+      - 'api/sparks-admin.js'
+      - 'public/games/fruit-harvest-2027/**'
+      - 'docs/fruit-harvest-v13-original.html'
+      - 'src/FruitHarvest2027.tsx'
+      - 'src/QASparks.tsx'
+      - 'scripts/test-fruit-harvest-2027-renderer.mjs'
+      - 'scripts/test-fruit-harvest-2027.mjs'
+      - '.github/workflows/fruit-harvest-2027.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server/fruitHarvest2027Rules.js'
+      - 'server/fruitHarvest2027Service.js'
+      - 'scripts/test-fruit-harvest-2027-service.mjs'
+      - 'api/sparks-admin.js'
+      - 'public/games/fruit-harvest-2027/**'
+      - 'docs/fruit-harvest-v13-original.html'
+      - 'src/FruitHarvest2027.tsx'
+      - 'src/QASparks.tsx'
+      - 'scripts/test-fruit-harvest-2027-renderer.mjs'
+      - 'scripts/test-fruit-harvest-2027.mjs'
+      - '.github/workflows/fruit-harvest-2027.yml'
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --version && node scripts/test-fruit-harvest-2027.mjs && node scripts/test-fruit-harvest-2027-service.mjs && node scripts/test-fruit-harvest-2027-renderer.mjs
