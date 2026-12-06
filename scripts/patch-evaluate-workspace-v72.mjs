@@ -144,8 +144,8 @@ const newWorkspace = String.raw`        <div className="overflow-hidden rounded-
                 </span>
               )}
 
-              <span title={activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ส่งผลประเมินและบันทึกเคสนี้เข้าสู่ระบบ"} className="inline-flex">
-                <button type="button" onClick={submitEvaluation} disabled={Boolean(missingScoreTopics.length)} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-black text-white shadow-[0_8px_20px_rgba(4,120,87,0.22)] transition hover:-translate-y-0.5 hover:bg-emerald-800 hover:shadow-[0_10px_24px_rgba(4,120,87,0.28)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none disabled:hover:translate-y-0">
+              <span title={missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ส่งผลประเมินและบันทึกเคสนี้เข้าสู่ระบบ"} className="inline-flex">
+                <button type="button" onClick={submitEvaluation} disabled={Boolean(missingScoreTopics.length || missingIssueTagTopics.length) || !monthlyResult.editable} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-black text-white shadow-[0_8px_20px_rgba(4,120,87,0.22)] transition hover:-translate-y-0.5 hover:bg-emerald-800 hover:shadow-[0_10px_24px_rgba(4,120,87,0.28)] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none disabled:hover:translate-y-0">
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12l4 4L19 6"/></svg>
                   {activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}
                 </button>
@@ -153,6 +153,8 @@ const newWorkspace = String.raw`        <div className="overflow-hidden rounded-
             </div>
           </div>
 
+          {missingIssueTagTopics.length ? <p role="status" className="mx-5 my-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: {missingIssueTagText} · ยังสามารถบันทึก Draft ได้</p> : null}
+          {monthlyResult.message ? <p role="status" className="mx-5 my-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{monthlyResult.message}</p> : null}
           {draftMessage ? (
             <div className="border-t border-emerald-100 bg-emerald-50 px-5 py-2.5 text-xs font-bold text-emerald-900">
               {draftMessage}

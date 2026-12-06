@@ -55,8 +55,8 @@ export function draftQueueIsolationPatch() {
       if (/onClick=\{saveDraft\}\s+disabled=\{Boolean\(missingScoreTopics\.length\)\}/.test(next)) {
         throw new Error("Draft Queue isolation patch failed: Save Draft button is still disabled for incomplete scores");
       }
-      if (!/onClick=\{submitEvaluation\}\s+disabled=\{Boolean\(missingScoreTopics\.length\)(?:\s*\|\|\s*!monthlyResult\.editable)?\}/.test(next)) {
-        throw new Error("Draft Queue isolation patch failed: Submit score validation was changed unexpectedly");
+      if (!/onClick=\{submitEvaluation\}\s+disabled=\{Boolean\(missingScoreTopics\.length\s*\|\|\s*missingIssueTagTopics\.length\)\s*\|\|\s*!monthlyResult\.editable\}/.test(next)) {
+        throw new Error("Draft Queue isolation patch failed: Submit score or issue Tag validation was changed unexpectedly");
       }
       if (next === original) {
         throw new Error("Draft Queue isolation patch failed: no source changes were applied");

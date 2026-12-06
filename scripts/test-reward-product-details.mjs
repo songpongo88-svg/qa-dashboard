@@ -19,8 +19,10 @@ for(const key of ["window","document","HTMLElement","MutationObserver","Event","
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const oldFetch=globalThis.fetch;
 const calls=[];
+const fixtureNow=Date.now();
+const dayMs=24*60*60*1000;
 const owned={itemId:"sr-test-owned-item-123456",rewardId:"punthai-65",title:"เครื่องดื่มพันธุ์ไทย",
- price:6500,status:"unused",redeemedAt:"2026-11-06T03:30:00.000Z",expiresAt:"2026-12-06T03:30:00.000Z",activatedAt:""};
+ price:6500,status:"unused",redeemedAt:new Date(fixtureNow-dayMs).toISOString(),expiresAt:new Date(fixtureNow+29*dayMs).toISOString(),activatedAt:""};
 globalThis.fetch=async (url,options)=>{
  const data=JSON.parse(options.body);
  calls.push(data.action);
