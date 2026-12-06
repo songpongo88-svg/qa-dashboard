@@ -17,8 +17,8 @@ async function authRequest(path: string, data: Record<string,unknown>) {
   if (!response.ok) throw Error(String(result.msg || result.error_description || result.error || "การยืนยันอีเมลไม่สำเร็จ"));
   return result;
 }
-export default function SparksEmailAuth({ username, onVerified }:{
-  username?:string; onVerified:(actor:SparksVerifiedActor)=>void;
+export default function SparksEmailAuth({ username, onVerified, maintenanceUI=false }:{
+  username?:string; maintenanceUI?:boolean; onVerified:(actor:SparksVerifiedActor)=>void;
 }) {
   const [mode,setMode]=useState<"qa"|"otp">(QA_PASSWORD_LOGIN_ENABLED?"qa":"otp");
   const [qaUsername,setQaUsername]=useState(username||"");
@@ -146,8 +146,8 @@ export default function SparksEmailAuth({ username, onVerified }:{
         ?"ใช้บัญชี QA เดิมได้หลังเจ้าของระบบย้ายรหัสผ่านเข้า Supabase Auth แล้ว ไม่ต้องสมัครใหม่หรือรับ OTP"
         :"บัญชี QA Dashboard เดิมยังใช้งานได้ตามปกติ ใช้ OTP เฉพาะทางเข้าสำรองนี้"}</p>
       {QA_PASSWORD_LOGIN_ENABLED && <div role="group" aria-label="วิธีเข้า QA Sparks" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>
-        <button type="button" aria-pressed={mode==="qa"} onClick={()=>{setMode("qa");setError("");setMessage("");}}>Username / Password QA</button>
-        <button type="button" aria-pressed={mode==="otp"} onClick={()=>{setMode("otp");setError("");setMessage("");}}>อีเมล OTP (สำรอง)</button>
+        <button type="button" aria-pressed={mode==="qa"} onClick={()=>{setMode("qa");setError("");setMessage("");}} title="ใช้ Username และ Password QA เดิม">{maintenanceUI?"QA Account":"Username / Password QA"}</button>
+        <button type="button" aria-pressed={mode==="otp"} onClick={()=>{setMode("otp");setError("");setMessage("");}} title="ใช้รหัส OTP ทางอีเมล">{maintenanceUI?"Email OTP":"อีเมล OTP (สำรอง)"}</button>
       </div>}
       {username ? <p className="sparks-email-auth-account">บัญชีที่กำลังใช้งาน: <strong>{username}</strong></p>
         : <p className="sparks-email-auth-account">เข้าสู่ QA Sparks ได้โดยไม่ต้องเปิด QA Dashboard ก่อน</p>}
@@ -158,22 +158,22 @@ export default function SparksEmailAuth({ username, onVerified }:{
         <label htmlFor="sparks-qa-password">Password QA เดิม</label>
         <input id="sparks-qa-password" type="password" required autoComplete="current-password"
           value={qaPassword} disabled={busy} onChange={e=>setQaPassword(e.target.value)} placeholder="Password"/>
-        <button type="submit" disabled={busy||!qaPassword.trim()}>เข้า QA Sparks</button>
+        <button type="submit" disabled={busy||!qaPassword.trim()} title="ยืนยันบัญชี QA Sparks">{maintenanceUI?"Sign In":"เข้า QA Sparks"}</button>
       </form> : <>
       <form onSubmit={send}>
         <label htmlFor="sparks-auth-email">อีเมลที่ลงทะเบียนกับ QA Dashboard</label>
         <input id="sparks-auth-email" type="email" required autoComplete="email" value={email}
           disabled={busy||sent} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com"/>
-        <button type="submit" disabled={busy||retrySeconds>0}>{busy?"กำลังส่งรหัส...":retrySeconds>0?`ลองส่งรหัสใหม่ได้อีกครั้งใน ${retrySeconds} วินาที`:sent||rateLimited?"ส่งรหัสใหม่":"ส่งรหัสยืนยัน"}</button>
+        <button type="submit" disabled={busy||retrySeconds>0}>{maintenanceUI?(busy?"Sending…":retrySeconds>0?`Retry in ${retrySeconds}s`:sent||rateLimited?"Resend Code":"Send Code"):(busy?"กำลังส่งรหัส...":retrySeconds>0?`ลองส่งรหัสใหม่ได้อีกครั้งใน ${retrySeconds} วินาที`:sent||rateLimited?"ส่งรหัสใหม่":"ส่งรหัสยืนยัน")}</button>
       </form>
       {sent && <form onSubmit={verify} data-sparks-otp-in-place="true">
         <p className="sparks-email-auth-step-hint">เปิดอีเมลฉบับใหม่เพื่อดูรหัส แล้วกลับมากรอกในหน้า QA Sparks นี้ ไม่ต้องกดลิงก์เข้าสู่เว็บไซต์อื่น</p>
         <label htmlFor="sparks-auth-code">รหัสยืนยันจากอีเมล (6–8 หลัก)</label>
         <input id="sparks-auth-code" inputMode="numeric" maxLength={8} pattern="[0-9]{6,8}" autoComplete="one-time-code" required value={code}
           disabled={busy} onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,8))} placeholder="กรอกรหัสยืนยัน"/>
-        <button type="submit" disabled={busy||!/^[0-9]{6,8}$/.test(code)}>ยืนยันและเข้าใช้ Sparks ในแท็บนี้</button>
+        <button type="submit" disabled={busy||!/^[0-9]{6,8}$/.test(code)} title="ยืนยัน OTP เพื่อเข้าใช้ QA Sparks">{maintenanceUI?"Verify Code":"ยืนยันและเข้าใช้ Sparks ในแท็บนี้"}</button>
         <button className="sparks-email-auth-secondary" type="button" disabled={busy}
-          onClick={()=>{setSent(false);setRateLimited(false);setPendingEmail("");setEmail("");setCode("");setMessage("");setError("");}}>เปลี่ยนอีเมล</button>
+          onClick={()=>{setSent(false);setRateLimited(false);setPendingEmail("");setEmail("");setCode("");setMessage("");setError("");}} title="เปลี่ยนอีเมลที่ใช้รับรหัส">{maintenanceUI?"Change Email":"เปลี่ยนอีเมล"}</button>
       </form>}
       {rateLimited && <p className="sparks-email-auth-step-hint" role="status">ครั้งนี้ยังไม่มี OTP ใหม่ถูกส่ง เมื่อครบเวลาพักการส่ง สามารถกดส่งรหัสใหม่อีกครั้งได้โดยไม่ต้องเปลี่ยนแท็บ ทั้งนี้ขึ้นอยู่กับโควตา Supabase</p>}
       </>}

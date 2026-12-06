@@ -1,9 +1,9 @@
 /* Login-only skin. No account, session, evaluation or dashboard styles change. */
-@font-face { font-family:'QA Login Kanit';font-style:normal;font-weight:400;src:url('/fonts/Kanit-Regular.ttf') format('truetype');font-display:swap; }
-@font-face { font-family:'QA Login Kanit';font-style:normal;font-weight:500 900;src:url('/fonts/Kanit-SemiBold.ttf') format('truetype');font-display:swap; }
+@font-face { font-family: var(--qa-web-font);font-style:normal;font-weight:400;src:url('/fonts/Kanit-Regular.ttf') format('truetype');font-display:swap; }
+@font-face { font-family: var(--qa-web-font);font-style:normal;font-weight:500 900;src:url('/fonts/Kanit-SemiBold.ttf') format('truetype');font-display:swap; }
 #root .qa-themed-login {
   background:linear-gradient(130deg,var(--login-pale),#fff 54%,var(--login-pale))!important;
-  color:#172033;isolation:isolate;font-family:'QA Login Kanit','Kanit',sans-serif!important;
+  color:#172033;isolation:isolate;font-family: var(--qa-web-font) !important;
 }
 #root .qa-themed-login .qa-login-glow { background:var(--login-accent)!important;opacity:.12; }
 #root .qa-themed-login .qa-login-shell { background:var(--login-pale)!important;border-radius:34px!important;box-shadow:0 28px 85px color-mix(in srgb,var(--login-deep) 17%,transparent)!important; }

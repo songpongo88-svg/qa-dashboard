@@ -314,7 +314,7 @@ html:root[data-qa-theme="textbook-train"] #root [data-unified-robinhood-hero-v15
 }
 html:root[data-qa-theme="textbook-train"] #root [data-unified-robinhood-hero-v156="true"] :is(h1,.text-3xl,.text-4xl) {
  text-align:left !important; color:#2e5475 !important;
- font-family:Kanit,Georgia,serif !important;
+ font-family: var(--qa-web-font) !important;
  font-size:clamp(25px,2.8vw,43px) !important;
  font-weight:600 !important; line-height:1.33 !important;
  letter-spacing:0 !important;
@@ -345,7 +345,7 @@ html:root[data-qa-theme="textbook-train"] #root [data-dashboard-metric]:nth-chil
 html:root[data-qa-theme="textbook-train"] #root [data-dashboard-metric]:nth-child(4n) {border-top-color:#b56b55 !important;}
 html:root[data-qa-theme="textbook-train"] #root [data-overview-kpi-grid-v93] {gap:12px !important;}
 html:root[data-qa-theme="textbook-train"] #root :is([data-performance-analytics-v162],[data-dashboard-kpi-summary-v41]) :is(h2,h3) {
- color:#294b60 !important; font-family:Kanit,Georgia,serif !important;
+ color:#294b60 !important; font-family: var(--qa-web-font) !important;
 }
 html:root[data-qa-theme="textbook-train"] #root :is([data-performance-analytics-v162],[data-dashboard-kpi-summary-v41]) thead :is(th,td) {
  color:#28495b !important; background:#dcebf0 !important; border-color:#a7b6b2 !important;

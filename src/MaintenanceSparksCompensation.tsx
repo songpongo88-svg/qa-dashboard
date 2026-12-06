@@ -100,12 +100,12 @@ export default function MaintenanceSparksCompensation({
           ชดเชยทุกบัญชี Active ที่มีสิทธิ์ในกิจกรรมซึ่งเสียสิทธิ์จาก Maintenance · ไม่ต้องยืนยันการเข้าเกม
         </p>
       </div>
-      {owner&&<button type="button" onClick={()=>void refresh()} disabled={loading}
+      {owner&&<button type="button" onClick={()=>void refresh()} title="ตรวจสอบสถานะชดเชยล่าสุด" aria-label="Refresh Status" disabled={loading}
         className="rounded-xl border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-800">
-        {loading?"กำลังตรวจสอบ...":"รีเฟรชสถานะ"}
+        {loading?"Checking…":"Refresh Status"}
       </button>}
     </div>
-    <p className="mt-3 text-xs leading-6 text-slate-600">
+    <details className="mt-3 rounded-xl border border-slate-200 p-3"><summary title="ดูเงื่อนไขการชดเชย Sparks">Compensation Policy</summary><p className="mt-3 text-xs leading-6 text-slate-600">
       Daily Check-in 50 Sparks (24 พ.ย. พิเศษ 200) · Fruit Match สูงสุด 40 ต่อวันตามสิทธิ์คงเหลือ ·
       เหมืองแร่และ Hidden Treasure สุ่มตามอัตรารางวัลจริง · ไม่ให้รางวัลแชมป์หรือรางวัลสลากที่ไม่รับประกัน
     </p>
@@ -113,31 +113,32 @@ export default function MaintenanceSparksCompensation({
       ชดเชยเมื่อช่วงปิดระบบทำให้สิทธิ์ของวันหรือช่วงเวลาของกิจกรรมหมดอายุ ก่อนที่ผู้เล่นจะใช้สิทธิ์ได้อีกครั้ง
       และจ่ายหลังเปิด QA Sparks โดยระบบจะตรวจประวัติและป้องกันการจ่ายซ้ำ
     </p>
+    </details>
     {!owner?<p className="mt-3 text-sm text-slate-600">
       การลงทะเบียนและตรวจสอบยอดชดเชยต้องใช้บัญชีเจ้าของ QA Sparks ที่ยืนยันแล้ว
     </p>:!verified?<div className="mt-4">
       <p role="alert" className="text-sm text-amber-800">
         กรุณายืนยันบัญชี QA Sparks เจ้าของระบบก่อนลงทะเบียนช่วง Maintenance เพื่อใช้ชดเชยอัตโนมัติ
       </p>
-      <SparksEmailAuth username="songpon" onVerified={actor=>{
+      <SparksEmailAuth maintenanceUI username="songpon" onVerified={actor=>{
         if(actor.username.toLowerCase()==="songpon"&&actor.role==="Quality Assurance"){setVerified(true);void refresh()}
       }}/>
     </div>:<>
       {pendingCancellation&&<div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
         <p className="text-sm text-amber-900">ยกเลิกกำหนดการแล้ว แต่รายการชดเชยยังรอซิงก์</p>
-        <button type="button" disabled={busy} onClick={()=>void retryCancellation()} className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">ซิงก์การยกเลิกรายการชดเชย</button>
+        <button type="button" disabled={busy} onClick={()=>void retryCancellation()} title="ซิงก์การยกเลิกเพื่อป้องกันการจ่ายชดเชย" className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Sync Cancellation</button>
       </div>}
       {active&&scheduledStartAt&&!registered&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
         <p className="text-sm text-amber-900">ช่วง Maintenance นี้ยังไม่ได้ลงทะเบียนชดเชย</p>
-        <button type="button" disabled={busy} onClick={()=>void retry()}
+        <button type="button" disabled={busy} onClick={()=>void retry()} title="ลงทะเบียนช่วงปิดระบบเพื่อชดเชย Sparks"
           className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">
-          {busy?"กำลังลงทะเบียน...":"ลงทะเบียนช่วงปิดระบบ"}
+          {busy?"Registering…":"Register Incident"}
         </button>
       </div>}
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[580px] text-left text-xs">
           <thead><tr className="border-b border-slate-200 text-slate-500">
-            <th className="py-2">แหล่งที่ปิด</th><th>ช่วงเวลา</th><th>สถานะ</th><th>รายการชดเชย</th><th>Sparks จ่ายแล้ว</th>
+            <th className="py-2">Source</th><th>Window</th><th>Status</th><th>Awards</th><th>Sparks Paid</th>
           </tr></thead>
           <tbody>{incidents.slice(0,10).map(i=><tr key={i.id} className="border-b border-slate-100">
             <td className="py-2">{i.source==="dashboard"?"QA Dashboard":"QA Sparks"}</td>

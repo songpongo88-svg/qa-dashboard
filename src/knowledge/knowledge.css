@@ -1,6 +1,6 @@
-@font-face{font-family:KanitKnowledge;src:url('/fonts/Kanit-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
-@font-face{font-family:KanitKnowledge;src:url('/fonts/Kanit-SemiBold.ttf') format('truetype');font-weight:600 900;font-display:swap}
-.knowledge{font-family:KanitKnowledge,Kanit,sans-serif;color:#1e293b;line-height:1.7;font-size:14px;overflow-wrap:anywhere;--knowledge-accent:var(--qa-accent,#6d28d9)}
+@font-face{font-family: var(--qa-web-font);src:url('/fonts/Kanit-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family: var(--qa-web-font);src:url('/fonts/Kanit-SemiBold.ttf') format('truetype');font-weight:600 900;font-display:swap}
+.knowledge{font-family: var(--qa-web-font);color:#1e293b;line-height:1.7;font-size:14px;overflow-wrap:anywhere;--knowledge-accent:var(--qa-accent,#6d28d9)}
 .knowledge *{box-sizing:border-box}.knowledge h1{font-size:clamp(22px,2.3vw,30px);line-height:1.35;font-weight:600;margin:4px 0 8px}.knowledge h2{font-size:20px;font-weight:600;line-height:1.45;margin:8px 0}.knowledge h3{font-size:16px;font-weight:600;margin:20px 0 8px}.knowledge p{margin:6px 0 12px}
 .knowledge button,.knowledge input,.knowledge select,.knowledge textarea{font:inherit}.knowledge button{cursor:pointer}.knowledge button:disabled{opacity:.5;cursor:not-allowed}.knowledge :focus-visible{outline:3px solid #a78bfa;outline-offset:3px}
 .knowledge-primary,.knowledge-secondary{padding:10px 16px;border-radius:12px;border:1px solid #ddd6fe;font-weight:600;line-height:1.5;display:inline-flex;justify-content:center;align-items:center;gap:8px}.knowledge-primary{background:var(--knowledge-accent);color:white;border-color:transparent}.knowledge-secondary{background:#fff;color:#5b21b6}.knowledge-link{border:0;background:none;color:#6d28d9;text-decoration:underline;text-underline-offset:3px;padding:5px}.knowledge-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}

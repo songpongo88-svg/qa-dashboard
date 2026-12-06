@@ -2161,23 +2161,23 @@
       ],
       "summary": "กำหนดการเปิดระบบและข้อความแจ้งผู้ใช้งาน",
       "audience": "ผู้มีสิทธิ์ System Setup",
-      "updatedAt": "2026-09-17T10:14:09.091Z",
+      "updatedAt": "2026-12-06T14:00:00.000Z",
       "steps": [
         {
           "title": "ตรวจสถานะปัจจุบัน",
-          "body": "เปิด System Setup ตรวจว่า Maintenance Mode เปิดหรือปิด และอ่านข้อความที่ผู้ใช้จะเห็น"
+          "body": "เปิด System Setup > Maintenance ตรวจ Current status: Operational, Maintenance Scheduled หรือ Maintenance Active"
         },
         {
-          "title": "เตรียมข้อความ",
-          "body": "ระบุสาเหตุ ช่วงเวลาและวิธีติดต่อให้ชัดเจนตามงานที่จะดำเนินการ"
+          "title": "เตรียมข้อความและเวลา",
+          "body": "เลือก Reason กรอก Login Title และ User Message ตั้ง Severity เลือก Start Now หรือ Schedule และกำหนด Auto Restore ตามต้องการ ตรวจ Login Preview ก่อนยืนยัน"
         },
         {
-          "title": "บันทึกสถานะ",
-          "body": "ตรวจผลกระทบต่อผู้ใช้งานก่อนเปิดหรือปิด Maintenance Mode แล้วบันทึก รอการยืนยันจากระบบ หากตั้งเวลาไว้และยังไม่เริ่ม ให้กด ยกเลิกการตั้งเวลา Maintenance ตรงสถานะปัจจุบันและยืนยัน หากรายการชดเชยยังรอซิงก์ ให้เจ้าของ QA Sparks ยืนยันบัญชีและซิงก์การยกเลิกก่อนเวลาเริ่ม"
+          "title": "ยืนยันและจัดการสถานะ",
+          "body": "กด Start Maintenance หรือ Schedule Maintenance แล้ว Confirm หากยังไม่เริ่มให้ใช้ Cancel Schedule หากกำลังปิดระบบให้ใช้ Restore Access ตรวจสอบคำอธิบายภาษาไทยเมื่อชี้ปุ่มหรือกดไอคอน i"
         },
         {
-          "title": "ตรวจหลังดำเนินการ",
-          "body": "ตรวจข้อความและสถานะล่าสุด เมื่อจบงานให้กลับมาตรวจการเปิดใช้งานตามที่ตั้งใจ"
+          "title": "ตรวจสอบข้อมูลเพิ่มเติม",
+          "body": "Reason Templates สำหรับเพิ่ม/ลบสาเหตุ Sparks Compensation สำหรับตรวจรายการชดเชยและ Sync Cancellation โดยเจ้าของบัญชีที่ยืนยันแล้ว Cloud Status สำหรับสถานะฐานข้อมูลและการย้ายระบบ Export PDF ส่งออกรายงานตามเดิม"
         }
       ],
       "result": "สถานะระบบและข้อความแจ้งตรงกับงานบำรุงรักษา",

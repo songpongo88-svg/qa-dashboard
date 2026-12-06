@@ -61,7 +61,7 @@ class RootErrorBoundary extends React.Component<
     return (
       <div
         className="min-h-screen bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 p-6 text-slate-950"
-        style={{ fontFamily: "'Kanit', sans-serif" }}
+        style={{ fontFamily: "var(--qa-web-font)" }}
       >
         <div className="mx-auto mt-10 max-w-3xl rounded-[28px] border border-rose-200 bg-white p-6 shadow-xl shadow-rose-100">
           <div className="text-xs font-black uppercase tracking-[0.2em] text-rose-600">
