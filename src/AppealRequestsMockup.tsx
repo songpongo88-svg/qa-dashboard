@@ -3,7 +3,7 @@ import { discussionRecipients, visibleDiscussionEvents } from "./appealDiscussio
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
 import { WORKFLOW_STATUS } from "./workflowStatusLabels";
-import { getAppealTopicDecision, summarizeAppealDecisions, appealScoreAfterReview, prepareAppealReview, appealIssueTagChanges, appealTopicIssueTags, normalizeAppealIssueTags, type AppealIssueTagFields, type AppealTopicDecision } from "./appealReview";
+import { getAppealTopicDecision, summarizeAppealDecisions, appealScoreAfterReview, prepareAppealReview, appealIssueTagValidation, appealIssueTagChanges, appealTopicIssueTags, normalizeAppealIssueTags, type AppealIssueTagFields, type AppealTopicDecision } from "./appealReview";
 import AppealIssueTagEditor from "./AppealIssueTags";
 import AppealInformationCard from "./AppealInformationCard";
 import { fetchStoredEvaluationsForCases } from "./evaluationStore";
@@ -921,6 +921,7 @@ export default function AppealRequestsMockup({
           : original?.retainedComment || original?.comment || topic.comment || "",
         ...(appealTopicIssueTags(original || topic) !== undefined ? { retainedIssueTags: appealTopicIssueTags(original || topic) } : {}),
         revisedIssueTags: undefined,
+        replacementIssueTag: undefined,
         decision: undefined,
         revisedScore: latestScore,
         revisedComment: "",
@@ -986,6 +987,8 @@ export default function AppealRequestsMockup({
     ? selectedRequest.actionHistory.find(action => action.roundId === selectedRequest.additionalRound?.roundId)
     : selectedRequest?.actionHistory.find(action => action.reviews.some(review => review.reviewId === selectedRequest.reviewId)) || selectedRequest?.actionHistory[0];
   const canReviewTopic = (code: string) => canReview && (!(selectedRequest?.additionalRound || editingReview) || Boolean(currentAction?.topics.some(topic => topic.code === code)));
+  const activeReviewTopicCodes = draftTopics.filter(topic => isAppealedTopic(topic) && canReviewTopic(topic.code)).map(topic => topic.code);
+  const missingAppealTagTopics = draftTopics.filter(topic => activeReviewTopicCodes.includes(topic.code) && appealIssueTagValidation(hydrateTopicTags(topic))).map(topic => topic.code);
   const currentTopicActionNumber = (code: string) => topicAppealActionNumber(selectedRequest?.actionHistory || [], code, currentAction?.actionId) || 1;
   const displayTopics = [...new Map([
     ...(selectedRequest?.actionHistory.flatMap(action => action.topics) || []), ...draftTopics,
@@ -1340,7 +1343,7 @@ export default function AppealRequestsMockup({
     }
     let review;
     try {
-      review = prepareAppealReview(draftTopics.filter(isAppealedTopic).map(hydrateTopicTags), selectedRequest.finalScore);
+      review = prepareAppealReview(draftTopics.filter(isAppealedTopic).map(hydrateTopicTags), selectedRequest.finalScore, activeReviewTopicCodes);
     } catch (error) {
       setNotice({ kind: "validation", title: "กรุณาตรวจสอบผลแต่ละข้อ", caseId: selectedRequest.caseId,
         message: error instanceof Error ? error.message : "กรุณาตรวจผลทบทวนแต่ละหัวข้อ" });
@@ -1380,6 +1383,8 @@ export default function AppealRequestsMockup({
     if (!canModifyRequest || !savePreview || !selectedRequest || busy || savingRef.current) return;
     const preview = savePreview;
     const review = preview.review;
+    const tagError = review.topics.filter(topic => activeReviewTopicCodes.includes(topic.code)).map(appealIssueTagValidation).find(Boolean);
+    if (tagError) { setSavePreview(null); setNotice({ kind: "validation", title: "กรุณาตรวจสอบ Tag", caseId: preview.caseId, message: tagError }); return; }
     const updateRequestLogs = (events: UsageLogEvent[]) => setLogs(current => [
       ...events,
       ...current.filter(log => String(log.details?.requestId || "") !== preview.requestId),
@@ -1394,7 +1399,7 @@ export default function AppealRequestsMockup({
       evidenceImages: Array.isArray(topic.evidenceImages) ? topic.evidenceImages : [],
       qaEvidenceImages: Array.isArray(topic.qaEvidenceImages) ? topic.qaEvidenceImages : [],
       ...(topic.decision === "Approved"
-        ? { revisedScore: topic.revisedScore, revisedComment: topic.revisedComment, rejectReason: "", ...(Array.isArray(topic.revisedIssueTags) ? { revisedIssueTags: topic.revisedIssueTags } : {}) }
+        ? { revisedScore: topic.revisedScore, revisedComment: topic.revisedComment, rejectReason: "", ...(Array.isArray(topic.revisedIssueTags) ? { revisedIssueTags: topic.revisedIssueTags } : {}), ...(topic.replacementIssueTag && topic.revisedIssueTags?.includes(topic.replacementIssueTag) ? { replacementIssueTag: topic.replacementIssueTag } : {}) }
         : { rejectReason: topic.rejectReason }),
     }));
     savingRef.current = true;
@@ -1885,7 +1890,7 @@ export default function AppealRequestsMockup({
                           loading={sourceTags.caseId === sourceCaseId && sourceTags.loading}
                           error={sourceTags.caseId === sourceCaseId && sourceTags.error}
                           onRetry={() => { sourceTagCache.current.delete(sourceCaseId); setTagReadAttempt(value => value + 1); }}
-                          onChange={tags => setDraftTopics(current => current.map(item => item.code === topic.code ? { ...hydrateTopicTags(item), revisedIssueTags: tags } : item))} />
+                          onChange={(tags, replacement) => setDraftTopics(current => current.map(item => item.code === topic.code ? { ...hydrateTopicTags(item), revisedIssueTags: tags, replacementIssueTag: replacement } : item))} />
                         {topic.decision === "Approved" ? (
                           <div className="mt-4">
                             <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-violet-700" htmlFor={`revised-comment-${topic.code}`}>
@@ -2257,6 +2262,7 @@ export default function AppealRequestsMockup({
                     </div>
                   ) : null}
                   {editingReview && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">Editing in Progress. Select Save Review to save the updated appeal decision.</p>}
+                  {missingAppealTagTopics.length > 0 && <p role="status" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">กรุณาจัดการ Tag ให้ครบตามคะแนนที่คืนใน Topic: {missingAppealTagTopics.join(", ")}</p>}
                   {monthlyResult.message ? <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{monthlyResult.message}</p> : null}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-sm font-semibold text-violet-700">{message}</div>
@@ -2273,7 +2279,7 @@ export default function AppealRequestsMockup({
                       </button>}
                       {allowReview && <button
                         type="button"
-                        disabled={busy || !canReview || qaImageUploads > 0}
+                        disabled={busy || !canReview || qaImageUploads > 0 || missingAppealTagTopics.length > 0}
                         onClick={submitReview}
                         className="rounded-xl bg-violet-700 px-4 py-2 text-sm font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300"
                       >

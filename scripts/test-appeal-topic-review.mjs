@@ -40,7 +40,7 @@ function loadDeclarations(file, names, bindings = {}) {
 }
 
 const workflowLabels = loadDeclarations("../src/workflowStatusLabels.ts", ["appealStatusLabel", "workflowStatusTone", "WORKFLOW_STATUS"]);
-const helper = loadDeclarations("../src/appealReview.ts", ["getAppealTopicDecision", "summarizeAppealDecisions", "appealScoreAfterReview", "prepareAppealReview", "appealIssueTagsBeforeReview", "appealTopicIssueTags", "appealIssueTagChanges", "appealIssueTagsChanged", "normalizeAppealIssueTags", "applyAppealIssueTagReviews"]);
+const helper = loadDeclarations("../src/appealReview.ts", ["getAppealTopicDecision", "summarizeAppealDecisions", "appealScoreAfterReview", "prepareAppealReview", "appealIssueTagsBeforeReview", "appealTopicIssueTags", "appealIssueTagChanges", "appealIssueTagsChanged", "appealIssueTagValidation", "normalizeAppealIssueTags", "applyAppealIssueTagReviews"]);
 const actionHistory = loadDeclarations("../src/appealActionHistory.ts", ["buildAppealActionHistory", "topicAppealActions", "topicAppealActionNumber"], helper);
 const requestFunctions = loadDeclarations("../src/AppealRequestsMockup.tsx", ["buildAppealRequests", "exportAppealRows"], {
   ...actionHistory,
@@ -60,10 +60,21 @@ assert.equal(pending.status, "Pending");
 assert.equal(pending.topics.length, 3);
 assert.ok(pending.topics.every(topic => topic.decision === undefined));
 assert.throws(() => helper.prepareAppealReview(pending.topics, 82), /ครบทุกหัวข้อ/);
-const choices = pending.topics.map((topic, index) => ({ ...topic, decision: index === 1 ? "Rejected" : "Approved", revisedScore: index === 1 ? 20 : topic.score + 2, revisedComment: `Revised ${topic.code}`, rejectReason: index === 1 ? "Keep answer assessment" : "" }));
+const choices = pending.topics.map((topic, index) => ({ ...topic, decision: index === 1 ? "Rejected" : "Approved", revisedScore: index === 1 ? 20 : topic.score + 2, revisedComment: `Revised ${topic.code}`, rejectReason: index === 1 ? "Keep answer assessment" : "", ...(index === 0 ? { revisedIssueTags: ["เกิน SLA"] } : index === 2 ? { revisedIssueTags: ["ติดตามไม่ครบ"], replacementIssueTag: "ติดตามไม่ครบ" } : {}) }));
 const result = helper.prepareAppealReview(choices, 82);
 assert.equal(result.decision, "Partially Approved");
 assert.equal(result.finalScore, 86);
+const tagBase = choices[0];
+for (const [patch, pattern] of [
+  [{ revisedIssueTags: tagBase.issueTags }, /นำ Tag.*อย่างน้อย/],
+  [{ revisedIssueTags: [], revisedScore: 31 }, /Tag ทดแทน/],
+  [{ revisedIssueTags: ["เกิน SLA"], revisedScore: 35 }, /นำ Tag ทั้งหมดออก/],
+  [{ issueTags: undefined, revisedIssueTags: undefined }, /ตรวจ Tag ก่อนรอบนี้/],
+]) assert.throws(() => helper.prepareAppealReview([{ ...tagBase, ...patch }], 82), pattern);
+assert.equal(helper.prepareAppealReview([{ ...tagBase, revisedScore: 35, revisedIssueTags: [] }], 82).topics[0].revisedIssueTags.length, 0);
+assert.equal(helper.appealIssueTagValidation({ ...tagBase, score: 31, revisedScore: 31, revisedIssueTags: tagBase.issueTags }), "");
+assert.equal(helper.appealIssueTagValidation({ ...tagBase, decision: "Rejected", revisedIssueTags: [] }), "");
+console.log("PASS required Tag removal, full-score clearance, residual deduction, missing snapshot and unchanged score guards");
 assert.ok(!Object.hasOwn(result.topics[1], "revisedScore"));
 assert.ok(!Object.hasOwn(result.topics[1], "revisedComment"));
 assert.throws(() => helper.prepareAppealReview(choices.map(topic => ({ ...topic, rejectReason: "" })), 82), /Reject Reason.*2/);
@@ -335,6 +346,11 @@ try {
   };
   await setScore(groups()[0], 31);
   await setScore(groups()[2], 22);
+  const replacementField = tagEditor("3").querySelector("input");
+  assert.ok(replacementField, "remaining deduction requires a replacement Tag");
+  assert.ok([...document.querySelectorAll("button")].find(button => button.textContent === "Save Review").disabled);
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(replacementField, "ติดตามไม่ครบ"); replacementField.dispatchEvent(new Event("input", { bubbles: true })); replacementField.dispatchEvent(new Event("change", { bubbles: true })); });
+  await click([...tagEditor("3").querySelectorAll("button")].find(button => button.textContent === "เลือก Tag ทดแทน"));
   await setText("revised-comment-1", "New process explanation");
   await setText("reject-reason-2", "Original answer is correct");
   await setText("revised-comment-3", "New follow-up explanation");
@@ -356,7 +372,7 @@ try {
   assert.equal(saved.details.topics[2].revisedScore, 22);
   assert.deepEqual(saved.details.topics[0].issueTags, topics[0].issueTags);
   assert.deepEqual(saved.details.topics[0].revisedIssueTags, ["เกิน SLA"]);
-  assert.deepEqual(saved.details.topics[2].revisedIssueTags, []);
+  assert.deepEqual(saved.details.topics[2].revisedIssueTags, ["ติดตามไม่ครบ"]);
   assert.ok(!Object.hasOwn(saved.details.topics[1], "revisedIssueTags"));
   assert.equal(helper.appealScoreAfterReview(saved.details.topics, 82), 86);
   assert.ok(!Object.hasOwn(saved.details.topics[1], "revisedScore"));
@@ -377,6 +393,10 @@ try {
   await click(groups()[1].querySelectorAll("button")[0]);
   await click(groups()[2].querySelectorAll("button")[1]);
   await setScore(groups()[1], 19);
+  await click(tagEditor("2").querySelector('button[aria-label^="เอา Tag"]'));
+  const secondReplacement = tagEditor("2").querySelector("input");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(secondReplacement, "คำตอบไม่ครบถ้วน"); secondReplacement.dispatchEvent(new Event("input", { bubbles: true })); secondReplacement.dispatchEvent(new Event("change", { bubbles: true })); });
+  await click([...tagEditor("2").querySelectorAll("button")].find(button => button.textContent === "เลือก Tag ทดแทน"));
   await setText("reject-reason-1", "Keep original process score");
   await setText("revised-comment-2", "Reconsidered answer score");
   await setText("reject-reason-3", "Keep original follow-up score");
@@ -465,6 +485,9 @@ try {
   globalThis.__appealStoredDocs = new Map([["qa_appeal_events/legacy-submission", submission], ["qa_appeal_events/legacy-review", reviewEvent]]);
   const storeOutput = resolve(temp, "store.mjs");
   await build({ jsx: "automatic", entryPoints: ["src/appealStore.ts"], outfile: storeOutput, bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "silent", plugins: [unlockedMonthlyResultFixture({storage:true,sourceCases:true}), { name: "fixture-firestore-boundary", setup(builder) {
+    // Dashboard revision polling is tested separately; do not contact the real Firebase SDK.
+    builder.onResolve({ filter: /^\.\/dashboardRevision$/ }, () => ({ path: "revision", namespace: "fixture" }));
+    builder.onLoad({ filter: /^revision$/, namespace: "fixture" }, () => ({ loader: "js", contents: "export async function fetchDashboardRevision(){return null}" }));
     builder.onResolve({ filter: /^\.\/appealCaseAvailability$/ }, () => ({ path: "available-cases", namespace: "fixture" }));
     builder.onLoad({ filter: /^available-cases$/, namespace: "fixture" }, () => ({ loader: "js", contents: "export async function checkAppealSourceCases(events){return events}" }));
     builder.onResolve({ filter: /^firebase\/firestore$/ }, () => ({ path: "firestore", namespace: "fixture" }));

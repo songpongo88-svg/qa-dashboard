@@ -46,7 +46,7 @@ try {
   const { appealWorkflowStatus, scopeAppealRequests, APPEAL_WORKFLOW_STATUSES, withAppealScoreState } = await import(pathToFileURL(utilityOutput).href);
   const now = Date.now();
   const at = hours => new Date(now + hours * 3600000).toISOString();
-  const topic = { code: "1", label: "Process", score: 30, max: 35, wantsAppeal: true, appealReason: "ตรวจขั้นตอนเดิม", comment: "Original" };
+  const topic = { code: "1", label: "Process", score: 30, max: 35, wantsAppeal: true, appealReason: "ตรวจขั้นตอนเดิม", comment: "Original", issueTags: ["ขั้นตอน", "ความครบถ้วน"] };
   const reviewedTopic = { ...topic, decision: "Approved", revisedScore: 32, revisedComment: "Reviewed" };
   function events(caseId, stage, agent = "Alpha Agent") {
     const requestId = `appeal-${caseId}-test`; const roundId = `round-${caseId}`; const accessId = `access-${caseId}`;
@@ -235,6 +235,7 @@ try {
   await click([...activeGroup.querySelectorAll("button")].find(node => node.textContent.includes("Approved")));
   assert.equal(activeGroup.parentElement.querySelector("select").value, "20", "additional Revised Score starts from the latest saved approval, not the original 18");
   await select(activeGroup.parentElement.querySelector("select"), "22");
+  await click(document.querySelector('[data-appeal-tag-editor="1"] button[aria-label^="เอา Tag ขั้นตอน"]'));
   for (const [id, value] of [["revised-comment-1", "Second QA comment"]]) {
     await act(async () => { const input = document.getElementById(id); input.value = value; Simulate.change(input); });
   }
@@ -431,6 +432,9 @@ try {
   await act(async () => root.unmount());
   const storeOutput = resolve(temp, "store.mjs");
   await build({ jsx: "automatic", entryPoints: ["src/appealStore.ts"], outfile: storeOutput, bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "silent", plugins: [unlockedMonthlyResultFixture({storage:true,sourceCases:true}), { name: "transaction-boundary", setup(builder) {
+    // Dashboard revision polling is tested separately; do not contact the real Firebase SDK.
+    builder.onResolve({ filter: /^\.\/dashboardRevision$/ }, () => ({ path: "revision", namespace: "fixture" }));
+    builder.onLoad({ filter: /^revision$/, namespace: "fixture" }, () => ({ loader: "js", contents: "export async function fetchDashboardRevision(){return null}" }));
     builder.onResolve({ filter: /^firebase\/firestore$/ }, () => ({ path: "db", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/firebaseClient$/ }, () => ({ path: "client", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/appealCaseAvailability$/ }, () => ({ path: "available", namespace: "fixture" }));
