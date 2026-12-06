@@ -198,3 +198,69 @@
  .qa-evaluation-v7 .qev7-topics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @container qa-evaluation-rubric (max-width:500px){.qa-evaluation-v7 .qev7-topics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* V7 production visual parity. Specific selectors isolate the Evaluation workspace
+   from legacy theme utility rewrites. No change to editor text colors. */
+#root .qev7-surface .qev7-workspace{padding-top:12px!important;padding-bottom:16px!important}
+#root .qev7-surface .qev7-workspace> :not([hidden])~:not([hidden]){margin-top:12px!important}
+#root .qev7-surface .qev7-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 14px!important;border:1px solid #d1e3ee!important;border-radius:15px!important;background:#fff!important;box-shadow:0 5px 18px #193e5510!important}
+#root .qev7-surface .qev7-top>div:first-child{flex:1 1 440px;min-width:0;padding:0!important;background:transparent!important}
+#root .qev7-surface .qev7-top .qev7-actions{flex:0 1 auto;min-width:0;padding:0!important;border:0!important;background:transparent!important}
+#root .qev7-surface .qev7-actions>div{gap:6px!important;flex-wrap:wrap}
+#root .qev7-surface .qev7-actions button{height:34px!important;border:1px solid #d8e5ec!important;border-radius:9px!important;background:#fff!important;color:#25445b!important;font-size:12px!important;font-weight:550!important;padding:6px 10px!important;box-shadow:none!important}
+#root .qev7-surface .qev7-actions button svg{display:none!important}
+#root .qev7-surface .qev7-actions button:has(svg):not(:disabled):hover{background:#edf7fc!important}
+#root .qev7-surface .qev7-actions button[title]{max-width:100%}
+#root .qev7-surface .qev7-actions>div>span:last-child button:not(:disabled){background:#087cb4!important;color:#fff!important;border-color:#087cb4!important}
+#root .qev7-surface .qev7-actions button:disabled{opacity:.55!important;cursor:not-allowed}
+#root .qev7-surface .qev7-top>p,#root .qev7-surface .qev7-top>div:last-child:not(.qev7-actions){flex-basis:100%;margin:0!important}
+#root .qev7-surface .qev7-toolbar{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px!important;border:1px solid #d8e5ec!important;border-radius:12px!important;background:#fff!important;box-shadow:0 4px 12px #23485d0a!important;position:sticky;top:0!important;z-index:40}
+#root .qev7-surface .qev7-toolbar>div:first-child{order:2;flex:0 1 auto;margin-left:auto;min-width:0;background:transparent!important;border:0!important;padding:0!important}
+#root .qev7-surface .qev7-toolbar>div:first-child>div:first-child{display:none}
+#root .qev7-surface .qev7-toolbar>div:nth-child(2){order:1;flex:0 1 auto;padding:0!important;gap:6px!important}
+#root .qev7-surface .qev7-toolbar>div:nth-child(3){order:3;flex-basis:100%;padding:8px 0!important}
+#root .qev7-surface .qev7-toolbar button:not([aria-label^="สีตัวอักษร"]){height:31px!important;min-width:32px;padding:4px 8px!important;border-radius:8px!important}
+#root .qev7-surface .qev7-toolbar button[aria-label^="สีตัวอักษร"]{width:24px!important;height:24px!important;padding:3px!important;border-radius:50%!important;background:#fff!important}
+#root .qev7-surface .qev7-card{border:1px solid #d8e5ec!important;border-radius:17px!important;background:#fff!important;box-shadow:0 4px 15px #2c587308!important;min-width:0}
+#root .qev7-surface .qev7-card-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:16px 17px 0!important;background:transparent!important;color:#17384c!important;border:0!important}
+#root .qev7-surface .qev7-card-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:17px!important;font-weight:650!important;letter-spacing:-.35px;color:#17384c!important;overflow-wrap:anywhere}
+#root .qev7-surface .qev7-section-no{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:8px;background:#eaf6fc!important;color:#087cb4!important;font-size:11px;font-weight:650;flex:none}
+#root .qev7-surface .qev7-card>div:last-child{padding:13px 17px 16px!important;min-width:0}
+#root .qev7-surface .qev7-card-actions{display:flex;flex-wrap:wrap;gap:5px!important;min-width:0}
+#root .qev7-surface .qev7-card-actions button[aria-label="No Case"],#root .qev7-surface .qev7-card-actions button[aria-label="Test Case"]{width:auto!important;height:29px!important;padding:5px 8px!important;border:1px solid #d8e5ec!important;border-radius:8px!important;background:#fff!important;color:#25445b!important;font-size:11px!important;font-weight:550!important}
+#root .qev7-surface .qev7-card-actions button[aria-pressed=true][aria-label="No Case"]{background:#eaf6fc!important;border-color:#80b8db!important;color:#087cb4!important}
+#root .qev7-surface .qev7-card-actions button[aria-pressed=true][aria-label="Test Case"]{background:#fff1da!important;border-color:#e6bd73!important;color:#9b592d!important}
+#root .qev7-surface .qev7-card-actions .group>div{display:none!important}
+#root .qev7-surface .qev7-rubric-intro[hidden]{display:none!important}
+#root .qev7-surface .qa-evaluation-rubric>section{min-height:100%;background:#fff!important}
+#root .qev7-surface .qev7-topic-panel{border:1px solid #d6e6ec!important;border-radius:12px!important;box-shadow:none!important;background:white!important}
+#root .qev7-surface .qev7-topic-panel>div:nth-child(2){padding:13px!important;background:white!important}
+#root .qev7-surface .qev7-topic-panel>div:nth-child(2)>div{border-color:#d8e5ec!important}
+#root .qev7-surface .qa-evaluation-topic-row{grid-template-columns:64px minmax(0,1fr) 80px!important;grid-template-areas:"topic description description" "score score max"!important}
+#root .qev7-surface .qa-evaluation-topic-row .lg\:hidden{display:block!important}
+#root .qev7-surface .qev7-topic-tile{background:#f8fbfd!important;border-color:#d8e5ec!important;color:#17384c!important}
+#root .qev7-surface .qev7-topic-tile[aria-pressed=true]{background:linear-gradient(145deg,#e8f4ff,#f2fbfc)!important;border-color:#80b8db!important}
+#root .qev7-surface .qa-evaluation-summary>div:first-child{padding:16px!important;background:#fff!important;border:1px solid #d8e5ec!important;border-radius:17px!important;box-shadow:0 4px 15px #2c587308!important}
+#root .qev7-surface .qev7-live-score{padding:18px!important;border-radius:15px!important;background:radial-gradient(ellipse at 95% 0%,#3e7a9d 0%,transparent 65%),linear-gradient(145deg,#204861,#172c48)!important;color:white!important}
+#root .qev7-surface .qev7-live-score>div:first-child{font-size:11px!important;letter-spacing:.02em!important;color:#c7e1ee!important}
+#root .qev7-surface .qev7-live-score>div:nth-child(2){margin-top:4px!important}
+#root .qev7-surface .qev7-live-score>div:nth-child(2)>div:first-child{font-size:51px!important;font-weight:650!important;color:white!important}
+#root .qev7-surface .qev7-live-score>div:nth-child(2)>div:last-child{font-size:16px!important;color:#b9d3e2!important;padding-bottom:4px!important}
+#root .qev7-surface .qev7-grade{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important}
+#root .qev7-surface .qev7-grade>span:first-child{color:#c7e1ee!important;font-size:11px!important}
+#root .qev7-surface .qev7-grade>span:last-child{color:#fff!important;font-size:24px!important;font-weight:650!important}
+#root .qev7-surface .qa-evaluation-summary>div:first-child>div:last-child{padding:12px 0 0!important}
+#root .qev7-surface .qa-evaluation-summary>div:first-child>div:last-child>div{min-width:0}
+#root .qev7-surface .qa-evaluation-layout :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select){border-radius:9px!important;min-width:0!important;max-width:100%!important}
+#root .qev7-surface .qa-evaluation-layout [data-rich-text-editor]{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#root .qev7-surface .qa-evaluation-layout .grid>*{min-width:0!important}
+#root .qev7-surface .qa-evaluation-layout>div{scrollbar-width:thin;scrollbar-color:#b8d2e1 transparent}
+@container qa-evaluation (min-width:821px){
+ #root .qev7-surface .qa-evaluation-layout{--qev7-height:max(440px,calc(100dvh - 86px));gap:15px!important;align-items:start!important}
+ #root .qev7-surface .qa-evaluation-rubric{background:white!important;border:1px solid #d9e7ee;border-radius:17px}
+ #root .qev7-surface .qa-evaluation-rubric>section{border:0!important;box-shadow:none!important}
+}
+@container qa-evaluation (max-width:820px){
+ #root .qev7-surface .qa-evaluation-layout>div{height:auto!important;max-height:none!important;overflow:visible!important}
+ #root .qev7-surface .qev7-toolbar{position:static}
+}
