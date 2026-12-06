@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-06T17:10:00Z",
-  "reason": "Approved HTML V7 structural parity: replace Evaluation-only hero, separate actual navigation and status/action bar, on-demand Edit Lock dialog, original controls and score breakdown; no scoring or persistence changes. Build and authenticated screenshot checks pending.",
-  "contentChanged": true,
+  "reason": "Remove only the two duplicate missing-tag warning banners highlighted by the user in New Evaluation V7. Keep required Tag label, topic status, submit disabled condition, submit-time validation, draft behavior, tooltips and all other feedback. Existing guide still applies.",
+  "contentChanged": false,
   "reviewedChapters": [
     "evaluation"
   ],
@@ -80,7 +80,7 @@
     "build/draftQueueIsolationPatch.js": "dcf14cb461565986eb6447678dc5c3c5b68e31a8fd37b31c20b02f26c240a00d",
     "build/dynamicRolesAdminWorkspacePatch.js": "661e502f90b92ff669afc7cb1c09398234b3695c4c2663d02515d72e86d8d604",
     "build/evaluationAgentFocusPopupPatch.js": "75652fe9ecc003fbe87254a2c8146476ce8554b1b3666d0932686f341a5fdb9a",
-    "build/evaluationWorkspaceV7Patch.js": "57c6f151ba7aed22a8d9e316d488925c1d6960773cf84ab8f6ed13ae0d30aca5",
+    "build/evaluationWorkspaceV7Patch.js": "cd6edf564d60dab5fbf14cd4373666c9c2546852463e1e0ed885749135ee78a4",
     "build/finalSignedPdfDateFormatPatch.js": "69c7073d0c42d9f1d3f1bd7314c108b99d265245829c0c410d06810a26f9b535",
     "build/firestoreQuotaProtectionPatch.js": "70440970f8c4b8088541e83aba4dddef7462497ca4b38153fdeb169fa96fdd4b",
     "build/hideAppealReviewSummaryPatch.js": "9b577ce7b2797d67f44760d6b1bbf18961651f80344fc5ea7654687fe0c6680e",
