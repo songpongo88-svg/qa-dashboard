@@ -1,9 +1,7 @@
 # Fruit Harvest 2027 — V13 staging (not released)
 
 The approved source is Fruit_Harvest_2027_Preview_v13.html (600,610 bytes).
-This PR intentionally prepares the server rules only. It is NOT a deployable
-game or an approval to merge. Do not add a payout endpoint or merge until the
-exact V13 renderer is imported and integrated, and end-to-end tests pass.
+This PR stages server rules, authenticated API routes and atomic wallet/receipt persistence. The API is disabled unless SPARKS_FRUIT_HARVEST_2027_ENABLED=1 and the existing Supabase gates permit it. Do not merge or enable until the exact V13 renderer is imported, integrated and end-to-end tests pass.
 
 ## Confirmed behavior
 - One continuous 3D orchard, 13 crops and 149 individually identified fruit objects.
@@ -38,3 +36,8 @@ exact V13 renderer is imported and integrated, and end-to-end tests pass.
 6. Run local/CI and authenticated staging E2E before enabling live writes;
    verify production slot and existing mining end-date separately. No new
    serverless function needed. No real wallet changes or feature switch in this PR.
+
+## Staged service
+- API actions: harvest-2027-state/start/pick/finish/sell/history/receipt, via the existing authenticated sparks-admin endpoint. Request day and round enforce stale-action protection. History is owned by verified actor, never targetUsername.
+- Daily progress is stored in the existing wallet document; immutable receipt is stored under its existing history collection in the same atomic commit as balance, lifetime/annual earned and receipt-day index. No new database root or schema, no additional function. Read-only history pagination uses an exclusive beforeDay cursor. All rewards computed on server. A same-day sale can complete after 16:00 if all three rounds are complete. No automatic payment for fewer than three rounds; unsold state is not carried into the next day.
+- Regression fixture covers failed commit, lost response retry, ownership, cross-day history, stale requests, expired round, and integer ledger updates. No live wallet writes or flag changes.

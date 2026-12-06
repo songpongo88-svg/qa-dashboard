@@ -8,6 +8,7 @@ import { createFinalCollectionService } from "../server/finalCollectionService.j
 import { eligibleCarryover } from "../server/finalCollectionRules.js";
 import { createAngelNumberService } from "../server/angelNumberService.js";
 import { createMiningService } from "../server/sparksMiningService.js";
+import { createFruitHarvest2027Service } from "../server/fruitHarvest2027Service.js";
 import { createSparkJourneyService } from "../server/sparkJourneyService.js";
 import { createQaLotteryService } from "../server/qaLotteryService.js";
 import { createQaRewardsService } from "../server/qaRewardsService.js";
@@ -1858,6 +1859,8 @@ async function adjustBalance(body, admin) {
 }
 const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
+const harvest2027 = createFruitHarvest2027Service({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
+  walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
 const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
@@ -1895,6 +1898,7 @@ const autoPass=createQaAutoPassService({firestoreRequest,readDoc,recordValue,pat
 // source parity and cross-system dependencies are still being verified.
 const CLOUD_PREVIEW_READ_ACTIONS = new Set([
   "sparks-cloud-wallet", "sparks-wallet-recovery", "get-truemoney-price",
+  "harvest-2027-state", "harvest-2027-history", "harvest-2027-receipt",
   "list-my-truemoney", "qa-lottery-state", "qa-lottery-my-tickets",
   "special-rewards-mine", "announcement-shield-state", "treasure-state",
   "fruit-match-data", "puzzle15-data", "crab-data", "snakes-state", "auto-pass-state", "angel-state", "mining-state", "list-truemoney-tracker",
@@ -2094,6 +2098,15 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         :body.action==="treasure-find"?await hiddenTreasure.find(body,actor)
         :await hiddenTreasure.open(body,actor);
       return res.status(200).json(result);
+    }
+    if (["harvest-2027-state","harvest-2027-start","harvest-2027-pick","harvest-2027-finish","harvest-2027-sell","harvest-2027-history","harvest-2027-receipt"].includes(body.action)) {
+      // Staged until the exact V13 renderer and authenticated end-to-end flow pass.
+      // This flag is intentionally NOT configured on Production by this PR.
+      if(process.env.SPARKS_FRUIT_HARVEST_2027_ENABLED!=="1"||process.env.SPARKS_DATA_BACKEND!=="supabase")
+        fail("สวนผลไม้ยังไม่เปิดให้บริการ",423);
+      const actor=await authorizeRewardUser(body);
+      const action=body.action.slice("harvest-2027-".length);
+      return res.status(200).json(await harvest2027[action](actor,body));
     }
     if (["mining-state","mining-dig","mining-boost-buy"].includes(body.action)) {
       if(process.env.SPARKS_DATA_BACKEND!=="supabase")
