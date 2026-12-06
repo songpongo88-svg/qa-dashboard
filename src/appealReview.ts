@@ -5,6 +5,7 @@ export type AppealIssueTagFields = {
   issueTags?: string[];
   retainedIssueTags?: string[];
   revisedIssueTags?: string[];
+  replacementIssueTag?: string;
   decision?: AppealTopicDecision;
 };
 
@@ -103,7 +104,37 @@ export function appealScoreAfterReview(topics: ReviewTopic[], originalFinalScore
   return Math.round(score * 100) / 100;
 }
 
-export function prepareAppealReview<T extends ReviewTopic>(topics: T[], originalFinalScore: number) {
+// Validate only the topics actively reviewed in this action. Prior action
+// snapshots are intentionally preserved, including historical reviews.
+export function appealIssueTagValidation(topic: ReviewTopic): string {
+  if (topic.decision !== "Approved" || String(topic.revisedScore ?? "").trim() === "") return "";
+  const score = Number(topic.revisedScore);
+  if (!Number.isFinite(score) || score < 0 || score > topic.max) return "";
+  const before = appealIssueTagsBeforeReview(topic);
+  const selected = topic.revisedIssueTags === undefined ? before : normalizeAppealIssueTags(topic.revisedIssueTags);
+  const increased = score > Number(topic.score);
+  if (increased && before === undefined) return `กรุณาตรวจ Tag ก่อนรอบนี้ของหัวข้อ ${topic.code} ให้สำเร็จก่อนคืนคะแนน`;
+  if (before === undefined) return topic.revisedIssueTags === undefined ? "" : `Tag หลังทบทวนของหัวข้อ ${topic.code} ต้องเลือกจาก Tag ก่อนรอบนี้`;
+  const key = (tag: string) => tag.toLocaleLowerCase("th-TH");
+  const originals = new Set(before.map(key));
+  const kept = (selected || []).filter(tag => originals.has(key(tag)));
+  const added = (selected || []).filter(tag => !originals.has(key(tag)));
+  const replacement = normalizeAppealIssueTags([topic.replacementIssueTag])[0];
+  // A case-only replacement is permitted when no original Tag remains and
+  // the topic still has deductions. It never changes the shared Tag catalog.
+  const validReplacement = score < topic.max && kept.length === 0 && added.length === 1 &&
+    replacement !== undefined && key(replacement) === key(added[0]);
+  if (topic.revisedIssueTags !== undefined && (!Array.isArray(topic.revisedIssueTags) || (added.length && !validReplacement))) {
+    return `Tag หลังทบทวนของหัวข้อ ${topic.code} ต้องเลือกจาก Tag ก่อนรอบนี้ หรือระบุ Tag ทดแทนที่ตรงกับข้อผิดพลาดที่เหลือ`;
+  }
+  if (!increased) return "";
+  if (score === topic.max && (selected || []).length) return `หัวข้อ ${topic.code} คืนคะแนนเต็มแล้ว กรุณานำ Tag ทั้งหมดออก`;
+  if (before.length && kept.length === before.length) return `หัวข้อ ${topic.code} มีการคืนคะแนน กรุณานำ Tag ที่เกี่ยวข้องออกอย่างน้อย 1 รายการ`;
+  if (score < topic.max && !(selected || []).length) return `หัวข้อ ${topic.code} ยังมีการหักคะแนน กรุณาคง Tag ที่เกี่ยวข้องหรือระบุ Tag ทดแทน`;
+  return "";
+}
+
+export function prepareAppealReview<T extends ReviewTopic>(topics: T[], originalFinalScore: number, activeTopicCodes?: string[]) {
   const decision = summarizeAppealDecisions(topics);
   if (decision === "Pending") throw new Error("กรุณาเลือก Approved หรือ Reject ให้ครบทุกหัวข้อที่อุทธรณ์");
   const reviewedTopics = topics.map(topic => {
@@ -115,14 +146,15 @@ export function prepareAppealReview<T extends ReviewTopic>(topics: T[], original
       if (!String(topic.revisedComment || "").trim()) throw new Error(`กรุณาระบุ Revised Comment ของหัวข้อ ${topic.code}`);
       const before = appealIssueTagsBeforeReview(topic);
       const selected = topic.revisedIssueTags === undefined ? before : normalizeAppealIssueTags(topic.revisedIssueTags);
-      if (topic.revisedIssueTags !== undefined && (!Array.isArray(topic.revisedIssueTags) || !before || selected!.some(tag => !before.some(original => original.toLocaleLowerCase("th-TH") === tag.toLocaleLowerCase("th-TH"))))) {
-        throw new Error(`Tag หลังทบทวนของหัวข้อ ${topic.code} ต้องเลือกจาก Tag ก่อนรอบนี้`);
+      if (activeTopicCodes === undefined || activeTopicCodes.includes(topic.code)) {
+        const tagError = appealIssueTagValidation(topic);
+        if (tagError) throw new Error(tagError);
       }
       return { ...topic, ...(selected !== undefined ? { revisedIssueTags: selected } : {}), revisedScore: score, revisedComment: String(topic.revisedComment).trim(), rejectReason: "" };
     }
     const rejectReason = String(topic.rejectReason || "").trim();
     if (!rejectReason) throw new Error(`กรุณาระบุ Reject Reason ของหัวข้อ ${topic.code}`);
-    const { revisedScore: _score, revisedComment: _comment, revisedIssueTags: _tags, ...original } = topic;
+    const { revisedScore: _score, revisedComment: _comment, revisedIssueTags: _tags, replacementIssueTag: _replacement, ...original } = topic;
     return { ...original, rejectReason };
   });
   return { decision, topics: reviewedTopics, finalScore: appealScoreAfterReview(reviewedTopics, originalFinalScore) };
