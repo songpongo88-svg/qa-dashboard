@@ -15,6 +15,7 @@ import { fetchDashboardRevision } from "./dashboardRevision";
 import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError, invalidateFirestoreReads, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import { canonicalizeAgentName } from "./lib/agentIdentity";
 import { checkAppealSourceCases } from "./appealCaseAvailability";
+import { appealIssueTagValidation } from "./appealReview";
 import { fetchStoredEvaluationsForCases } from "./evaluationStore";
 import { canonicalAgentIdentityKey } from "./lib/agentIdentity";
 import { monthlyResultScope, MonthlyResultLockCheckError, prepareMonthlyResultReferences, readMonthlyResultReferences, touchMonthlyResults } from "./monthlyResultLockStore";
@@ -329,6 +330,14 @@ async function prepareAppealEvent(
 
   const now = new Date().toISOString();
   const details = payload.details && typeof payload.details === "object" ? payload.details : {};
+  if (eventType === "appeal_request_reviewed" && Array.isArray(details.topics)) {
+    const codes = Array.isArray(details.actionTopicCodes) ? new Set(details.actionTopicCodes.map(String)) : null;
+    for (const topic of details.topics) {
+      if (codes && !codes.has(String(topic.code))) continue;
+      const tagError = appealIssueTagValidation(topic);
+      if (tagError) throw new Error(tagError);
+    }
+  }
   const requestId = String((details as any).requestId || payload.id || payload.case_id || now);
   // Keep each review revision. Reusing its ID makes a retry idempotent while
   // preserving the original submission and all earlier review documents.
