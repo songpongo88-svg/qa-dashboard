@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-06T14:00:00.000Z",
-  "reason": "Reviewed Maintenance V4 navigation, status-dependent controls, confirmation, templates, compensation and cloud controls against the existing source; updated System Setup instructions. Website font stack changed, document export fonts unchanged. Build and authenticated UI checks pending. Restored owner-auth JSX attribute order required by the existing compensation regression test.",
+  "reviewedAt": "2026-12-06T15:43:00Z",
+  "reason": "Reviewed approved QA Access Check V3 navigation, searchable agent pickers, queue confirmations and existing report filters against production source and build transformations. Updated QA Access Check guide; existing permission, storage, Case ID, typing rules and PDF generators retained. Preview build and browser checks pending.",
   "contentChanged": true,
   "reviewedChapters": [
-    "system-setup"
+    "qa-access-check"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -99,6 +99,7 @@
     "build/qaAccessCheckPermissionPatch.js": "155b04b19fe98ca26c9c189098250e049311a272201891d4a02b6465dd51d25a",
     "build/qaAccessCheckQueueVisibilityFixPatch.js": "3e9df245ec70b4adc47b2d7e2fa741b5024dcdde86b7d26dd50eb2ea109fb075",
     "build/qaAccessCheckWriteFixPatch.js": "f45267e54c23557579ef41df69975ed920088274bf4e98acbbcea656691795f0",
+    "build/qaAccessUxV3Patch.js": "bc9704c6f3da8153be4b156572a2109cea669ab56b392aa9a1e9c89e866355c6",
     "build/qaEvaluationProgressPatch.js": "83394e6448142a335e44e8e8b6d72f4f15c2ea110624ac979a198f2f8a2e7533",
     "build/qaTypingChallengeFeaturePatch.js": "e4961c9d11f13815fa343d3551e6884464fd61044b9bb537dd100b9f86ca34aa",
     "build/reportProfileLayoutPatch.js": "36647257fb233831c2f6207234ccbf15d01c34b97882e7c4d5838cf25710c301",
@@ -609,6 +610,7 @@
     "src/QASparks.tsx": "3111f580b185f68054d5aadfe30685a7811c500e650e4fcd31b1aaca6706c857",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
+    "src/QaAccessUxControls.tsx": "5d905729d302473d144e9ef933554a51c2187865561d91184d79ab2af1e92893",
     "src/QaAudioDownload.tsx": "7d1b2c8dbdd898c600776e6012406ab8adaac64805fbfaeff87fd400fa9c3453",
     "src/QaAutoPassRewardCard.tsx": "714b34a9ddac0a4fc9483b54d106abcdbd4ae68fd4ab49297b1bc023631076ce",
     "src/QaEvaluationProgressNotice.tsx": "5c2810176942cb4ecfdf7ee1a1345ab35c3117afc8ae5342a9a26083b96d2253",
@@ -759,7 +761,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "a38e2893f321fecf26ed55c6b5ff684a914d94db3138cb18b7500d1a869c73b4",
+    "src/knowledge/manual.json": "ba855636fec82498b6101fb151d2f968c7a3a396f1d9b456e9b7d9ec70ed1fb1",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
@@ -838,6 +840,7 @@
     "src/profilePhotoStore.ts": "cb99b548150c50017ae4d2c55ea7ca28435d7c13af89036219229a5e28d0e040",
     "src/qaAccessTypingErrorModel.mjs": "0c3f125b84d5c0d51f89f6d34ce0519ac06377fcf883337303dc2810c498b72c",
     "src/qaAccessTypingErrorPdf.ts": "8bf2b1e75961fc225c546f86950fb1882b8a43cc849ac14361524692d345f9b9",
+    "src/qaAccessUxV3.css": "e57368b07d1e4ac3454178ef7727b88861954fe304c02b1269b9bed9064c7586",
     "src/qaAutoPassAction.ts": "7917edae6b36732a3df15a777d68c3d5e3dcaeee650ec7022a6aa3b357777238",
     "src/qaEvaluationProgressStore.ts": "e5af6abcdacac6b56e237471340e38235fada978a8f23907183cb81fac7dbc1c",
     "src/qaLottery.css": "badb5ac828881f136ba62cac0a9382f54b234f40b8d10d6437d8a53592cbb8f9",
@@ -933,6 +936,6 @@
     "src/yearlyAgentMonthlyExport.ts": "f477f375726b80c8bd5dbd6ea8dbc68fa345a95098a63f35214f297def0a6e12",
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
-    "vite.config.js": "5546ae6094847ea47711992cf32388cf1636aa90d2aedf8b338f102b3dee3f37"
+    "vite.config.js": "245056612e7388d32b32eea9c5af22ac7db768e20bba39f6e1ce474a82425d93"
   }
 }
