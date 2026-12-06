@@ -61,6 +61,29 @@ export function evaluationWorkspaceV7Patch(){
  s=replace(s,'onClick={saveDraft} disabled={draftQueueLoading}','onClick={saveDraft} disabled={draftQueueLoading || inlineImageUploads > 0}');
  // Styling is scoped; all real data and event handlers remain in place.
  s=replace(s,'<div className="bg-gradient-to-br from-emerald-800 via-emerald-700 to-sky-700 px-6 py-6 text-white">','<div className="qev7-live-score bg-gradient-to-br from-emerald-800 via-emerald-700 to-sky-700 px-6 py-6 text-white">');
+
+ // V7 visual parity: style only, leave handlers and data controls intact.
+ s=replace(s,'<div className="min-h-screen bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 text-slate-950"','<div className="qev7-surface min-h-screen bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 text-slate-950"');
+ s=replace(s,'<div className="mx-auto max-w-[1760px] space-y-6 px-4 py-6 sm:px-5 lg:px-6 2xl:px-8">','<div className="qev7-workspace mx-auto max-w-[1760px] space-y-6 px-4 py-6 sm:px-5 lg:px-6 2xl:px-8">');
+ s=replace(s,'<section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-[0_18px_45px_rgba(15,23,42,0.08)]">','<section className="qev7-card overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-[0_18px_45px_rgba(15,23,42,0.08)]">');
+ s=replace(s,'<div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-emerald-800 via-emerald-700 to-sky-700 px-5 py-4 text-white">','<div className="qev7-card-header">');
+ s=replace(s,'<div className="text-[10px] font-black uppercase tracking-[0.24em] text-emerald-100">{label}</div>\n          {title ? <div className="mt-1 truncate text-lg font-black">{title}</div> : null}','<div className="qev7-card-title"><span className="qev7-section-no">{label.replace(/^Section\\s+/i,"")}</span>{title ? <span>{title}</span> : null}</div>');
+ s=replace(s,'{actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}','{actions ? <div className="qev7-card-actions flex items-center gap-2">{actions}</div> : null}');
+ // The rubric intro is already represented by the section heading and topic navigation.
+ s=replace(s,'<div className="mb-5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-sky-50 px-5 py-4">','<div className="qev7-rubric-intro mb-5 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-sky-50 px-5 py-4" hidden>');
+ // No Case/Test Case: retain buttons, switch decorative SVG icons to the approved text labels.
+ let ca=s.indexOf('title="Case Information"'),cb=s.indexOf('title="Evidence Attachment"',ca);let cs=s.slice(ca,cb);
+ for(const label of ["No Case","Test Case"]){const i=cs.indexOf('aria-label="'+label+'"');const j=cs.indexOf('<svg ',i),k=cs.indexOf('</svg>',j);if(i<0||j<0||k<0)throw Error("V7 mode button "+label);cs=cs.slice(0,j)+label+cs.slice(k+6);}
+ s=s.slice(0,ca)+cs+s.slice(cb);
+ s=replace(s,'<div className="mt-4 flex items-center justify-between rounded-xl border border-white/20 bg-white/10 px-4 py-3">','<div className="qev7-grade">');
+ // Compact the original prebuild action bar; keep every action and existing guards.
+ s=replace(s,'<div className="overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.07)]">','<div className="qev7-top overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.07)]">');
+ s=replace(s,'<div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">','<div className="qev7-actions flex flex-wrap items-center gap-2">');
+ s=s.replace(/<div\b[^>]*>\s*Workspace Actions\s*<\/div>/,'');
+ // The toolbar keeps the actual selection/formatting logic, including the active editor.
+ if (!s.includes('className="qa-evaluation-toolbar')) throw Error("Evaluation V7 missing toolbar");
+ s=s.replace('className="qa-evaluation-toolbar','className="qa-evaluation-toolbar qev7-toolbar');
+
  return {code:s,map:null};
  }};
 }
