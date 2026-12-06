@@ -13,18 +13,23 @@ const dom=new JSDOM("<!doctype html><html><body><div id='root'></div></body></ht
 for(const k of ["window","document","HTMLElement","MutationObserver","Event","MouseEvent"])globalThis[k]=dom.window[k];
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const realFetch=globalThis.fetch;
-const redeemedAt="2026-11-05T05:00:00Z";
+// Keep the fixture within its 30-day lifetime regardless of build date.
+const fixtureNow=Date.now();
+const dayMs=24*60*60*1000;
+const redeemedAt=new Date(fixtureNow-dayMs).toISOString();
+const expiresAt=new Date(fixtureNow+29*dayMs).toISOString();
+const dueDate=new Date(fixtureNow+14*dayMs).toISOString().slice(0,10);
 const claimItem={itemId:"tm-test-claim-2026-123456",rewardId:"truemoney-20-thb",status:"unused",
-  redeemedAt,expiresAt:"2026-12-05T05:00:00Z",valueTHB:20};
+  redeemedAt,expiresAt,valueTHB:20};
 const usedItem={itemId:"tm-test-used-2026-123456",rewardId:"truemoney-20-thb",status:"requested",
-  redeemedAt,expiresAt:"2026-12-05T05:00:00Z",valueTHB:20};
+  redeemedAt,expiresAt,valueTHB:20};
 globalThis.fetch=async (_url,options)=>{
   const body=JSON.parse(options.body);
   assert.equal(body.action,"list-my-truemoney","only an authenticated inventory read is allowed in this UI test");
   return {ok:true,json:async()=>body.actorUsername==="empty"?
     {items:[],requests:[]} : {items:[claimItem,usedItem],requests:[{
       requestId:usedItem.itemId,itemId:usedItem.itemId,status:"pending",
-      dueDate:"2026-11-25",createdAt:redeemedAt,amountTHB:20,
+      dueDate,createdAt:redeemedAt,amountTHB:20,
       phoneMasked:"******5678",
     }]}};
 };
