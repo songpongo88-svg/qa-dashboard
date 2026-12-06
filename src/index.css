@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800;900&family=Noto+Sans+Thai:wght@400;500;600;700;800;900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Noto+Sans+Thai:wght@400;500;600;700;800;900&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -37,7 +37,7 @@
 .qa-case-watermark--additional-appeal { color: rgb(79 70 229 / 19%); font-size: clamp(11px, 1.25vw, 17px); letter-spacing: 0.04em; }
 .qa-case-watermark--test { color: rgb(217 119 6 / 21%); }
 
-/* qa-kanit-font-v32 */
+/* qa-geist-noto-font-v1 */
 html,
 body,
 #root,
@@ -45,7 +45,7 @@ button,
 input,
 select,
 textarea {
-  font-family: "Kanit", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--qa-web-font);
 }
 
 
@@ -485,3 +485,8 @@ textarea {
   content: none !important;
   display: none !important;
 }
+
+:root { --qa-web-font: "Geist", "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif; }
+/* Keep browser UI typography consistent; preserve document-export fonts, icon fonts, and code. */
+#root [style*="Kanit" i], #root [style*="font-family: Inter" i], #root [style*="font-family: Noto Sans Thai" i] { font-family: var(--qa-web-font) !important; }
+#root :is(button,input,select,textarea,table,th,td,label) { font-family: var(--qa-web-font); }

@@ -1,3 +1,4 @@
+import "./maintenanceV4.css";
 import SparksCloudStatus from "./SparksCloudStatus";
 import MaintenanceSparksCompensation,{recordDashboardMaintenance} from "./MaintenanceSparksCompensation";
 import DateTime24Input from './DateTime24Input';
@@ -2586,28 +2587,14 @@ export default function UserRoleAdminMockup({
             />
           </div>
         ) : adminTab === "maintenance" && canManageMaintenance ? (
-          <>
-            <SparksCloudStatus adminAccess={true} />
-            <div className="mt-5 overflow-hidden rounded-[30px] border border-slate-200 bg-white shadow-[0_22px_70px_rgba(15,23,42,0.07)]">
-            <div className="flex flex-col gap-4 border-b border-slate-200 bg-white px-5 py-5 lg:flex-row lg:items-center lg:justify-between lg:px-6">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Maintenance</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-950">Maintenance Control Center</div>
-                <div className="mt-1 text-sm leading-6 text-slate-500">Temporarily restrict access while updating system configuration or QA data.</div>
-              </div>
-              <button type="button" title="ส่งออกข้อมูลของหน้าปัจจุบันเป็นไฟล์ PDF โดยไม่แสดงรหัสผ่าน" aria-label="ส่งออกข้อมูลเป็น PDF" onClick={() => void handleExportPdf()} className="rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-black text-white shadow-[0_12px_28px_rgba(14,165,233,0.26)] transition hover:bg-sky-600">
-                Export PDF
-              </button>
-            </div>
-            <MaintenancePanel
-              saving={saving}
-              maintenanceState={maintenanceState}
-              maintenanceMessage={maintenanceMessage}
-              onMessageChange={setMaintenanceMessage}
-              onSaveMaintenanceMode={saveMaintenanceMode}
-            />
-            </div>
-          </>
+          <MaintenancePanel
+            saving={saving}
+            maintenanceState={maintenanceState}
+            maintenanceMessage={maintenanceMessage}
+            onMessageChange={setMaintenanceMessage}
+            onSaveMaintenanceMode={saveMaintenanceMode}
+            onExportPdf={handleExportPdf}
+          />
         ) : null}
       </div>
 
@@ -2651,7 +2638,9 @@ function MaintenancePanel({
   maintenanceMessage,
   onMessageChange,
   onSaveMaintenanceMode,
+  onExportPdf,
 }: {
+  onExportPdf: () => void | Promise<void>;
   saving: boolean;
   maintenanceState: MaintenanceState;
   maintenanceMessage: string;
@@ -2742,6 +2731,10 @@ function MaintenancePanel({
   const [newTemplateSeverity, setNewTemplateSeverity] =
     useState<MaintenanceSeverity>("planned");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">("maintenance");
+  const [confirmAction, setConfirmAction] = useState<"restore"|"cancel"|null>(null);
+  const [deleteId, setDeleteId] = useState("");
+  const [ready, setReady] = useState(false);
   const [savingLocal, setSavingLocal] = useState(false);
   const [toast, setToast] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -2761,6 +2754,7 @@ function MaintenancePanel({
       if (cancelled) return;
 
       setControlState(storedState);
+      setReady(true);
       setTemplates(storedTemplates);
       setSelectedReasonId(storedState.reasonId || "");
       setTitle(
@@ -2926,7 +2920,7 @@ function MaintenancePanel({
 
     if (
       startMode === "scheduled" &&
-      Number.isNaN(startDate.getTime())
+      (Number.isNaN(startDate.getTime()) || startDate.getTime() <= Date.now())
     ) {
       setToast("กรุณาระบุวันและเวลาเริ่ม Maintenance");
       return false;
@@ -2945,7 +2939,7 @@ function MaintenancePanel({
   };
 
   const commitMaintenance = async () => {
-    if (!validateBeforeSave()) return;
+    if (saving || savingLocal || !ready || active || controlState.status === "scheduled" || !validateBeforeSave()) return;
 
     const template =
       templates.find((item) => item.id === selectedReasonId) ||
@@ -3019,7 +3013,6 @@ function MaintenancePanel({
 
   const cancelMaintenanceSchedule = async () => {
     if (saving || savingLocal || controlState.status !== "scheduled" || active) return;
-    if (!window.confirm("ยืนยันยกเลิกการตั้งเวลา Maintenance? ระบบจะยังเปิดใช้งานตามปกติ")) return;
     setSavingLocal(true);
     try {
       const {state, previous} = await cancelScheduledMaintenance(controlState.scheduledStartAt, currentUserName);
@@ -3053,6 +3046,7 @@ function MaintenancePanel({
   };
 
   const turnOffMaintenance = async () => {
+    if (saving || savingLocal || !active) return;
     const nextState: AdvancedMaintenanceState = {
       ...controlState,
       enabled: false,
@@ -3072,6 +3066,7 @@ function MaintenancePanel({
         compensationWarning=" · ช่วงชดเชย QA Sparks ยังปิดรายการไม่สำเร็จ โปรดตรวจสอบ";
       }
       setControlState(nextState);
+      window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", {detail: nextState}));
       setToast("เปิดระบบกลับมาใช้งานตามปกติแล้ว"+compensationWarning);
     } catch (error) {
       setToast(
@@ -3083,28 +3078,6 @@ function MaintenancePanel({
       setSavingLocal(false);
     }
   };
-
-  const severityStyles =
-    severity === "emergency"
-      ? {
-          border: "border-rose-300",
-          panel: "from-rose-50 via-white to-orange-50",
-          badge: "bg-rose-100 text-rose-700",
-          icon: "bg-rose-600",
-        }
-      : severity === "important"
-        ? {
-            border: "border-amber-300",
-            panel: "from-amber-50 via-white to-orange-50",
-            badge: "bg-amber-100 text-amber-700",
-            icon: "bg-amber-500",
-          }
-        : {
-            border: "border-violet-300",
-            panel: "from-violet-50 via-white to-fuchsia-50",
-            badge: "bg-violet-100 text-violet-700",
-            icon: "bg-violet-600",
-          };
 
   const previewTarget =
     autoOpenEnabled && scheduledEndAt
@@ -3126,646 +3099,83 @@ function MaintenancePanel({
 
   const busy = saving || savingLocal;
 
+  const scheduled = !active && controlState.status === "scheduled";
+  const locked = active || scheduled;
+  const status = active ? "active" : scheduled ? "scheduled" : "open";
+  const statusText = active ? "Maintenance Active" : scheduled ? "Maintenance Scheduled" : "Operational";
+  const startMs = Date.parse(controlState.scheduledStartAt);
+  const endMs = Date.parse(controlState.scheduledEndAt);
+  const windowTarget = scheduled ? startMs : controlState.autoOpenEnabled ? endMs : NaN;
+  const remaining = Number.isFinite(windowTarget) ? Math.max(0, Math.floor((windowTarget-now)/1000)) : null;
+  const progress = active && Number.isFinite(startMs) && Number.isFinite(endMs) && endMs>startMs ? Math.min(100,Math.max(0,(now-startMs)/(endMs-startMs)*100)) : 0;
+  const timeLabel = remaining === null ? "Manual restore" : [Math.floor(remaining/3600),Math.floor(remaining%3600/60),remaining%60].map(n=>String(n).padStart(2,"0")).join(":");
+  const severityText = {planned:"Planned",important:"Important",emergency:"Emergency"}[severity];
+  const help = (description: string) => <MaintenanceHelp description={description}/>;
+  const button = (label:string, description:string, action:()=>void, cls="", disabled=false) => <button type="button" className={cls} title={description} aria-description={description} disabled={disabled} onClick={action}>{label}</button>;
   return (
-    <div
-      data-unsaved-changes={
-        savingLocal ? "true" : "false"
-      }
-      className="min-h-full bg-gradient-to-br from-slate-50 via-white to-violet-50/40 p-5 lg:p-6"
-    >
-      {toast ? (
-        <div className="fixed right-5 top-5 z-[240] rounded-2xl border border-violet-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 shadow-[0_18px_50px_rgba(15,23,42,0.18)]">
-          {toast}
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.22em] text-violet-600">
-            System Operations
+    <div className="qa-mv4" data-unsaved-changes={savingLocal ? "true":"false"}>
+      <div className="mv4-head">
+        <div><div className="mv4-eyebrow">System Setup / Maintenance</div><h1>Maintenance Control Center</h1></div>
+        {button("Export PDF","ส่งออกรายงาน Maintenance โดยไม่แสดงรหัสผ่าน",()=>void onExportPdf(),"mv4-export",busy)}
+      </div>
+      <nav className="mv4-tabs" aria-label="Maintenance sections">
+        {([["maintenance","Maintenance","⚙","ตั้งเวลาปิดระบบและเปิดระบบกลับ"],["templates","Reason Templates","▤","จัดการสาเหตุและข้อความสำเร็จรูป"],["compensation","Sparks Compensation","✧","ตรวจสอบรายการชดเชย QA Sparks"],["cloud","Cloud Status","☁","ตรวจสอบฐานข้อมูลและการย้ายระบบ"]] as const).map(([id,label,icon,description])=>
+          <button key={id} type="button" title={description} aria-description={description} aria-current={view===id?"page":undefined} className={view===id?"selected":""} onClick={()=>setView(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}
+      </nav>
+      {toast && <div className="mv4-toast" role="status">{toast}</div>}
+      <div hidden={view!=="maintenance"}>
+        <section className="mv4-card mv4-system" data-state={status}>
+          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?statusText:"Checking status…"}</strong></div></div>
+          {ready && active ? button("Restore Access","เปิดระบบกลับให้ผู้ใช้งานทันทีหลังยืนยัน",()=>setConfirmAction("restore"),"mv4-good",busy) : ready && scheduled ? button("Cancel Schedule","ยกเลิกกำหนดการก่อนเริ่มปิดระบบและไม่จ่ายชดเชย",()=>setConfirmAction("cancel"),"mv4-danger",busy||startMs<=now) : null}</div>
+          {locked&&<div className="mv4-status-data"><div><span>Reason</span><strong>{controlState.reasonName||"—"}</strong></div><div><span>Start</span><strong>{formatThaiDateTime(controlState.scheduledStartAt)}</strong></div><div><span>Restore</span><strong>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</strong></div></div>}
+        </section>
+        {ready&&locked?<section className="mv4-card"><div className="mv4-card-head"><h2>Maintenance Window</h2><span className="mv4-tag">{statusText}</span></div><div className="mv4-window">
+          <div><div className="mv4-eyebrow">{scheduled?"Time until start":"Time until restore"}</div><div className="mv4-window-time">{timeLabel}</div>{active&&controlState.autoOpenEnabled&&Number.isFinite(endMs)&&<div className="mv4-track" role="progressbar" aria-label="Maintenance elapsed" aria-valuenow={Math.round(progress)}><div style={{width:progress+"%"}}/></div>}<div className="mv4-window-dates"><span>{formatThaiDateTime(controlState.scheduledStartAt)}</span><span>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</span></div></div>
+          <div className="mv4-notice"><div className="mv4-eyebrow">Login notice</div><h3>{controlState.title}</h3><p>{controlState.message}</p></div>
+        </div></section>:ready?<div className="mv4-layout">
+          <div className="mv4-card mv4-configuration">
+            <section className="mv4-section">
+              <div className="mv4-card-head"><h2><span className="mv4-step">01</span>Maintenance Details {help("กำหนดสาเหตุและข้อความที่ผู้ใช้งานจะเห็น")}</h2></div>
+              <div className="mv4-field-grid"><label>Reason * {help("เลือกสาเหตุ ระบบจะกรอกข้อความเริ่มต้นให้")}<select value={selectedReasonId} onChange={e=>applyTemplate(e.target.value)} disabled={busy}><option value="">Select a reason</option>{templates.filter(t=>t.active).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><label>Login Title *<input value={title} onChange={e=>setTitle(e.target.value)} disabled={busy}/></label></div>
+              <label>User Message *<textarea value={message} placeholder="Enter maintenance message" onChange={e=>{setMessage(e.target.value);onMessageChange(e.target.value)}} disabled={busy}/></label>
+              <div className="mv4-label">Severity</div><div className="mv4-choices">{([["planned","Planned","ปรับปรุงตามแผน"],["important","Important","งานสำคัญที่ต้องดำเนินการ"],["emergency","Emergency","ปิดระบบเร่งด่วน"]] as const).map(([value,label,description])=><button type="button" key={value} data-severity={value} className={severity===value?"selected":""} aria-pressed={severity===value} title={description} aria-description={description} disabled={busy} onClick={()=>setSeverity(value)}><span className="mv4-dot"/>{label}</button>)}</div>
+            </section>
+            <section className="mv4-section">
+              <div className="mv4-card-head"><h2><span className="mv4-step">02</span>Maintenance Schedule {help("กำหนดเวลาเริ่มและเวลาเปิดระบบกลับ · Asia/Bangkok (UTC+7)")}</h2></div>
+              <div className="mv4-choices two">{([["now","Start Now","ปิดระบบทันทีหลังยืนยัน"],["scheduled","Schedule","ปิดระบบตามเวลาที่กำหนด"]] as const).map(([value,label,description])=><button key={value} type="button" className={startMode===value?"selected":""} aria-pressed={startMode===value} title={description} aria-description={description} disabled={busy} onClick={()=>setStartMode(value)}>{label}</button>)}</div>
+              {startMode==="scheduled"&&<label>Start Date &amp; Time<DateTime24Input value={scheduledStartAt} onValueChange={setScheduledStartAt} className="mv4-date"/></label>}
+              <div className="mv4-switch"><div>Auto Restore {help("เปิดระบบกลับอัตโนมัติเมื่อถึงเวลาที่กำหนด")}</div><input type="checkbox" aria-label="Auto Restore" title="เปิดระบบกลับอัตโนมัติเมื่อถึงเวลาที่กำหนด" checked={autoOpenEnabled} onChange={e=>setAutoOpenEnabled(e.target.checked)} disabled={busy}/></div>
+              {autoOpenEnabled&&<><label>Restore Date &amp; Time<DateTime24Input value={scheduledEndAt} onValueChange={setScheduledEndAt} className="mv4-date"/></label><div className="mv4-label">Quick Duration {help("กำหนดระยะเวลานับจากเวลาเริ่ม Maintenance")}</div><div className="mv4-quick">{([[15,"15 min"],[30,"30 min"],[60,"1 hr"],[120,"2 hrs"],[240,"4 hrs"]] as const).map(([mins,label])=><button key={mins} type="button" title={"เปิดระบบกลับหลังเริ่ม "+mins+" นาที"} disabled={busy} onClick={()=>setQuickDuration(mins)}>{label}</button>)}</div></>}
+            </section>
           </div>
-          <div className="mt-1 text-[32px] font-semibold tracking-tight text-slate-950">
-            Maintenance Control Center
-          </div>
-          <div className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            จัดการการปิดระบบ เลือกหรือสร้างสาเหตุ กำหนดเวลาเริ่ม และเปิดระบบกลับอัตโนมัติ
-          </div>
-        </div>
-
-        <div
-          className={`inline-flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-            active
-              ? "border-rose-200 bg-rose-50 text-rose-700"
-              : controlState.status === "scheduled"
-                ? "border-amber-200 bg-amber-50 text-amber-700"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }`}
-        >
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              active
-                ? "bg-rose-500"
-                : controlState.status === "scheduled"
-                  ? "bg-amber-500"
-                  : "bg-emerald-500"
-            }`}
-          />
           <div>
-            <div className="text-xs font-medium">
-              สถานะปัจจุบัน
-            </div>
-            <div className="mt-0.5 text-sm font-semibold">
-              {active
-                ? "Maintenance เปิดอยู่"
-                : controlState.status === "scheduled"
-                  ? "ตั้งเวลา Maintenance แล้ว"
-                  : "ระบบเปิดใช้งานปกติ"}
-            </div>
+            <section className="mv4-card mv4-preview-card"><div className="mv4-card-head"><h2>Login Preview {help("ตัวอย่างข้อความแจ้งผู้ใช้ · ผู้มีสิทธิ์ Manage Maintenance ยังใช้งานได้")}</h2><span className="mv4-tag">Live preview</span></div>
+              <div className="mv4-preview"><div className="mv4-preview-bar">● ● ● &nbsp; QA Dashboard · Login</div><div className="mv4-preview-body"><div className="mv4-preview-symbol">↻</div><span className="mv4-preview-tag">{severityText}</span><h3>{title||"ระบบอยู่ระหว่างการปรับปรุง"}</h3><p>{message||"ข้อความแจ้งผู้ใช้งานจะแสดงที่นี่"}</p>{autoOpenEnabled&&<><div className="mv4-preview-date">Access resumes at<strong>{formatThaiDateTime(scheduledEndAt)}</strong></div><div className="mv4-clock">{([["Days",previewDays],["Hours",previewHours],["Min",previewMinutes],["Sec",previewSecondsOnly]] as const).map(([label,n])=><div key={label}><strong>{String(n).padStart(2,"0")}</strong>{label}</div>)}</div></>}</div></div>
+            </section>
+            <section className="mv4-card mv4-review"><div className="mv4-card-head"><h2>Review &amp; Confirm {help("ตรวจสอบก่อนดำเนินการจริง")}</h2></div>
+              {[["Reason",selectedTemplate?.name||"—"],["Start",startMode==="now"?"Immediately":formatThaiDateTime(scheduledStartAt)],["Restore",autoOpenEnabled?formatThaiDateTime(scheduledEndAt):"Manual restore"],["Severity",severityText]].map(([label,value])=><div key={label} className="mv4-review-row"><span>{label}</span><strong>{value}</strong></div>)}
+              {button(startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance",startMode==="scheduled"?"ตรวจสอบและยืนยันกำหนดการปิดระบบ":"ตรวจสอบและยืนยันการปิดระบบทันที",()=>{if(validateBeforeSave())setConfirmOpen(true)},"mv4-primary mv4-full",busy)}
+            </section>
           </div>
-        </div>
+        </div>:null}
       </div>
-
-      {active || controlState.status === "scheduled" ? (
-        <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="grid gap-4 md:grid-cols-4">
-            <div>
-              <div className="text-xs text-slate-400">สาเหตุ</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {controlState.reasonName || "-"}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">เริ่ม</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {formatThaiDateTime(
-                  controlState.scheduledStartAt
-                )}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">เปิดกลับ</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {controlState.autoOpenEnabled
-                  ? formatThaiDateTime(
-                      controlState.scheduledEndAt
-                    )
-                  : "เปิดด้วยตนเอง"}
-              </div>
-            </div>
-            <div className="flex items-end justify-start md:justify-end">
-              {active ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void turnOffMaintenance()}
-                  className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  เปิดระบบตอนนี้
-                </button>
-              ) : controlState.status === "scheduled" ? (
-                <button
-                  type="button"
-                  disabled={busy || Date.parse(controlState.scheduledStartAt) <= now}
-                  onClick={() => void cancelMaintenanceSchedule()}
-                  className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                >
-                  ยกเลิกการตั้งเวลา Maintenance
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <MaintenanceSparksCompensation username={currentUserUsername}
-        scheduledStartAt={controlState.scheduledStartAt}
-        scheduledEndAt={controlState.scheduledEndAt}
-        autoOpenEnabled={controlState.autoOpenEnabled}
-        active={active} cancelledStartAt={controlState.lastCancelledStartAt}/>
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
-        <div className="space-y-5">
-          <section className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="text-lg font-semibold text-slate-950">
-                  รายละเอียด Maintenance
-                </div>
-                <div className="mt-1 text-sm text-slate-500">
-                  เลือกสาเหตุเดิมหรือสร้าง Template ใหม่ไว้ใช้ครั้งต่อไป
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setTemplateDrawerOpen((current) => !current)
-                }
-                className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-medium text-violet-700"
-              >
-                จัดการสาเหตุ
-              </button>
-            </div>
-
-            <div className="mt-5 grid gap-4">
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  สาเหตุการปิดระบบ *
-                </span>
-                <select
-                  value={selectedReasonId}
-                  onChange={(event) =>
-                    applyTemplate(event.target.value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                >
-                  <option value="">เลือกสาเหตุการปิดระบบ</option>
-                  {templates
-                    .filter((item) => item.active)
-                    .map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  หัวข้อที่แสดงบนหน้า Login
-                </span>
-                <input
-                  value={title}
-                  onChange={(event) =>
-                    setTitle(event.target.value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  ข้อความแจ้งผู้ใช้งาน
-                </span>
-                <textarea
-                  value={message}
-                  onChange={(event) => {
-                    setMessage(event.target.value);
-                    onMessageChange(event.target.value);
-                  }}
-                  className="mt-2 min-h-[125px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-
-              <div>
-                <div className="text-xs font-medium text-slate-600">
-                  ระดับการแจ้งเตือน
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    ["planned", "Planned"],
-                    ["important", "Important"],
-                    ["emergency", "Emergency"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() =>
-                        setSeverity(
-                          value as MaintenanceSeverity
-                        )
-                      }
-                      className={`rounded-xl border px-3 py-2.5 text-xs font-medium ${
-                        severity === value
-                          ? value === "emergency"
-                            ? "border-rose-300 bg-rose-50 text-rose-700"
-                            : value === "important"
-                              ? "border-amber-300 bg-amber-50 text-amber-700"
-                              : "border-violet-300 bg-violet-50 text-violet-700"
-                          : "border-slate-200 bg-white text-slate-500"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="text-lg font-semibold text-slate-950">
-              กำหนดวันและเวลา
-            </div>
-            <div className="mt-1 text-sm text-slate-500">
-              ตั้งให้เริ่มทันทีหรือเริ่มในอนาคต และกำหนดเวลาเปิดระบบกลับ
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setStartMode("now")}
-                className={`rounded-2xl border px-4 py-3 text-left ${
-                  startMode === "now"
-                    ? "border-violet-300 bg-violet-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  เปิด Maintenance ทันที
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  มีผลหลังยืนยัน
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStartMode("scheduled")}
-                className={`rounded-2xl border px-4 py-3 text-left ${
-                  startMode === "scheduled"
-                    ? "border-violet-300 bg-violet-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  กำหนดเวลาเริ่ม
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  ระบบเริ่มตามเวลาที่ตั้งไว้
-                </div>
-              </button>
-            </div>
-
-            {startMode === "scheduled" ? (
-              <label className="mt-4 block">
-                <span className="text-xs font-medium text-slate-600">
-                  วันและเวลาเริ่ม Maintenance
-                </span>
-                <DateTime24Input
-                  value={scheduledStartAt}
-                  onValueChange={(value) =>
-                    setScheduledStartAt(value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-            ) : null}
-
-            <label className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <div>
-                <div className="text-sm font-semibold text-slate-900">
-                  เปิดระบบกลับอัตโนมัติ
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  เมื่อถึงเวลาที่กำหนด ระบบจะเปลี่ยนสถานะเป็นเปิดใช้งาน
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={autoOpenEnabled}
-                onChange={(event) =>
-                  setAutoOpenEnabled(event.target.checked)
-                }
-                className="h-5 w-5 accent-violet-600"
-              />
-            </label>
-
-            {autoOpenEnabled ? (
-              <>
-                <label className="mt-4 block">
-                  <span className="text-xs font-medium text-slate-600">
-                    วันและเวลาเปิดระบบกลับ
-                  </span>
-                  <DateTime24Input
-                    value={scheduledEndAt}
-                    onValueChange={(value) =>
-                      setScheduledEndAt(value)
-                    }
-                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                  />
-                </label>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {[
-                    [15, "15 นาที"],
-                    [30, "30 นาที"],
-                    [60, "1 ชั่วโมง"],
-                    [120, "2 ชั่วโมง"],
-                    [240, "4 ชั่วโมง"],
-                  ].map(([minutes, label]) => (
-                    <button
-                      key={String(minutes)}
-                      type="button"
-                      onClick={() =>
-                        setQuickDuration(Number(minutes))
-                      }
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-violet-300 hover:text-violet-700"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-
-            <div className="mt-5 rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm leading-6 text-violet-800">
-              {startMode === "scheduled"
-                ? `ระบบจะเริ่ม Maintenance วันที่ ${formatThaiDateTime(
-                    scheduledStartAt
-                  )}`
-                : "ระบบจะเริ่ม Maintenance ทันทีหลังยืนยัน"}
-              {autoOpenEnabled
-                ? ` และเปิดกลับอัตโนมัติวันที่ ${formatThaiDateTime(
-                    scheduledEndAt
-                  )}`
-                : " และต้องเปิดระบบกลับด้วยตนเอง"}
-            </div>
-          </section>
-        </div>
-
-        <div className="space-y-5">
-          <section
-            className={`overflow-hidden rounded-[28px] border bg-gradient-to-br ${severityStyles.border} ${severityStyles.panel} shadow-sm`}
-          >
-            <div className={`h-1.5 ${severityStyles.icon}`} />
-            <div className="p-5">
-              <div className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                Login Preview
-              </div>
-
-              <div className="mt-4 flex items-start gap-4">
-                <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl text-white shadow-lg ${severityStyles.icon}`}>
-                  !
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${severityStyles.badge}`}>
-                    {selectedTemplate?.name || "Maintenance"}
-                  </div>
-                  <div className="mt-2 text-xl font-semibold text-slate-950">
-                    {title || "ระบบอยู่ระหว่างการปรับปรุง"}
-                  </div>
-                  <div className="mt-2 text-sm leading-6 text-slate-600">
-                    {message || "ข้อความแจ้งผู้ใช้งานจะแสดงตรงนี้"}
-                  </div>
-                </div>
-              </div>
-
-              {autoOpenEnabled ? (
-                <div className="mt-5 rounded-2xl border border-white/80 bg-white/80 p-4">
-                  <div className="text-xs text-slate-500">
-                    ระบบจะเปิดให้ใช้งานอีกครั้ง
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-slate-950">
-                    {formatThaiDateTime(scheduledEndAt)}
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-4 gap-2">
-                    {[
-                      ["วัน", previewDays],
-                      ["ชั่วโมง", previewHours],
-                      ["นาที", previewMinutes],
-                      ["วินาที", previewSecondsOnly],
-                    ].map(([label, value]) => (
-                      <div
-                        key={String(label)}
-                        className="rounded-xl border border-slate-200 bg-white px-2 py-3 text-center"
-                      >
-                        <div className="text-lg font-semibold text-slate-950">
-                          {String(value).padStart(2, "0")}
-                        </div>
-                        <div className="mt-1 text-[10px] text-slate-500">
-                          {label}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-4 rounded-xl bg-white/70 px-3 py-2 text-xs text-slate-500">
-                เจ้าของระบบและ Role ที่มีสิทธิ์ Manage Maintenance ยัง Login และใช้งานได้
-              </div>
-            </div>
-          </section>
-
-          <section className="sticky top-5 rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="text-lg font-semibold text-slate-950">
-              ตรวจสอบก่อนดำเนินการ
-            </div>
-            <div className="mt-3 space-y-3 text-sm text-slate-600">
-              <div className="flex justify-between gap-4">
-                <span>สาเหตุ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {selectedTemplate?.name || "-"}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span>เริ่ม</span>
-                <span className="text-right font-medium text-slate-900">
-                  {startMode === "now"
-                    ? "ทันที"
-                    : formatThaiDateTime(scheduledStartAt)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span>เปิดกลับ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {autoOpenEnabled
-                    ? formatThaiDateTime(scheduledEndAt)
-                    : "เปิดด้วยตนเอง"}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (validateBeforeSave()) setConfirmOpen(true);
-              }}
-              className="mt-5 w-full rounded-2xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-5 py-3.5 text-sm font-medium text-white shadow-[0_14px_30px_rgba(109,40,217,0.22)] disabled:opacity-50"
-            >
-              {startMode === "scheduled"
-                ? "ตั้งเวลา Maintenance"
-                : "เปิด Maintenance"}
-            </button>
-          </section>
-        </div>
-      </div>
-
-      {templateDrawerOpen ? (
-        <div className="fixed inset-0 z-[230] flex justify-end bg-slate-950/35 backdrop-blur-sm">
-          <button
-            type="button"
-            aria-label="ปิด"
-            onClick={() => setTemplateDrawerOpen(false)}
-            className="absolute inset-0"
-          />
-          <div className="relative h-full w-full max-w-xl overflow-y-auto bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-2xl font-semibold text-slate-950">
-                  Maintenance Reasons
-                </div>
-                <div className="mt-1 text-sm text-slate-500">
-                  สร้างและจัดการสาเหตุไว้ใช้ในครั้งต่อไป
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTemplateDrawerOpen(false)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-500"
-              >
-                ปิด
-              </button>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
-              <div className="text-sm font-semibold text-slate-900">
-                เพิ่มสาเหตุใหม่
-              </div>
-              <div className="mt-4 grid gap-3">
-                <input
-                  value={newTemplateName}
-                  onChange={(event) =>
-                    setNewTemplateName(event.target.value)
-                  }
-                  placeholder="ชื่อสาเหตุ"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <input
-                  value={newTemplateTitle}
-                  onChange={(event) =>
-                    setNewTemplateTitle(event.target.value)
-                  }
-                  placeholder="หัวข้อบนหน้า Login"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <textarea
-                  value={newTemplateMessage}
-                  onChange={(event) =>
-                    setNewTemplateMessage(event.target.value)
-                  }
-                  placeholder="ข้อความเริ่มต้น"
-                  className="min-h-[100px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <select
-                  value={newTemplateSeverity}
-                  onChange={(event) =>
-                    setNewTemplateSeverity(
-                      event.target.value as MaintenanceSeverity
-                    )
-                  }
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                >
-                  <option value="planned">Planned</option>
-                  <option value="important">Important</option>
-                  <option value="emergency">Emergency</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void createTemplate()}
-                  className="rounded-xl bg-violet-700 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  บันทึกสาเหตุใหม่
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              {templates.map((template) => (
-                <div
-                  key={template.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-slate-900">
-                        {template.name}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {template.title}
-                      </div>
-                      <div className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">
-                        {template.message}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void removeTemplate(template.id)
-                      }
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 disabled:opacity-50"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {confirmOpen ? (
-        <div className="fixed inset-0 z-[240] flex items-center justify-center bg-slate-950/45 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="text-xl font-semibold text-slate-950">
-              ยืนยันการตั้งค่า Maintenance
-            </div>
-            <div className="mt-2 text-sm leading-6 text-slate-500">
-              กรุณาตรวจสอบสาเหตุ วันและเวลาให้ถูกต้องก่อนดำเนินการ
-            </div>
-
-            <div className="mt-5 space-y-3 rounded-2xl bg-slate-50 p-4 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">สาเหตุ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {selectedTemplate?.name}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">เริ่ม</span>
-                <span className="text-right font-medium text-slate-900">
-                  {startMode === "now"
-                    ? "ทันที"
-                    : formatThaiDateTime(scheduledStartAt)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">เปิดกลับ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {autoOpenEnabled
-                    ? formatThaiDateTime(scheduledEndAt)
-                    : "เปิดด้วยตนเอง"}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmOpen(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void commitMaintenance()}
-                className="rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-              >
-                ยืนยัน
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <div hidden={view!=="templates"}><section className="mv4-card"><div className="mv4-card-head"><h2>Reason Templates {help("สาเหตุและข้อความที่บันทึกไว้สำหรับการปิดระบบครั้งต่อไป")}</h2>{button("Add Template","เพิ่มสาเหตุและข้อความสำเร็จรูป",()=>setTemplateDrawerOpen(true),"mv4-primary",busy)}</div>
+        {templates.map(t=><div className="mv4-template" key={t.id}><div><h3>{t.name} <span className="mv4-tag">{t.severity}</span></h3><strong>{t.title}</strong><p>{t.message}</p></div><div className="mv4-actions">{button("Use Template","นำสาเหตุนี้ไปใช้ในการตั้งค่าปิดระบบ",()=>{applyTemplate(t.id);setView("maintenance")},"",busy||locked||!t.active)}{button("Delete Template","ลบสาเหตุที่บันทึกไว้",()=>setDeleteId(t.id),"mv4-danger",busy)}</div></div>)}
+        {!templates.length&&<p>No templates</p>}
+      </section></div>
+      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={controlState.lastCancelledStartAt}/></div>
+      <div hidden={view!=="cloud"} className="mv4-integrated"><SparksCloudStatus adminAccess={true}/></div>
+      {templateDrawerOpen&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy)setTemplateDrawerOpen(false)}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Add Template"><div className="mv4-card-head"><h2>Add Template</h2></div><label>Reason Name *<input autoFocus value={newTemplateName} onChange={e=>setNewTemplateName(e.target.value)}/></label><label>Login Title<input value={newTemplateTitle} onChange={e=>setNewTemplateTitle(e.target.value)}/></label><label>User Message *<textarea value={newTemplateMessage} onChange={e=>setNewTemplateMessage(e.target.value)}/></label><label>Severity<select value={newTemplateSeverity} onChange={e=>setNewTemplateSeverity(e.target.value as MaintenanceSeverity)}><option value="planned">Planned</option><option value="important">Important</option><option value="emergency">Emergency</option></select></label><div className="mv4-actions">{button("Cancel","ปิดโดยไม่บันทึก",()=>setTemplateDrawerOpen(false),"",busy)}{button("Save Template","บันทึกสาเหตุสำหรับใช้ครั้งต่อไป",()=>void createTemplate(),"mv4-primary",busy||!newTemplateName.trim()||!newTemplateMessage.trim())}</div></section></div>}
+      {(confirmOpen||confirmAction||deleteId)&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy){setConfirmOpen(false);setConfirmAction(null);setDeleteId("")}}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Confirm action"><h2>{deleteId?"Delete Template":confirmAction==="restore"?"Restore Access":confirmAction==="cancel"?"Cancel Schedule":startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance"}</h2><p>{deleteId?"ยืนยันลบสาเหตุที่เลือก":confirmAction==="restore"?"เปิดให้ผู้ใช้งานกลับเข้าใช้งานได้ทันที":confirmAction==="cancel"?"ยกเลิกกำหนดการที่ยังไม่เริ่ม ระบบจะยังเปิดใช้งานตามปกติ": "ตรวจสอบก่อนยืนยันการปิดระบบจริง"}</p>
+      {confirmOpen&&<div className="mv4-notice">{[["Reason",selectedTemplate?.name||"—"],["Start",startMode==="now"?"Immediately":formatThaiDateTime(scheduledStartAt)],["Restore",autoOpenEnabled?formatThaiDateTime(scheduledEndAt):"Manual restore"]].map(([label,value])=><div key={label} className="mv4-review-row"><span>{label}</span><strong>{value}</strong></div>)}</div>}
+      <div className="mv4-actions">{button("Cancel","กลับโดยไม่ดำเนินการ",()=>{setConfirmOpen(false);setConfirmAction(null);setDeleteId("")},"",busy)}{button("Confirm","ยืนยันการดำเนินการกับระบบจริง",()=>{if(deleteId){void removeTemplate(deleteId).then(()=>setDeleteId(""))}else if(confirmAction==="restore"){void turnOffMaintenance().then(()=>setConfirmAction(null))}else if(confirmAction==="cancel"){void cancelMaintenanceSchedule().then(()=>setConfirmAction(null))}else void commitMaintenance()},"mv4-primary",busy)}</div></section></div>}
     </div>
   );
+}
+
+function MaintenanceHelp({description}:{description:string}){
+  const [open,setOpen]=useState(false);
+  return <span className="mv4-help"><button type="button" className="mv4-info" aria-label={description} aria-expanded={open} title={description} onClick={e=>{e.preventDefault();e.stopPropagation();setOpen(v=>!v)}} onBlur={()=>setOpen(false)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false)}}>i</button>{open&&<span role="tooltip" className="mv4-tip">{description}</span>}</span>;
 }
 function AdminPrimaryTabButton({
   active,

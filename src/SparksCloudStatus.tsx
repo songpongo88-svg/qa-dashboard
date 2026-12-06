@@ -71,7 +71,7 @@ export default function SparksCloudStatus({adminAccess=false}:{adminAccess?:bool
       <div className="qa-sparks-cloud-heading-side">
         <span className="qa-sparks-cloud-phase">{phase}</span>
         <button className="qa-sparks-cloud-refresh" type="button" disabled={loading}
-          onClick={()=>void refresh()} aria-label="ตรวจสอบสถานะ Cloud ใหม่" title="ตรวจสอบสถานะ Cloud ใหม่">↻</button>
+          onClick={()=>void refresh()} aria-label="Refresh Status" title="ตรวจสอบสถานะ Cloud ใหม่">{adminAccess?"Refresh Status":"↻"}</button>
       </div>
     </div>
     <div className="qa-sparks-cloud-providers">
@@ -98,7 +98,7 @@ export default function SparksCloudStatus({adminAccess=false}:{adminAccess?:bool
     {error?<p role="status" className="qa-sparks-cloud-warning">ยังตรวจสอบฐานข้อมูลที่ใช้งานจริงไม่ได้ กรุณากด ↻ อีกครั้ง</p>:null}
 
     {adminAccess && report?<details className="qa-sparks-cloud-detail">
-      <summary>รายละเอียดการย้ายระบบ <span>{safeCompleted?"เสร็จแล้ว":`${completeCount}/${report.migrationChecks.length} ขั้นตอนที่ตรวจผ่าน`}</span></summary>
+      <summary title="ดูรายละเอียดการย้ายระบบ">Migration Details <span>{safeCompleted?"เสร็จแล้ว":`${completeCount}/${report.migrationChecks.length} ขั้นตอนที่ตรวจผ่าน`}</span></summary>
       <p className="qa-sparks-cloud-snapshot">
         สำเนาข้อมูลที่ตรวจสอบเมื่อ {report.reviewedSnapshot.asOf.split("-").reverse().join("/")}:
         {" "}{report.reviewedSnapshot.documents.toLocaleString("en-US")} Documents
@@ -114,7 +114,7 @@ export default function SparksCloudStatus({adminAccess=false}:{adminAccess?:bool
         <ul>{report.changeLog.map(item=><li key={item}>{item}</li>)}</ul>
       </div>
       <a className="qa-sparks-cloud-pr" href={safeCompleted?"https://github.com/songpongo88-svg/qa-dashboard/tree/main/migration/sparks-only":"https://github.com/songpongo88-svg/qa-dashboard/pull/195"} target="_blank" rel="noopener noreferrer">
-        {safeCompleted?"ดูรายละเอียดการย้ายระบบและผลตรวจสอบ":"ดูรายการแก้ไขและงานที่ยังค้างบน GitHub"}
+        {safeCompleted?"View Migration Report":"View GitHub Changes"}
       </a>
       <p className="qa-sparks-cloud-warning-note">
         {safeCompleted?"ระบบยืนยันการสลับฐานข้อมูล Production แล้ว":
