@@ -1500,6 +1500,17 @@ const RUBRICS: RubricVersion[] = [
   AUGUST_2026_RUBRIC,
   OCTOBER_2026_RUBRIC,
 ];
+// Display metadata uses the exact same Rubrics page registry, including historical versions.
+export const DASHBOARD_RUBRIC_REFERENCES = RUBRICS.map(rubric => ({
+  key: rubric.key,
+  code: RUBRIC_SHARE_CODES[rubric.key],
+  name: rubric.label,
+  from: rubric.effectiveFrom,
+  to: rubric.effectiveTo,
+  sections: rubric.sections.length,
+  topics: rubric.sections.reduce((sum, section) => sum + section.topics.length, 0),
+  total: rubric.totalScore,
+}));
 // Build from the same version and reference rows that power the visible Rubrics page.
 export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
   const rubric = RUBRICS.find(item => item.key === key);

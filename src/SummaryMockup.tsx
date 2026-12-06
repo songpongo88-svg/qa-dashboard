@@ -1,3 +1,4 @@
+import { DashboardRubricReference } from "./DashboardRubricReference";
 import { loadCanonicalReportData, type CanonicalReportCase, type CanonicalReportData } from "./DashboardMockup";
 import { buildReportWorkbook } from "./ReportCenterMockup";
 import { exportCorporateReport } from "./corporateQaReportXlsx";
@@ -54,6 +55,7 @@ type Topic = {
 };
 
 type CaseItem = AppealScoreState & {
+  qaScheme?: string;
   key: string;
   evaluationKey: string;
   agent: string;
@@ -2778,6 +2780,7 @@ function AnalyticsOverviewV89({
       data-kpi-status-average-v91="true"
       className="space-y-5"
     >
+      <DashboardRubricReference cases={cases} monthKeys={periodKeys} />
       {!hideSummaryCards ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {displayedMetricItems.map(
           (item) => (
@@ -3672,6 +3675,7 @@ export default function SummaryMockup({
             return {
               key: evaluationKey,
               evaluationKey,
+              qaScheme: record.qaScheme,
               agent: toTitleCaseName(record.agentName || record.targetDisplayName || ""),
               auditDate: validAuditDate ? formatAuditDate(validAuditDate) : "-",
               auditDateObj: validAuditDate,

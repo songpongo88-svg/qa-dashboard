@@ -1,3 +1,5 @@
+import "./qaDashboardPreviewV3.css";
+import { DashboardCaseRubric, DashboardRubricReference } from "./DashboardRubricReference";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
@@ -5118,6 +5120,7 @@ function CaseDetailContent({
                   {appealRequestExists || caseItem.appealStatus || caseItem.appealAdditionalActive ? <CaseAppealStatusBadge status={caseItem.appealStatus} additional={caseItem.appealAdditionalActive} /> : null}
                 </div>
                 <div className="mt-2 text-[11px] text-slate-500">{caseItem.weekLabel || "-"}</div>
+                <DashboardCaseRubric caseItem={caseItem} />
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end" role="group" aria-label="การทำรายการของเคส">
                 {caseItem.caseUrl ? <CaseHeaderAction label="Open Case" tooltip="เปิดเคสในระบบต้นทาง" icon="open" tone="emerald" href={caseItem.caseUrl} /> : null}
@@ -8507,6 +8510,7 @@ export default function DashboardMockup({
                   </div>
 
                   <div id="qa-dashboard-announcement-ticker" className="empty:hidden" />
+                  {!(canViewAnalytics && analyticsContent) && <DashboardRubricReference cases={dashboardCases} monthKeys={[selectedMonthKey]} />}
 
                   {canViewAnalytics && analyticsContent ? (
                     <section
@@ -9350,6 +9354,7 @@ export default function DashboardMockup({
                                   <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${hasAppealChange ? "bg-sky-500" : scorePassed ? "bg-emerald-500" : "bg-rose-500"}`} />
                                   <span data-case-record-column="case-id" className="min-w-0 cursor-text select-text">
                                     <span className="block font-bold text-slate-950">{item.caseId}</span>
+                                    <DashboardCaseRubric caseItem={item} compact />
                                     {isSelected ? <span className="mt-1 block text-[9px] font-bold text-violet-700">Selected case</span> : hasAppealChange ? <span className="mt-1 block text-[9px] font-bold text-sky-700">Appeal updated</span> : null}
                                   </span>
                                   <span data-case-record-column="case-date" className="cursor-text select-text pl-1 text-center font-medium text-slate-700">{item.caseDate || item.auditDate || "-"}</span>
@@ -9395,6 +9400,7 @@ export default function DashboardMockup({
                                 <div className="min-w-0">
                                   <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-violet-700">Selected Case</div>
                                   <div className="mt-1 truncate text-xl font-bold text-slate-950">{activeSelectedCase.caseId}</div>
+                                  <DashboardCaseRubric caseItem={activeSelectedCase} />
                                   <SelectedCaseAppealCountdownV64 caseItem={activeSelectedCase} readOnly={readOnlyRecovery} />
                                   {isTestCaseEvaluation(activeSelectedCase) ? <TestCaseBadge /> : null}
                                 </div>
