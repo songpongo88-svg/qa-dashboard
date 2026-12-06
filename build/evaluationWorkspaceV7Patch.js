@@ -84,6 +84,40 @@ export function evaluationWorkspaceV7Patch(){
  if (!s.includes('className="qa-evaluation-toolbar')) throw Error("Evaluation V7 missing toolbar");
  s=s.replace('className="qa-evaluation-toolbar','className="qa-evaluation-toolbar qev7-toolbar');
 
+ s=exactV7Shell(s);
  return {code:s,map:null};
  }};
+}
+
+function exactV7Shell(s){
+ const rep=(a,b)=>{if(!s.includes(a))throw Error("V7 shell missing "+a.slice(0,90));s=s.replace(a,b)};
+ rep('  const [stickyNoteOpen, setStickyNoteOpen] = useState(false);','  const [stickyNoteOpen, setStickyNoteOpen] = useState(false);\n  const [qev7LockOpen,setQev7LockOpen] = useState(false);');
+ const hero=/<PageHero\s+eyebrow="QA Work"\s+title="New Evaluation"[\s\S]*?\/>/;
+ if(!hero.test(s))throw Error("V7 original hero missing");s=s.replace(hero,"");
+ const ws=s.indexOf('<div className="qev7-workspace '),top=s.indexOf('<div className="qev7-top ',ws),wsEnd=s.indexOf(">",ws)+1;
+ if(ws<0||top<0)throw Error("V7 workspace boundary");
+ const lock=s.slice(wsEnd,top).trim();
+ if(!lock.includes("inspectEditLocks")||!lock.includes("releaseOwnEditLock"))throw Error("V7 lock controls missing");
+ const dialog=lock.replace('{currentUser?.role === "Quality Assurance" ? (','{qev7LockOpen && currentUser?.role === "Quality Assurance" ? (').replace('<section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">','<div className="qev7-lock-overlay" onKeyDown={e=>{if(e.key==="Escape"&&!editLockBusy)setQev7LockOpen(false)}}><section role="dialog" aria-modal="true" aria-label="Edit Lock Recovery" className="qev7-lock-dialog rounded-2xl border border-slate-200 bg-white p-4 text-sm"><div className="qev7-lock-close"><button autoFocus type="button" disabled={editLockBusy} onClick={()=>setQev7LockOpen(false)} title="ปิดหน้าต่าง">Close</button></div>').replace('</section>','</section></div>');
+ if(!dialog.includes("qev7-lock-dialog")||!dialog.includes("qev7LockOpen &&"))throw Error("V7 lock dialog failed");
+ const actionsStart=s.indexOf('<div className="qev7-actions ',top),end=s.indexOf('{workspaceView === "drafts" ? (',actionsStart);
+ if(actionsStart<0||end<0)throw Error("V7 actions boundary");
+ let actions=s.slice(actionsStart,end);
+ function take(handler){const pos=actions.indexOf(handler);if(pos<0)throw Error("V7 nav missing "+handler);const start=actions.lastIndexOf('<span title',pos),close=actions.indexOf('</button>',pos),finish=actions.indexOf('</span>',close)+7;if(start<0||close<0||finish<7)throw Error("V7 nav wrapper");const markup=actions.slice(start,finish);actions=actions.slice(0,start)+actions.slice(finish);return markup}
+ const queue=take('onClick={openDraftQueue}'),history=take('setWorkspaceView("history")'),report=take('setWorkspaceView("report")');
+ const nav=[queue,history,report].join("\n").replace(/<svg\b[\s\S]*?<\/svg>/g,"").replace(/>\s*History\s*<\/button>/,'>Evaluation History</button>');
+ const header=`<header className="qev7-hero"><div><div className="qev7-brand"><span className="qev7-brand-mark">QA</span><span>Robinhood QA</span></div><div className="qev7-eyebrow">Robinhood QA · QA Work</div><h1>New Evaluation</h1><div className="qev7-small">QA Evaluation Form</div></div><div className="qev7-period"><div className="qev7-eyebrow">QA Rubric Active Period</div><strong>{activeRubric.code}</strong><div className="qev7-small">{rubricPeriod}</div></div></header>
+ <nav className="qev7-nav" aria-label="Evaluation workspace">${nav}{currentUser?.role==="Quality Assurance" ? <button type="button" className="qev7-lock-button" disabled={editLockBusy||submitInProgress} title="ตรวจสอบ Edit Lock ของบัญชีตนเอง" onClick={()=>{setQev7LockOpen(true);void inspectEditLocks()}}>Edit Lock Recovery</button>:null}</nav>
+ ${dialog}
+ <div className="qev7-top"><div className="qev7-top-main"><div><div className="qev7-title-row"><h2>{noCaseForMonth?"No Case · "+selectedMonthKey:caseId||"New QA Evaluation"}</h2><span className="qev7-status-chip">{evaluationStatusLabel(evaluationStatus,Boolean(activeSubmittedRecordId),Boolean(selectedAgentOption)&&!draftSavedAt)}</span></div><div className="qev7-small">Evaluator: {evaluatorName} · {formatDisplayTimestamp(draftSavedAt,"Not saved")} · {formatDisplayTimestamp(evaluationSubmittedAt,"Not submitted")}</div></div><div className="qev7-top-metrics"><span title="ความคืบหน้าของแบบประเมิน">Completion {completionPct}%</span><span title="คะแนนชั่วคราว">Draft Score {criticalError?0:finalScore}/{activeRubric.totalScore}</span></div></div>
+ {activeSubmittedRecordId ? <div className="qev7-edit-notice">กำลังแก้ไขเคส {caseId||"—"} · Save Changes / Cancel Edit</div> : null}
+ `;
+ s=s.slice(0,wsEnd)+header+actions+s.slice(end);
+ rep('<span className="qev7-tile-title">{group.title}</span>','<span className="qev7-tile-title"><span className="qev7-tile-no">{index+1}</span>{group.title.replace(/^\\d+\\.\\s*/,"")}</span>');
+ rep('<div className="space-y-4 p-5">\n                <div>','<div className="qev7-score-details space-y-4 p-5">\n                <div>');
+ const scoreAnchor='                {noCaseForMonth ? (\n                  <div className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-xs font-bold leading-5 text-violet-900">';
+ rep(scoreAnchor,`                {!noCaseForMonth && <div className="qev7-breakdown">{workspaceGroupsV7.map(group=>{const items=topics.filter(topic=>topic.group===group.key);const selected=items.some(topic=>scoreOf(topic)!==null);const max=items.reduce((sum,topic)=>sum+topic.max,0);const total=items.reduce((sum,topic)=>sum+Number(scoreOf(topic)||0),0);return <div key={group.key}><span>{group.title}</span><strong>{selected?total:"—"}/{max}</strong></div>})}</div>}
+${scoreAnchor}`);
+ rep('className="qev7-topic-head"','className="qev7-topic-head" hidden');
+ return s;
 }

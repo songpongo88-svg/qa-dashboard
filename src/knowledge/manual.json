@@ -749,7 +749,7 @@
       "steps": [
         {
           "title": "เปิด Evaluate",
-          "body": "เปิด New Evaluation ตรวจ Agent วันที่เคส Case ID และข้อมูลจริง Rubric Selected อยู่เหนือ Agent Full Name จอใหญ่แสดงข้อมูลเคส/หลักฐานด้านซ้าย Evaluation Rubric ตรงกลาง และ Live Score ด้านขวา แต่ละคอลัมน์เลื่อนภายในได้อย่างอิสระ เมื่อพื้นที่แคบระบบเรียงตามแนวตั้ง"
+          "body": "เปิด New Evaluation ตรวจ Agent วันที่เคส Case ID และข้อมูลจริง Rubric Selected อยู่เหนือ Agent Full Name จอใหญ่แสดงข้อมูลเคส/หลักฐานด้านซ้าย Evaluation Rubric ตรงกลาง และ Live Score ด้านขวา แต่ละคอลัมน์เลื่อนภายในได้อย่างอิสระ เมื่อพื้นที่แคบระบบเรียงตามแนวตั้ง แถบนำทางใต้ Header V7 มี Draft Queue, Evaluation History, Export Report และ Edit Lock Recovery (เฉพาะ QA) ส่วน Save Draft, Clear All/Cancel Edit และ Submit Evaluation/Save Changes อยู่ในแถบสถานะ New QA Evaluation แยกกัน"
         },
         {
           "title": "เลือกเกณฑ์และตรวจหลักฐาน",
