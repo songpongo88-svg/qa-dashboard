@@ -79,9 +79,10 @@ export function evaluationWorkspaceV7Patch(){
  // Compact the original prebuild action bar; keep every action and existing guards.
  s=replace(s,'<div className="overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.07)]">','<div className="qev7-top overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-[0_14px_38px_rgba(15,23,42,0.07)]">');
  s=replace(s,'<div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">','<div className="qev7-actions flex flex-wrap items-center gap-2">');
- s=replace(s,'<div className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Workspace Actions</div>','');
+ s=s.replace(/<div\b[^>]*>\s*Workspace Actions\s*<\/div>/,'');
  // The toolbar keeps the actual selection/formatting logic, including the active editor.
- s=replace(s,'<RichTextToolbar className="qa-evaluation-toolbar mb-5" />','<RichTextToolbar className="qa-evaluation-toolbar qev7-toolbar mb-5" />');
+ if (!s.includes('className="qa-evaluation-toolbar')) throw Error("Evaluation V7 missing toolbar");
+ s=s.replace('className="qa-evaluation-toolbar','className="qa-evaluation-toolbar qev7-toolbar');
 
  return {code:s,map:null};
  }};
