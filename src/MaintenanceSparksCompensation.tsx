@@ -120,7 +120,7 @@ export default function MaintenanceSparksCompensation({
       <p role="alert" className="text-sm text-amber-800">
         กรุณายืนยันบัญชี QA Sparks เจ้าของระบบก่อนลงทะเบียนช่วง Maintenance เพื่อใช้ชดเชยอัตโนมัติ
       </p>
-      <SparksEmailAuth maintenanceUI username="songpon" onVerified={actor=>{
+      <SparksEmailAuth username="songpon" maintenanceUI onVerified={actor=>{
         if(actor.username.toLowerCase()==="songpon"&&actor.role==="Quality Assurance"){setVerified(true);void refresh()}
       }}/>
     </div>:<>

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-06T14:00:00.000Z",
-  "reason": "Reviewed Maintenance V4 navigation, status-dependent controls, confirmation, templates, compensation and cloud controls against the existing source; updated System Setup instructions. Website font stack changed, document export fonts unchanged. Build and authenticated UI checks pending.",
+  "reason": "Reviewed Maintenance V4 navigation, status-dependent controls, confirmation, templates, compensation and cloud controls against the existing source; updated System Setup instructions. Website font stack changed, document export fonts unchanged. Build and authenticated UI checks pending. Restored owner-auth JSX attribute order required by the existing compensation regression test.",
   "contentChanged": true,
   "reviewedChapters": [
     "system-setup"
@@ -592,7 +592,7 @@
     "src/LoadingMascot.tsx": "c920eea95f88833b17d5a4f430915c38752956f9361c02bc337f5fc43ce9cb1f",
     "src/LotteryTicketInventory.tsx": "7556aab1d9de2ba901e0daaf1b2a997acd8afee93c4b4159e33f603f62ed98f0",
     "src/MaintenanceRuntime.tsx": "3fcc32c3c7bd9220b07f83b98e842b2d7432e2efe4897319d0bf4c805bbd85ee",
-    "src/MaintenanceSparksCompensation.tsx": "4e4aec12cf64b95955529f58ab26cab9fda96eeddd6e09c17423793134a2b469",
+    "src/MaintenanceSparksCompensation.tsx": "4129c39a3c080377532a8674739d0e1cb894883fb05775f0e81c913acb0a2a43",
     "src/MiningBoostArt.tsx": "47bba06fb9dff541a47b7041e5783cfd01b02cee3e632ba2d5906396a6366fac",
     "src/MiningBoostCard.tsx": "3477ab2f3cfb2da0cce331219da759ea8f4d94d8180c04e0e30bbcf7d6c32f9a",
     "src/MonthlyCoachingWorkspace.tsx": "c9c72274ea01d2d42b82a192e9b3596c071a94f87dfd1acf24538cb42d58d36b",
