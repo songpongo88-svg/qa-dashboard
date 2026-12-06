@@ -85,6 +85,7 @@ export function evaluationWorkspaceV7Patch(){
  s=s.replace('className="qa-evaluation-toolbar','className="qa-evaluation-toolbar qev7-toolbar');
 
  s=exactV7Shell(s);
+ s=removeDuplicateTagWarnings(s);
  return {code:s,map:null};
  }};
 }
@@ -119,5 +120,14 @@ function exactV7Shell(s){
  rep(scoreAnchor,`                {!noCaseForMonth && <div className="qev7-breakdown">{workspaceGroupsV7.map(group=>{const items=topics.filter(topic=>topic.group===group.key);const selected=items.some(topic=>scoreOf(topic)!==null);const max=items.reduce((sum,topic)=>sum+topic.max,0);const total=items.reduce((sum,topic)=>sum+Number(scoreOf(topic)||0),0);return <div key={group.key}><span>{group.title}</span><strong>{selected?total:"—"}/{max}</strong></div>})}</div>}
 ${scoreAnchor}`);
  rep('className="qev7-topic-head"','className="qev7-topic-head" hidden');
+ return s;
+}
+
+function removeDuplicateTagWarnings(s){
+ const patterns=[
+ /\{missingIssueTagTopics\.length\s*\?\s*<p\b[^>]*>กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: \{missingIssueTagText\} · ยังสามารถบันทึก Draft ได้<\/p>\s*:\s*null\}/g,
+ /\{issueTagMissing\s*\?\s*<p\b[^>]*>กรุณาเลือก Tag อย่างน้อย 1 รายการ เนื่องจาก Topic นี้ได้รับคะแนนไม่เต็ม<\/p>\s*:\s*null\}/g
+ ];
+ for(const pattern of patterns){const hits=s.match(pattern);if(!hits||hits.length!==1)throw Error("V7 duplicate tag warning anchor missing or ambiguous");s=s.replace(pattern,"");}
  return s;
 }
