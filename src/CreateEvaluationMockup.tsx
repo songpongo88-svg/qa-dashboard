@@ -74,6 +74,11 @@ import { uploadEvidenceFileToDrive } from "./googleDriveUpload";
 import { callLogsForDraft, callLogsForSubmit, restoreDraftCallLogs, type DraftCallLog, type EditableCallLog } from "./callRecordingState";
 // process-library-v65
 
+export function requiresEvaluationIssueTag(score: number | null | undefined, max: number, issueTags?: string[]): boolean {
+  return typeof score === "number" && Number.isFinite(score) && score < max &&
+    !(issueTags || []).some((tag) => typeof tag === "string" && tag.trim().length > 0);
+}
+
 type TopicState = {
   score: number | null;
   reason: string;
@@ -1376,6 +1381,10 @@ export default function CreateEvaluationMockup({
     [auditDate, noCaseForMonth, topicState, topics]
   );
   const missingScoreText = missingScoreTopics.map((topic) => topic.code).join(", ");
+  const missingIssueTagTopics = noCaseForMonth ? [] : topics.filter((topic) =>
+    requiresEvaluationIssueTag(scoreOf(topic), topic.max, topicState[topic.code]?.issueTags)
+  );
+  const missingIssueTagText = missingIssueTagTopics.map((topic) => topic.code).join(", ");
   const completedTopics = useMemo(
     () => noCaseForMonth
       ? 0
@@ -1828,6 +1837,11 @@ export default function CreateEvaluationMockup({
       return;
     }
 
+    if (missingIssueTagTopics.length) {
+      setDraftMessage(`กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: ${missingIssueTagText}`);
+      return;
+    }
+
     const normalizedSubmitCaseId = normalizeCaseId(caseId);
     if (!noCaseForMonth && !normalizedSubmitCaseId) {
       setDraftMessage("Please enter Case ID before submitting the evaluation.");
@@ -2004,6 +2018,14 @@ export default function CreateEvaluationMockup({
     if (!submitPreview || submitInProgress) return;
     if (!validateAssessmentImages()) return;
     const { record, draftId } = submitPreview;
+    const missingTags = record.evaluationType === "no_case_month" ? [] : record.topics.filter((topic) =>
+      requiresEvaluationIssueTag(topic.score, topic.max, topic.issueTags)
+    );
+    if (missingTags.length) {
+      setSubmitPreview(null);
+      setDraftMessage(`กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: ${missingTags.map((topic) => topic.code).join(", ")}`);
+      return;
+    }
     setSubmitInProgress(true);
     setDraftMessage("Submitting evaluation. Please wait...");
 
@@ -3322,7 +3344,8 @@ export default function CreateEvaluationMockup({
                 <button
                   type="button"
                   onClick={submitEvaluation}
-                  disabled={Boolean(missingScoreTopics.length) || !monthlyResult.editable}
+                  disabled={Boolean(missingScoreTopics.length || missingIssueTagTopics.length) || !monthlyResult.editable}
+                  title={missingIssueTagTopics.length ? `กรุณาเลือก Tag ใน Topic: ${missingIssueTagText}` : undefined}
                   className="col-span-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-[0_14px_28px_rgba(16,185,129,0.24)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
                 >
                   Submit Evaluation
@@ -3330,6 +3353,7 @@ export default function CreateEvaluationMockup({
               </div>
             </div>
           </div>
+          {missingIssueTagTopics.length ? <p role="status" className="mx-5 my-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: {missingIssueTagText} · ยังสามารถบันทึก Draft ได้</p> : null}
           {monthlyResult.message ? <p role="status" className="mx-5 my-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{monthlyResult.message}</p> : null}
           {activeSubmittedRecordId ? (
             <div className="mx-5 mb-5 mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950 sm:flex-row sm:items-center sm:justify-between">
@@ -4276,6 +4300,8 @@ export default function CreateEvaluationMockup({
                                 (tag) => tag.active && tag.topicCode === topic.code
                               );
                               const selectedIssueTags = topicState[topic.code]?.issueTags || [];
+                              const issueTagRequired = selectedScore !== null && selectedScore < topic.max;
+                              const issueTagMissing = requiresEvaluationIssueTag(selectedScore, topic.max, selectedIssueTags);
                               const removedIssueTags = issueTagCatalog.filter(
                                 (tag) => !tag.active && tag.topicCode === topic.code
                               );
@@ -4312,9 +4338,9 @@ export default function CreateEvaluationMockup({
                                       <div className="mt-1 inline-flex rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-black text-slate-700 lg:mt-0">{topic.max}</div>
                                     </div>
                                   </div>
-                                  <div className="qa-evaluation-tags mt-4 border-t border-slate-100 pt-4">
+                                  <div className={`qa-evaluation-tags mt-4 border-t pt-4 ${issueTagMissing ? "border-rose-300" : "border-slate-100"}`}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-xs font-bold text-slate-600">Tag ประเด็นที่พบ</span>
+                                      <span className="text-xs font-bold text-slate-600">Tag ประเด็นที่พบ {issueTagRequired ? <span className="text-rose-700">* จำเป็น</span> : null}</span>
                                       <div className="flex flex-wrap items-center gap-2">
                                         {selectedIssueTags.length ? <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">เลือก {selectedIssueTags.length}</span> : null}
                                         <button type="button" aria-pressed={Boolean(issueTagManaging[tagKey])} aria-expanded={Boolean(issueTagManaging[tagKey])} aria-controls={`qa-evaluation-tag-tools-${topic.code}`} onClick={() => setIssueTagManaging((current) => ({ ...current, [tagKey]: !current[tagKey] }))} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600">
@@ -4354,6 +4380,8 @@ export default function CreateEvaluationMockup({
                                         <span className="text-xs text-slate-500">ยังไม่มี Tag · กดจัดการ Tag เพื่อเพิ่ม</span>
                                       )}
                                     </div>
+
+                                    {issueTagMissing ? <p role="status" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">กรุณาเลือก Tag อย่างน้อย 1 รายการ เนื่องจาก Topic นี้ได้รับคะแนนไม่เต็ม</p> : null}
 
                                     {selectedIssueTags.some(
                                       (name) => !availableIssueTags.some((tag) => tag.normalizedName === normalizeEvaluationIssueTagName(name))
@@ -4488,6 +4516,10 @@ export default function CreateEvaluationMockup({
                 ) : missingScoreTopics.length ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold leading-5 text-amber-900">
                     Score required before Save Draft / Submit: {missingScoreText}
+                  </div>
+                ) : missingIssueTagTopics.length ? (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold leading-5 text-rose-800">
+                    Tag required before Submit: {missingIssueTagText}
                   </div>
                 ) : (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900">
