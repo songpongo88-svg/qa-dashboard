@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-07T04:56:00Z",
-  "reason": "Case History V2: QA-only drawer, shared system font, atomic history for evaluation saves and deletions, lazy legacy projection and existing appeal action records. Honest coverage and bounded document size.",
+  "reviewedAt": "2026-12-07T05:05:00Z",
+  "reason": "Preserve latest Case History V2 review; review SCH V1 HTML layout and source, documenting search, team filter, date navigation, compact view and unfiltered headcount/export. Browser verification pending.",
   "contentChanged": true,
   "reviewedChapters": [
     "dashboard",
-    "evaluation"
+    "evaluation",
+    "exports"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -625,7 +626,7 @@
     "src/ReceiptClaimForm.tsx": "a718b991887e4c82ee4ebf15c930db1184adaee046889807d2d8fd7c792bcea6",
     "src/ReportCenterMockup.tsx": "11d3e51115a92c0a86e0cb864a96d97e5409e47e0b85a789cefdc9b75d191453",
     "src/RewardActionConfirmModal.tsx": "5d6afc33b0830d0d14e8a1b7d001292c5738a4f3b95f4fa4407e5af971133d28",
-    "src/ScheduleMockup.tsx": "5544165bfe2a1bdf1ef0bacbde36ff6e4639113dbc33ec599ff22283f04060ae",
+    "src/ScheduleMockup.tsx": "2932b66129b9eefe68a30071d00959e825343959c4406de05976e0e19a6f0244",
     "src/SidebarProfileDetails.tsx": "217cc8abeef942dccde5797af1d5dc24d04251fd00ff9a1c59ee93ac8d2a3a69",
     "src/SignatureCenterMockup.tsx": "da65bbd5d878520dfefeb46180f495994cc3b727fb35a1b1fa9e07be0830f993",
     "src/SnakesLaddersGame.tsx": "4475b52cc9c72d1c36ae4f5dac81d732654b9de97249bf2e3120ff383ef57ae1",
@@ -769,7 +770,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "2279b2bf9f41832fe681f04c8c9c3737b0f64ac72e2ecda5df097120f07d52af",
+    "src/knowledge/manual.json": "401f71ed4c2258f4f82d5e5728b7bab16e3f9793340d9679952f473cc6972389",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
@@ -866,6 +867,7 @@
     "src/reportPdfFilename.ts": "bf97a30ac2239fec5122fb5b57379d4fc8d9fde82df2726cf39f2a87c2350af7",
     "src/rewardActionConfirmModal.css": "f20759e7346449d06a1d46e7012488f60e7508324e8be6a0ec8e926cd2d442eb",
     "src/richText.tsx": "2d7292ea43e9306ec7615ede48cfa7455d059b65308b4b66a3f86490e47d354c",
+    "src/schWorkspaceV1.css": "a25239449290ff65eefa5371c6e7e59687ddc27c0e38bc6833b21a172c543f8e",
     "src/scheduleAppearance.ts": "66ba8d8f31d499def1d838b8685e6a658f70657006e4aae970aba3281383ee8d",
     "src/scheduleExcelStyles.ts": "0573edd391a3c7540f6ccd46d62c87e4c66224e64ad7ef7e2dacbdbc374a7d7a",
     "src/scheduleExport.ts": "fbbcbfee5d7a5df82c3a524befbe4a80922e14a9f62e6e7c10608a895dfe22c2",
