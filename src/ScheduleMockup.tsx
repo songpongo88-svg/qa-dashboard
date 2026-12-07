@@ -4,6 +4,7 @@ import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
 import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
+import "./schWorkspaceV1.css";
 import { readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
 import {
   fetchScheduleMonths,
@@ -1041,6 +1042,10 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   const [selectedMonthKey, setSelectedMonthKey] = useState(today.monthKey);
   const [month, setMonth] = useState<ShiftScheduleMonth | null>(null);
   const [loading, setLoading] = useState(true);
+  const [scheduleSearch, setScheduleSearch] = useState("");
+  const [scheduleTeam, setScheduleTeam] = useState("");
+  const [scheduleCompact, setScheduleCompact] = useState(false);
+  const [jumpToday, setJumpToday] = useState(false);
   const [message, setMessage] = useState("");
   const [candidates, setCandidates] = useState<ParsedCandidate[]>([]);
   const [candidateMonthKey, setCandidateMonthKey] = useState("ALL");
@@ -1223,6 +1228,11 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
     return [...groups.entries()];
   }, [people]);
 
+  const visiblePeopleBySection = useMemo(() => {
+    const query = scheduleSearch.trim().toLowerCase();
+    return peopleBySection.filter(([section]) => !scheduleTeam || section === scheduleTeam).map(([section, list]) => [section, list.filter(person => !query || [person.employeeId, person.agentName, person.nickname].join(" ").toLowerCase().includes(query))] as const).filter(([,list]) => list.length);
+  }, [peopleBySection, scheduleSearch, scheduleTeam]);
+  const visiblePersonCount = visiblePeopleBySection.reduce((sum, [,list]) => sum + list.length, 0);
   const entriesByPersonDate = useMemo(() => {
     const map = new Map<string, ShiftScheduleEntry>();
     month?.entries.forEach((entry) => map.set(`${normalizeScheduleName(entry.agentName)}|${entry.date}`, entry));
@@ -1269,6 +1279,12 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
       scrollSyncRef.current = null;
     });
   };
+
+  useEffect(() => {
+    if (!jumpToday || selectedMonthKey !== today.monthKey || loading || month?.monthKey !== today.monthKey) return;
+    tableScrollRef.current?.scrollTo({left: (today.day - 1) * 92, behavior: "smooth"});
+    setJumpToday(false);
+  }, [jumpToday, selectedMonthKey, today.monthKey, today.day, loading, month]);
 
   const handleFile = async (file: File) => {
     if (!canManage) return;
@@ -1481,17 +1497,18 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f7fb] pb-10 font-['Kanit']">
+    <div className="sch-v1 min-h-screen bg-[#f6f7fb] pb-10" style={{fontFamily:"var(--qa-web-font)"}}>
       <PageHero
         eyebrow="SHIFT SCHEDULE"
         title="SCH"
         subtitle="อัปโหลดตารางกะรายเดือน ดูกะวันนี้ และแก้ไขกะ/OT ได้ใน QA Dashboard"
         workspaceTitle="Shift Schedule"
         workspaceSubtitle="Monthly schedule · Shift · OT"
+        className="sch-v1-hero"
       />
 
       <div className="mx-auto max-w-[1720px] space-y-5 px-5 py-6 lg:px-8">
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.35fr]">
+        <div className="sch-v1-overview grid gap-4">
           <section className="rounded-[22px] border border-violet-200 bg-white p-5 shadow-sm">
             <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-600">Today</div>
             <div className="mt-2 text-xl font-bold text-slate-950">{currentUser.agentName || currentUser.displayName}</div>
@@ -1513,7 +1530,9 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
             {selectedMonthKey !== today.monthKey ? <div className="mt-3 text-xs text-slate-400">การ์ด Today จะแสดงเมื่อเลือกเดือนปัจจุบัน</div> : null}
           </section>
 
-          <section className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="sch-v1-stat rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm"><div className="sch-v1-label">พนักงานในตาราง</div><div className="sch-v1-count">{month ? people.length : "—"}</div><div className="sch-v1-caption">{peopleBySection.map(([section]) => section).join(" · ") || "ยังไม่มีข้อมูล"}</div></section>
+          <section className="sch-v1-stat rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm"><div className="sch-v1-label">Headcount · วันนี้</div><div className="sch-v1-count">{month && selectedMonthKey === today.monthKey ? (workingEntriesByDate.get(today.date) || []).length : "—"}</div><div className="sch-v1-caption">{selectedMonthKey === today.monthKey ? peopleBySection.map(([section,list]) => `${section}: ${(workingEntriesByDate.get(today.date) || []).filter(entry => list.some(person => normalizeScheduleName(person.agentName) === normalizeScheduleName(entry.agentName))).length}`).join(" · ") : "เลือกเดือนปัจจุบันเพื่อดูจำนวนวันนี้"}</div></section>
+          <section className="sch-v1-upload rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="text-base font-bold text-slate-950">นำเข้าตารางกะจาก Excel</div>
@@ -1621,7 +1640,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
           </section>
         </div>
 
-        <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
+        <section className="sch-v1-panel overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <div className="text-base font-bold text-slate-950">Monthly Schedule</div>
@@ -1651,6 +1670,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
             </div>
           </div>
 
+          {month ? <><div className="sch-v1-toolbar"><div className="sch-v1-tools"><input aria-label="ค้นหาพนักงาน" placeholder="ค้นหาชื่อ, รหัส หรือชื่อเล่น" value={scheduleSearch} onChange={event => setScheduleSearch(event.target.value)} /><select aria-label="กลุ่มพนักงาน" value={scheduleTeam} onChange={event => setScheduleTeam(event.target.value)}><option value="">ทุกกลุ่ม</option>{peopleBySection.map(([section]) => <option key={section}>{section}</option>)}</select><button type="button" onClick={() => {setScheduleSearch("");setScheduleTeam("");}}>ล้างตัวกรอง</button></div><div className="sch-v1-tools"><button type="button" aria-label="สัปดาห์ก่อน" onClick={() => tableScrollRef.current?.scrollBy({left:-7*92,behavior:"smooth"})}>‹</button><button type="button" onClick={() => {setSelectedMonthKey(today.monthKey);setJumpToday(true);}}>วันนี้</button><button type="button" aria-label="สัปดาห์ถัดไป" onClick={() => tableScrollRef.current?.scrollBy({left:7*92,behavior:"smooth"})}>›</button><button type="button" aria-pressed={scheduleCompact} onClick={() => setScheduleCompact(value => !value)}>{scheduleCompact ? "มุมมองปกติ" : "มุมมองกระชับ"}</button></div></div><div className="sch-v1-legend">{[["Office","#FFFFFF"],["WFH","#FFC7CE"],["OFF","#C6EFCE"],["Leave","#FFFF00"],["AB","#FF0000"],["แก้ไขกะ","#FED7AA"],["OT Extra","#E0F2FE"]].map(([label,color]) => <span key={label}><i style={{backgroundColor:color}} />{label}</span>)}<small>สีรายช่องตามต้นฉบับ · Headcount รวมทุกกลุ่ม</small></div></> : null}
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500">กำลังโหลดตาราง...</div>
           ) : !month ? (
@@ -1671,9 +1691,9 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
               <div
                 ref={tableScrollRef}
                 onScroll={() => syncHorizontalScroll("table")}
-                className="max-h-[68vh] overflow-auto"
+                className={`sch-v1-tablewrap max-h-[68vh] overflow-auto ${scheduleCompact ? "sch-v1-compact" : ""}`}
               >
-                <table className="min-w-max border-collapse text-xs" style={{ minWidth: scheduleTableMinWidth }}>
+                <table className="sch-v1-table min-w-max border-collapse text-xs" style={{ minWidth: scheduleTableMinWidth }}>
                   <thead className="sticky top-0 z-20">
                     <tr>
                       <th
@@ -1690,8 +1710,8 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                       </th>
                       <th
                         colSpan={EMPLOYEE_SUMMARY_COLUMNS.length}
-                        className="border-b border-slate-700 bg-slate-950"
-                      />
+                        className="border-b border-slate-700 bg-slate-950 text-white text-[10px]"
+                      >MONTHLY SUMMARY</th>
                     </tr>
                     <tr>
                       {Array.from({ length: daysInMonth }, (_, index) => {
@@ -1760,14 +1780,14 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                       })}
                     </tr>
                   </thead>
-                  {peopleBySection.map(([section, sectionPeople]) => (
+                  {visiblePeopleBySection.map(([section, sectionPeople]) => (
                     <tbody key={section}>
                       <tr>
                         <td
                           colSpan={daysInMonth + 1 + EMPLOYEE_SUMMARY_COLUMNS.length}
                           className="border-b border-violet-300 bg-violet-100 px-3 py-2 text-left text-[11px] font-black uppercase tracking-[0.08em] text-violet-900"
                         >
-                          {section}
+                          {section} · {sectionPeople.length}
                         </td>
                       </tr>
                       {sectionPeople.map((person, personIndex) => (
@@ -1895,6 +1915,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
 
           {month ? (
             <>
+              <div className="sch-v1-footer">แสดง {visiblePersonCount} / {people.length} คน · Headcount รวมทุกกลุ่ม ไม่เปลี่ยนตามตัวกรอง{visiblePersonCount === 0 ? " · ไม่พบพนักงานตามตัวกรอง" : ""}</div>
               <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
                 <div className="text-[11px] font-bold text-slate-700">Note · Summary Abbreviations</div>
                 <div className="mt-2 grid gap-x-5 gap-y-1.5 text-[10px] leading-5 text-slate-600 sm:grid-cols-2 xl:grid-cols-3">
@@ -1922,7 +1943,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setEditEntry(null);
         }}>
-          <div className="w-full max-w-lg rounded-[24px] border border-white/60 bg-white p-5 shadow-2xl">
+          <div className="sch-v1-dialog w-full max-w-lg rounded-[24px] border border-white/60 bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-lg font-bold text-slate-950">แก้ไข SCH</div>
