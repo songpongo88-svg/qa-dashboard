@@ -8,7 +8,7 @@ function provider(value) {
   return "unknown";
 }
 
-export default function handler(req, res) {
+export default async function handler(req, res) {
   // Reuse this existing function slot for authenticated Quick Access POST actions;
   // all legacy status GETs and unrelated POSTs retain their existing behavior.
   if (req.method === "POST" && req.headers?.["x-qa-quick-access"] === "1") {
