@@ -89,7 +89,7 @@ export default function MaintenanceSparksCompensation({
     catch(reason){setError(reason instanceof Error?reason.message:"ยังยกเลิกรายการชดเชยไม่ได้ กรุณาตรวจสอบกับเจ้าของระบบ")}
     finally{setBusy(false)}
   };
-  const label=(state:string)=>state==="cancelled"?"ยกเลิกแล้ว (ไม่จ่ายชดเชย)":state==="settled"?"จ่ายชดเชยแล้ว":state==="scheduled"?"รอเปิดระบบ":
+  const label=(state:string)=>state==="cancelled"?"ยกเลิกแล้ว (ไม่จ่ายชดเชย)":state==="settled"?"ประมวลผลแล้ว":state==="scheduled"?"รอเปิดระบบ":
     state==="review"?"ต้องตรวจสอบ":state==="closed"?"รอประมวลผล":state;
   return <section data-maintenance-compensation="true"
     className="mt-5 rounded-[24px] border border-indigo-200 bg-white p-5 shadow-sm" aria-label="QA Sparks Compensation">
@@ -97,7 +97,7 @@ export default function MaintenanceSparksCompensation({
       <div>
         <h3 className="text-lg font-semibold text-slate-900">QA Sparks Compensation</h3>
         <p className="mt-1 text-sm text-slate-500">
-          ชดเชยทุกบัญชี Active ที่มีสิทธิ์ในกิจกรรมซึ่งเสียสิทธิ์จาก Maintenance · ไม่ต้องยืนยันการเข้าเกม
+          ชดเชยเฉพาะ Daily Check-in สำหรับบัญชีที่มีสิทธิ์ เมื่อปิด Maintenance ต่อเนื่องครบ 24 ชั่วโมง
         </p>
       </div>
       {owner&&<button type="button" onClick={()=>void refresh()} title="ตรวจสอบสถานะชดเชยล่าสุด" aria-label="Refresh Status" disabled={loading}
@@ -106,12 +106,10 @@ export default function MaintenanceSparksCompensation({
       </button>}
     </div>
     <details className="mt-3 rounded-xl border border-slate-200 p-3"><summary title="ดูเงื่อนไขการชดเชย Sparks">Compensation Policy</summary><p className="mt-3 text-xs leading-6 text-slate-600">
-      Daily Check-in 50 Sparks (24 พ.ย. พิเศษ 200) · Fruit Match สูงสุด 40 ต่อวันตามสิทธิ์คงเหลือ ·
-      เหมืองแร่และ Hidden Treasure สุ่มตามอัตรารางวัลจริง · ไม่ให้รางวัลแชมป์หรือรางวัลสลากที่ไม่รับประกัน
+      Daily Check-in ตามรางวัลจริงของแต่ละวัน · ธันวาคมวันปกติ 20 Sparks วันที่ 25 และ 31 ธันวาคม 250 Sparks · ไม่ชดเชย Mining, Hidden Treasure, Fruit Match หรือกิจกรรมอื่น
     </p>
     <p className="mt-2 text-xs leading-5 text-slate-500">
-      ชดเชยเมื่อช่วงปิดระบบทำให้สิทธิ์ของวันหรือช่วงเวลาของกิจกรรมหมดอายุ ก่อนที่ผู้เล่นจะใช้สิทธิ์ได้อีกครั้ง
-      และจ่ายหลังเปิด QA Sparks โดยระบบจะตรวจประวัติและป้องกันการจ่ายซ้ำ
+      ปิดไม่ครบ 24 ชั่วโมงไม่ชดเชย · ทุก 24 ชั่วโมงต่อเนื่องนับหนึ่งวัน เริ่มจากวันที่ปิดระบบตามเวลาไทย · จ่ายหลังเปิด QA Sparks และตรวจประวัติเพื่อไม่ให้ซ้ำกับ Daily Check-in ที่รับไปแล้ว
     </p>
     </details>
     {!owner?<p className="mt-3 text-sm text-slate-600">

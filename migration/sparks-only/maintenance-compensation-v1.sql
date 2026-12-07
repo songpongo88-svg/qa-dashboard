@@ -49,21 +49,8 @@ CREATE OR REPLACE FUNCTION sparks_runtime.maintenance_amount(v_activity text,v_d
 RETURNS integer LANGUAGE plpgsql VOLATILE SET search_path='' AS $$
 DECLARE p integer;
 BEGIN
- IF v_activity='daily-checkin' THEN
+ IF v_activity='daily-checkin' AND v_day BETWEEN DATE '2026-11-09' AND DATE '2026-12-31' THEN
    RETURN CASE WHEN v_day IN (DATE '2026-12-25',DATE '2026-12-31') THEN 250 WHEN v_day BETWEEN DATE '2026-12-01' AND DATE '2026-12-31' THEN 20 WHEN v_day=DATE '2026-11-24' THEN 200 ELSE 50 END;
- ELSIF v_activity='fruit-match' THEN RETURN 20;
- ELSIF v_activity='mining' THEN
-   p:=floor(random()*10000)::integer;
-   IF p<6000 THEN RETURN floor(random()*100)::integer+1; END IF;
-   IF p<8500 THEN RETURN floor(random()*200)::integer+101; END IF;
-   IF p<9500 THEN RETURN floor(random()*450)::integer+301; END IF;
-   IF p<9900 THEN RETURN floor(random()*450)::integer+751; END IF;
-   RETURN floor(random()*300)::integer+1201;
- ELSIF v_activity='hidden-treasure' THEN
-   p:=floor(random()*1000)::integer;
-   IF p<700 THEN RETURN floor(random()*100)::integer+1; END IF;
-   IF p<930 THEN RETURN floor(random()*200)::integer+101; END IF;
-   RETURN floor(random()*200)::integer+301;
  END IF;
  RETURN 0;
 END;
@@ -73,7 +60,7 @@ CREATE OR REPLACE FUNCTION sparks_runtime.maintenance_pay(
 ) RETURNS integer LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE
  wallet_path text:='qa_sparks_wallets/'||p_username;
- history_path text:=wallet_path||'/history/maintenance-'||p_activity||'-'||to_char(p_day,'YYYYMMDD');
+ history_path text:=wallet_path||'/history/maintenance-v2-'||p_activity||'-'||to_char(p_day,'YYYYMMDD');
  other_history text;
  w sparks_runtime.documents%ROWTYPE;
  f jsonb; updated jsonb; history jsonb;
@@ -84,7 +71,7 @@ DECLARE
  num integer; earned integer; lifetime integer; balance integer; previous_year integer; annual_year integer;
  target_field text; claimed jsonb; val jsonb;
 BEGIN
- IF p_amount<=0 OR p_amount>1500 OR p_username !~ '^[a-z0-9._-]{1,64}$' THEN RETURN 0; END IF;
+ IF p_activity<>'daily-checkin' OR p_amount IS DISTINCT FROM sparks_runtime.maintenance_amount(p_activity,p_day) OR p_amount<=0 OR p_amount>1500 OR p_username !~ '^[a-z0-9._-]{1,64}$' THEN RETURN 0; END IF;
  -- Same lock key as sparks_runtime.commit_transaction, protecting concurrent
  -- game redemptions that update the wallet in the same database.
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(wallet_path,0));
@@ -212,42 +199,14 @@ BEGIN
     SELECT item.id,lower(trim(username)) FROM public.qa_user_profiles
     WHERE lower(status)='active' AND username ~* '^[a-z0-9._-]{1,64}$'
     ON CONFLICT DO NOTHING;
-   FOR d IN SELECT generate_series((item.start_at AT TIME ZONE 'Asia/Bangkok')::date,
-        (range_end AT TIME ZONE 'Asia/Bangkok')::date,'1 day'::interval)::date LOOP
-     day_end:=(d+1)::timestamp AT TIME ZONE 'Asia/Bangkok';
-     mining_begin:=(d::timestamp + interval '14 hours') AT TIME ZONE 'Asia/Bangkok';
-     mining_end:=(d::timestamp + interval '16 hours') AT TIME ZONE 'Asia/Bangkok';
-     FOR member IN SELECT username FROM sparks_runtime.maintenance_eligible
-       WHERE incident_id=item.id ORDER BY username LOOP
-       -- A daily activity is lost if it expires during a still-closed outage.
-       IF item.start_at<day_end AND range_end>=day_end THEN
-         IF d BETWEEN DATE '2026-11-09' AND DATE '2026-12-31' THEN
-           total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'daily-checkin',d,
-              sparks_runtime.maintenance_amount('daily-checkin',d));
-         END IF;
-         IF d>=DATE '2026-11-09' THEN
-           SELECT fields INTO pdoc FROM sparks_runtime.documents
-             WHERE source_path='qa_sparks_fruit_players_v1/'||member.username;
-           plays:=CASE WHEN pdoc #>> '{playDay,stringValue}'=to_char(d,'YYYY-MM-DD')
-                   THEN coalesce((pdoc #>> '{dailyPlayCount,integerValue}')::integer,0) ELSE 0 END;
-           SELECT count(*) INTO successes FROM sparks_runtime.documents
-           WHERE source_path LIKE 'qa_sparks_wallets/'||member.username||'/history/fruit-match-%'
-             AND (fields #>> '{source,stringValue}')='mini-game-fruit-match'
-             AND ((fields #>> '{createdAt,stringValue}')::timestamptz
-                 AT TIME ZONE 'Asia/Bangkok')::date=d;
-           -- Never compensate used attempts or already-paid winning rounds.
-           total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'fruit-match',d,
-              20*greatest(0,2-greatest(plays,successes)));
-           total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'hidden-treasure',d,
-              sparks_runtime.maintenance_amount('hidden-treasure',d));
-         END IF;
-       END IF;
-       IF d>=DATE '2026-11-09' AND item.start_at<mining_end
-         AND range_end>=mining_end AND range_end>mining_begin THEN
-         total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'mining',d,
-           sparks_runtime.maintenance_amount('mining',d));
-       END IF;
-     END LOOP;
+   FOR d IN SELECT (item.start_at AT TIME ZONE 'Asia/Bangkok')::date + k
+     FROM generate_series(0, floor(extract(epoch FROM (range_end-item.start_at))/86400)::integer-1) k LOOP
+     IF d BETWEEN DATE '2026-11-09' AND DATE '2026-12-31' THEN
+       FOR member IN SELECT username FROM sparks_runtime.maintenance_eligible WHERE incident_id=item.id ORDER BY username LOOP
+         total:=total+sparks_runtime.maintenance_pay(item.id,member.username,'daily-checkin',d,
+           sparks_runtime.maintenance_amount('daily-checkin',d));
+       END LOOP;
+     END IF;
    END LOOP;
    UPDATE sparks_runtime.maintenance_incidents SET state='settled',
      actual_end_at=range_end, settled_at=now(),updated_at=now()
