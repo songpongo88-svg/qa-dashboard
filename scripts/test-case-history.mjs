@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { historicalCaseEvents, evaluationChanges, historyWritePatch, readCaseEvents, appealCaseEvents } from "../src/caseHistoryModel.js";
+import { historicalCaseEvents, evaluationChanges, historyWritePatch, readCaseEvents, appealCaseEvents, recordedEvaluation } from "../src/caseHistoryModel.js";
 const old={case_id:"AA100001",id:"web-eval-AA100001-1794555000000",submitted_at:"2026-11-13T03:00:00Z",final_score:80,topics:[{code:"2",score:20,max:25,issueTags:["Accuracy"]}],call_logs:[{id:"c1",recordingUrl:"https://old.test/a.wav"}]};
 const next={...old,final_score:85,topics:[{code:"2",score:25,max:25,issueTags:[]}],call_logs:[{id:"c1",recordingUrl:"https://new.test/b.wav"}]};
 assert.ok(historicalCaseEvents(old).every(e=>e.source==="Historical"&&!e.changes.length));
@@ -16,3 +16,15 @@ assert.equal(del.case_history_v1.at(-1).kind,"Case Deleted");
 assert.equal(del.case_history_v1.length,p.case_history_v1.length+1);
 assert.equal(appealCaseEvents([{actionId:"a",submissions:[{submittedAt:"2026-12-01T03:00:00Z",submittedBy:"agent",topics:[{code:"2"}]}],reviews:[{reviewId:"r",reviewedAt:"2026-12-02T03:00:00Z",reviewedBy:"qa",finalScore:85,topics:[{code:"2",score:20,revisedScore:25}]}]}]).length,2);
 console.log("PASS Case History: evidence-based legacy projection, no-op save, score/tag/audio changes, delete preservation and appeal events");
+
+const legacy={id:"AA334087-1794384161000",case_id:"AA334087",evaluator_name:"QA Fixture",final_score:85,grade:"B",audit_timestamp:"11/11/2026 15:02:41",submitted_at:"2026-11-11T08:02:42Z",raw_data_preview:{"Evaluation Started At":"11/11/2026 14:50:00"}};
+assert.deepEqual(recordedEvaluation(legacy),{evaluator:"QA Fixture",score:"85",grade:"B"});
+assert.equal(recordedEvaluation({evaluator_name:"-",raw_data_preview:{"Evaluator Name":"Historical QA"}}).evaluator,"Historical QA");
+assert.equal(recordedEvaluation({final_score:0}).score,"0");
+assert.ok(historicalCaseEvents(legacy).some(e=>e.kind==="Evaluation Submitted"));
+assert.ok(historicalCaseEvents(legacy).some(e=>e.kind==="Evaluation Record Prepared"));
+assert.ok(historicalCaseEvents(legacy).every(e=>!e.actor));
+assert.equal(historicalCaseEvents({...legacy,created_at:"2026-11-11T08:02:40Z"}).filter(e=>e.kind==="Case Created").length,1);
+assert.equal(historicalCaseEvents({case_id:"AA1",submitted_at:"2026-11-11 15:02:41",updated_at:"2026-11-12 15:02:41"}).find(e=>e.kind==="Record Last Updated").at,"2026-11-12T08:02:41.000Z");
+assert.equal(historicalCaseEvents({case_id:"AA1",submitted_at:"2026-11-11T08:02:41Z",updated_at:"2026-11-11T08:02:42Z"}).length,1);
+console.log("PASS historical evaluator and score metadata, original timestamps and no false actor attribution");

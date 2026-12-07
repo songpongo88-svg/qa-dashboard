@@ -6,6 +6,9 @@ const timestamp=v=>{
   const s=str(v).trim();
   const m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if(m){let y=+m[3];if(y>=2400)y-=543;const iso=String(y).padStart(4,"0")+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")+"T"+(m[4]||"00").padStart(2,"0")+":"+(m[5]||"00")+":"+(m[6]||"00")+"+07:00";return m[4]&&Number.isFinite(Date.parse(iso))?new Date(iso).toISOString():"";}
+  // The older QA form stores Thai-local timestamps without an offset.
+  const local=s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/);
+  if(local){const value=local[1]+"T"+local[2]+"+07:00";return Number.isFinite(Date.parse(value))?new Date(value).toISOString():"";}
   if(!/^\d{4}-\d{2}-\d{2}T/.test(s)||!/(Z|[+-]\d\d:\d\d)$/i.test(s))return "";
   return Number.isFinite(Date.parse(s))?new Date(s).toISOString():"";
 };
@@ -18,20 +21,47 @@ const actorName=a=>str(a?.displayName||a?.username||"");
 function event(id,kind,at,source,actor="",role="",changes=[],note=""){
   return {id,kind,at,source,actor,role,changes,note};
 }
+function firstText(...values){
+  return values.map(v=>str(v).trim()).find(v=>v&&v!=="-"&&v!=="—")||"";
+}
+function firstTime(...values){return values.map(timestamp).find(Boolean)||"";}
+function identityTime(row){
+  for(const key of [row.id,row.evaluation_key,row.evaluationKey]){
+    const match=str(key).match(/(?:^|[-_|])(\d{13})$/);
+    if(match){const date=new Date(Number(match[1]));if(Number.isFinite(date.getTime())&&date.getUTCFullYear()>=2020&&date.getUTCFullYear()<2100)return date.toISOString();}
+  }
+  return "";
+}
+export function recordedEvaluation(row){
+  const raw=row?.raw_data_preview||row?.rawDataPreview||{};
+  const score=row?.final_score??row?.finalScore??raw["Final Score"];
+  return { evaluator:firstText(row?.evaluator_name,row?.evaluatorName,raw["Evaluator Name"],row?.evaluator_username,row?.evaluatorUsername),score:score!==undefined&&score!==null&&str(score).trim()!==""&&Number.isFinite(Number(score))?String(Number(score)):"",grade:firstText(row?.grade,raw["Grade"]) };
+}
 export function historicalCaseEvents(row){
   if(!row)return [];
-  const out=[], raw=row.raw_data_preview||{};
-  const created=timestamp(row.created_at), started=timestamp(raw["Evaluation Started At"]);
-  const explicit=timestamp(raw["Original Audit Timestamp"]||raw["Evaluation Submitted At"]);
-  const identity=str(row.id||row.evaluation_key).match(/(?:^|[-_|])(\d{13})$/);
-  const first=explicit||(identity&&timestamp(new Date(+identity[1]).toISOString()))||timestamp(row.submitted_at);
-  const latest=timestamp(raw["Last Updated"]);
-  if(created)out.push(event("historical-created","Case Created",created,"Historical","","",[],"created_at · ไม่ทราบผู้สร้างจากข้อมูลย้อนหลัง"));
+  const out=[],raw=row.raw_data_preview||row.rawDataPreview||{};
+  const created=firstTime(row.created_at,row.createdAt,raw["Created At"],raw["Case Created At"]);
+  const started=firstTime(row.evaluation_started_at,row.evaluationStartedAt,raw["Evaluation Started At"]);
+  const original=firstTime(raw["Original Audit Timestamp"],row.original_audit_timestamp);
+  const idTime=identityTime(row);
+  const submit=firstTime(row.submitted_at,row.submittedAt,raw["Evaluation Submitted At"],row.audit_timestamp,row.auditTimestamp);
+  const first=original||idTime||submit;
+  const explicitUpdate=firstTime(raw["Last Updated"],row.last_updated_at,row.lastUpdatedAt);
+  const audit=firstTime(row.audit_timestamp,row.auditTimestamp);
+  const updated=firstTime(row.updated_at,row.updatedAt);
+  const later=(at,base)=>at&&base&&Date.parse(at)-Date.parse(base)>5000;
+  const verifiedEdit=explicitUpdate&&later(explicitUpdate,first)?explicitUpdate:later(audit,first)?audit:"";
+  if(created)out.push(event("historical-created","Case Created",created,"Historical","","",[],"วันเวลาสร้างจากเอกสารต้นฉบับ"));
+  else if(idTime)out.push(event("historical-prepared","Evaluation Record Prepared",idTime,"Historical","","",[],"เวลาอ้างอิงจากรหัสเอกสารที่ระบบสร้างก่อนยืนยัน Submit"));
   if(started&&(!first||started<=first))out.push(event("historical-started","Evaluation Started",started,"Historical","","",[],"Evaluation Started At"));
-  if(first)out.push(event("historical-submitted","Evaluation Submitted",first,"Historical","","",[],"วันเวลาจากข้อมูลเดิม · ไม่ยืนยันคะแนนหรือผู้ส่งครั้งแรก"));
-  if(latest&&(!first||latest>first))out.push(event("historical-updated","Evaluation Updated",latest,"Historical","","",[],"Last Updated · ไม่มีข้อมูล Before / After"));
-  const deleted=timestamp(row.deleted_at);
-  if(deleted)out.push(event("historical-deleted","Case Deleted",deleted,"Historical","","",[],"deleted_at · ไม่ทราบผู้ดำเนินการ"));
+  if(submit){
+    const note=first&&later(submit,first)?"วันเวลาส่งผลล่าสุดที่เอกสารเก็บไว้":"วันเวลาส่งผลที่เอกสารเก็บไว้";
+    out.push(event("historical-submitted","Evaluation Submitted",submit,"Historical","","",[],note));
+  }else if(original)out.push(event("historical-submitted","Evaluation Submitted",original,"Historical","","",[],"วันเวลา Original Audit Timestamp"));
+  if(verifiedEdit)out.push(event("historical-updated","Evaluation Updated",verifiedEdit,"Historical","","",[],"เวลาแก้ไขตามข้อมูลเดิม"));
+  else if(later(updated,submit||first))out.push(event("historical-record-updated","Record Last Updated",updated,"Historical","","",[],"updated_at · เป็นเวลาอัปเดตเอกสาร ไม่ยืนยันว่ามีการแก้ไขคะแนน"));
+  const deleted=firstTime(row.deleted_at,row.deletedAt);
+  if(deleted)out.push(event("historical-deleted","Case Deleted",deleted,"Historical","","",[],"deleted_at"));
   return out;
 }
 export function evaluationChanges(old,next){
@@ -75,7 +105,10 @@ export function historyWritePatch(old,next,actor,at,id,kind){
   return {case_history_v1:all,...(!old?{created_at:at}:{})};
 }
 export function readCaseEvents(row){
-  return Array.isArray(row?.case_history_v1)?row.case_history_v1:historicalCaseEvents(row);
+  // Stored events are immutable snapshots: do not attach the latest evaluator
+  // to a historical action as if they were its original actor.
+  if(!Array.isArray(row?.case_history_v1))return historicalCaseEvents(row);
+  return row.case_history_v1.map(e=>e.source==="Historical"?{...e,note:({"historical-created":"วันเวลาสร้างจากเอกสารต้นฉบับ","historical-submitted":"วันเวลาจากข้อมูลประเมินเดิม","historical-updated":"เวลาแก้ไขตามข้อมูลเดิม","historical-deleted":"deleted_at"})[e.id]||e.note}:e);
 }
 export function appealCaseEvents(actions){
   const out=[];

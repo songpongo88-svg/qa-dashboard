@@ -1,4 +1,4 @@
-import { historyWritePatch, readCaseEvents } from "./caseHistoryModel.js";
+import { historyWritePatch, readCaseEvents, recordedEvaluation } from "./caseHistoryModel.js";
 import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError, noteFirestoreDisplayReadSuccess, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 ﻿import { initializeApp, getApps } from "firebase/app";
 import * as FirestoreApi from "firebase/firestore";
@@ -1821,9 +1821,9 @@ export async function fetchCaseHistory(evaluationId: string, expectedCaseId: str
   try {
     const snapshot = await getDocFromServer(doc(db, FIREBASE_EVALUATION_COLLECTION, evaluationId));
     if (!snapshot.exists()) throw new Error("ไม่พบเคสต้นฉบับ");
-    const data = snapshot.data();
+    const data = { ...snapshot.data(), id: snapshot.id };
     if (String(data.case_id || "") !== expectedCaseId) throw new Error("รหัสเคสต้นฉบับไม่ตรงกัน");
     recordFirestoreSnapshotDocs("evaluation:case-history", 1);
-    return { events: readCaseEvents(data), capacityReached: data.case_history_capacity_reached === true };
+    return { events: readCaseEvents(data), recorded: recordedEvaluation(data), capacityReached: data.case_history_capacity_reached === true };
   } catch (error) { noteFirestoreReadError(error); throw error; }
 }
