@@ -1,3 +1,4 @@
+import { historyWritePatch, readCaseEvents } from "./caseHistoryModel.js";
 import { assertFirestoreReadAllowed, isFirestoreQuotaError, noteFirestoreReadError, noteFirestoreDisplayReadSuccess, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 ﻿import { initializeApp, getApps } from "firebase/app";
 import * as FirestoreApi from "firebase/firestore";
@@ -1434,7 +1435,9 @@ export async function upsertStoredEvaluation(input: StoredEvaluation) {
       const previousScope = existing.exists() ? monthlyResultScope(existing.data()) : null;
       const references = await prepareMonthlyResultReferences([scope!, ...(previousScope ? [previousScope] : [])]);
       await readMonthlyResultReferences(transaction, references);
-      transaction.set(reference, toFirebaseEvaluation({ ...localRecord, id: documentId }), { merge: true });
+      const next = toFirebaseEvaluation({ ...localRecord, id: documentId });
+      const history = historyWritePatch(existing.exists() ? existing.data() : null, next, { username: record.evaluatorUsername, displayName: record.evaluatorName }, next.updated_at, crypto.randomUUID());
+      transaction.set(reference, { ...next, ...history }, { merge: true });
       if (editReference) transaction.delete(editReference);
       transaction.set(doc(db, "qa_evaluation_progress", "__result_revision::" + encodeURIComponent(record.evaluatorUsername || "qa")), { resultRevision: true, evaluationId: documentId, revision: crypto.randomUUID(), updatedAt: new Date().toISOString() });
       touchMonthlyResults(transaction, references);
@@ -1449,12 +1452,12 @@ export async function upsertStoredEvaluation(input: StoredEvaluation) {
   }
 }
 
-export async function deleteStoredEvaluation(id: string, caseId?: string) {
+export async function deleteStoredEvaluation(id: string, caseId?: string, actor?: { username?: string; displayName?: string; role?: string }) {
   const normalizedId = String(id || "").trim();
   if (!normalizedId) throw new Error("Evaluation id is required.");
   if (isFirebaseEvaluationConfigured()) {
     try {
-      await markEvaluationDeleted(normalizedId, "confirmed_delete", caseId);
+      await markEvaluationDeleted(normalizedId, "confirmed_delete", caseId, actor);
     } catch (error) {
       if (error instanceof MonthlyResultLockedError || error instanceof MonthlyResultLockCheckError) throw error;
       throw new Error("ลบเคสไม่สำเร็จ ข้อมูลเดิมยังอยู่ กรุณาลองอีกครั้ง", { cause: error });
@@ -1465,7 +1468,7 @@ export async function deleteStoredEvaluation(id: string, caseId?: string) {
   clearRemoteEvaluationReadCache();
 }
 
-async function markEvaluationDeleted(id: string, source: "confirmed_delete" | "legacy_browser_delete", expectedCaseId?: string) {
+async function markEvaluationDeleted(id: string, source: "confirmed_delete" | "legacy_browser_delete", expectedCaseId?: string, actor?: { username?: string; displayName?: string; role?: string }) {
   const db = getFirebaseEvaluationDb();
   if (!db) throw new Error("ไม่สามารถตรวจสอบข้อมูลส่วนกลางได้");
   const documentId = id.replace(/[\\/#?\[\]]/g, "_");
@@ -1497,7 +1500,9 @@ async function markEvaluationDeleted(id: string, source: "confirmed_delete" | "l
     await readMonthlyResultReferences(transaction, references);
     // Preserve evaluation data, Call Logs and appeal history; only its active state changes.
     const now = new Date().toISOString();
-    transaction.update(reference, { deleted_at: now, deletion_source: source, updated_at: now });
+    const deletion = { deleted_at: now, deletion_source: source, updated_at: now };
+    const history = historyWritePatch(data, { ...data, ...deletion }, actor, now, crypto.randomUUID(), "Case Deleted");
+    transaction.update(reference, { ...deletion, ...history });
     touchMonthlyResults(transaction, references);
     return { changed: true, caseId };
   }, { maxAttempts: 3 });
@@ -1807,3 +1812,18 @@ export async function refreshStoredEvaluation(id: string) {
   return updated;
 }
 
+
+// Exact evaluation ID, loaded only after opening Case History. No collection scan.
+export async function fetchCaseHistory(evaluationId: string, expectedCaseId: string) {
+  const db = getFirebaseEvaluationDb();
+  if (!db || !evaluationId) throw new Error("ไม่พบแหล่งข้อมูลเคสต้นฉบับ");
+  assertFirestoreReadAllowed();
+  try {
+    const snapshot = await getDocFromServer(doc(db, FIREBASE_EVALUATION_COLLECTION, evaluationId));
+    if (!snapshot.exists()) throw new Error("ไม่พบเคสต้นฉบับ");
+    const data = snapshot.data();
+    if (String(data.case_id || "") !== expectedCaseId) throw new Error("รหัสเคสต้นฉบับไม่ตรงกัน");
+    recordFirestoreSnapshotDocs("evaluation:case-history", 1);
+    return { events: readCaseEvents(data), capacityReached: data.case_history_capacity_reached === true };
+  } catch (error) { noteFirestoreReadError(error); throw error; }
+}

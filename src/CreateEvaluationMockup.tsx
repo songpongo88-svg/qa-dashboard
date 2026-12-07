@@ -2986,7 +2986,7 @@ export default function CreateEvaluationMockup({
     };
 
     try {
-      await deleteStoredEvaluation(record.recordId || record.evaluationKey || record.caseId, record.caseId);
+      await deleteStoredEvaluation(record.recordId || record.evaluationKey || record.caseId, record.caseId, currentUser);
 
       setSubmittedRecords((current) => current.filter(keepRecord));
       setEvaluationHistory((current) => {
