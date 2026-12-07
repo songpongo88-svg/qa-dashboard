@@ -12,6 +12,49 @@ export default function handler(req, res) {
   // Reuse this existing function slot for authenticated Quick Access POST actions;
   // all legacy status GETs and unrelated POSTs retain their existing behavior.
   if (req.method === "POST" && req.headers?.["x-qa-quick-access"] === "1") {
+    // Isolated UI preview: use the existing authoritative permission endpoint
+    // for self-read only. Never copy production service-account keys or grant fallback rights.
+    if (process.env.VERCEL_ENV === "preview" &&
+        process.env.VERCEL_GIT_COMMIT_REF === "preview/qa-dashboard-ux-v3" &&
+        !process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON && !process.env.GOOGLE_SERVICE_ACCOUNT_JSON) {
+      const site = String(req.headers["sec-fetch-site"] || "");
+      if (site && site !== "same-origin" && site !== "none")
+        return res.status(403).json({error:"CROSS_ORIGIN_BLOCKED"});
+      try {
+        if (req.headers.origin) {
+          const origin = new URL(req.headers.origin);
+          if (origin.protocol !== "https:" || origin.host !== req.headers.host)
+            return res.status(403).json({error:"ORIGIN_MISMATCH"});
+        }
+      } catch { return res.status(403).json({error:"ORIGIN_MISMATCH"}); }
+      let body;
+      try { body = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
+      catch { return res.status(400).json({error:"INVALID_BODY"}); }
+      if (body?.action === "qa-user-permissions-read") {
+        res.setHeader("Cache-Control","no-store");
+        res.setHeader("X-Content-Type-Options","nosniff");
+        const actorUsername = String(body.actorUsername || "").trim();
+        const sessionId = String(body.sessionId || "");
+        const target = String(body.targetUsername || "").trim();
+        if (!actorUsername || actorUsername.length > 100 || !sessionId || sessionId.length > 240)
+          return res.status(401).json({error:"SESSION_ID_MISSING"});
+        if (target && target.toLowerCase() !== actorUsername.toLowerCase())
+          return res.status(403).json({error:"PREVIEW_SELF_READ_ONLY"});
+        try {
+          const upstream = await fetch("https://qa-dashboard-nine.vercel.app/api/cloud-status", {
+            method:"POST",
+            headers:{"content-type":"application/json","x-qa-quick-access":"1"},
+            body:JSON.stringify({action:"qa-user-permissions-read",actorUsername,sessionId}),
+            cache:"no-store",redirect:"error",signal:AbortSignal.timeout(16000)
+          });
+          const result = await upstream.json();
+          return res.status(upstream.status).json(result);
+        } catch {
+          console.error("QA preview permission verification unavailable");
+          return res.status(503).json({error:"QUICK_ACCESS_UNAVAILABLE"});
+        }
+      }
+    }
     return quickAccessHandler(req, res);
   }
   res.setHeader("Cache-Control", "no-store, max-age=0");
