@@ -2832,14 +2832,14 @@ function AnalyticsOverviewV89({
           </div>
         </div>
 
-        <div className="grid items-stretch gap-4 p-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+        <div data-qa4-performance-grid="true" className="grid items-stretch gap-4 p-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
           <MonthlyGradeIncentiveCriteriaV144
             monthKey={monthlyMode ? overviewMonthKey : ""}
             monthlyMode={monthlyMode}
             periodLabel={policyPeriodLabel}
           />
 
-        <div className="h-full rounded-[18px] border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+        <div data-qa4-trend="true" className="h-full rounded-[18px] border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-[15px] font-semibold text-slate-900">
@@ -2967,7 +2967,7 @@ function AnalyticsOverviewV89({
           </div>
         </div>
 
-        <div className="h-full rounded-[18px] border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+        <div data-qa4-grade="true" className="h-full rounded-[18px] border border-slate-200 bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
           <div className="text-[15px] font-semibold text-slate-900">
             Grade Distribution
           </div>

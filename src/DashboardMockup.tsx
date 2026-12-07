@@ -8199,6 +8199,7 @@ export default function DashboardMockup({
       <PageHero
         eyebrow="QA Performance Center"
         title="QA Dashboard"
+        className="qa4-hero"
         subtitle="ดูภาพรวม วิเคราะห์แนวโน้ม และตรวจรายละเอียดเคสในพื้นที่เดียว"
       />
       <WeekdayDashboardLayout>
@@ -8288,6 +8289,23 @@ export default function DashboardMockup({
             </div>
             ) : null}
 
+            {dashboardSubTab === "overview" ? (
+              <nav className="qa4-workspace-nav" aria-label="QA Dashboard sections">
+                <div className="qa4-workspace-label"><span>WORKSPACE / 04</span><strong>Quality intelligence</strong><small>Preview V.4 · Live data</small></div>
+                <div className="qa4-workspace-links">
+                  {[
+                    ["Overview","[data-overview-kpi-grid-v93]"],
+                    ["Rubric",".qa3-rubric-panel"],
+                    ...(canViewAnalytics && analyticsContent ? [["Performance","[data-performance-reference-group-v146]"],["Topic & Tags","[data-analytics-primary-details-v145]"],["Agents","[data-analytics-agent-incentive-v92]"]] : []),
+                    ["Cases","#qa-unified-case-explorer-v160"]
+                  ].map(([label,selector]) => <button type="button" key={selector} data-qa4-nav-target={selector} onClick={() => {
+                    const root = document.querySelector("[data-overview-self-current-v93]");
+                    const target = root?.querySelector(selector);
+                    if(target) target.scrollIntoView({behavior:"smooth",block:"start"});
+                  }}>{label}<span aria-hidden="true">↗</span></button>)}
+                </div>
+              </nav>
+            ) : null}
             {/* data-case-history-filters-v133 */}
             <Panel
               className={dashboardSubTab === "case-detail" ? "relative z-[80] overflow-visible" : "hidden"}
@@ -9296,7 +9314,7 @@ export default function DashboardMockup({
                       </div>
                     </div>
 
-                    <div className="grid min-w-0 xl:grid-cols-[minmax(0,2.5fr)_minmax(340px,0.85fr)]">
+                    <div data-qa4-case-layout="true" className="grid min-w-0 xl:grid-cols-[minmax(0,2.5fr)_minmax(340px,0.85fr)]">
                       <div className="min-w-0 overflow-x-auto border-b border-slate-200 xl:border-b-0 xl:border-r">
                         <div className={`${caseRecordingFilter !== "none" ? "min-w-[1170px]" : "min-w-[1020px]"} bg-slate-50/80 p-3`}>
                           <div
@@ -9379,7 +9397,7 @@ export default function DashboardMockup({
                         </div>
                       </div>
 
-                      <aside className="min-w-0 bg-gradient-to-b from-emerald-50/70 to-white p-5">
+                      <aside data-qa4-selected-case="true" className="min-w-0 bg-gradient-to-b from-emerald-50/70 to-white p-5">
                         {activeSelectedCase ? (() => {
                           const intent = splitCaseNavigatorIntent(activeSelectedCase.inquiryTh, activeSelectedCase.inquiryEn);
                           const scorePassed = activeSelectedCase.finalScore >= KPI_QUALITY_SCORE_TARGET;

@@ -67,3 +67,88 @@
 .qa3-rubric-case{display:block;border:1px solid #d4e5eb;background:#f0f8fb;border-radius:8px;padding:9px 11px;color:#20566b;margin-top:7px;max-width:100%;}
 .qa3-rubric-case strong{display:block;font-size:14px;letter-spacing:.025em;overflow-wrap:anywhere;}
 .qa3-rubric-case small{display:block;font-size:10px;color:#587284;overflow-wrap:anywhere;}
+
+/* V4 workspace composition: existing components, filters, callbacks and data stay intact. */
+[data-overview-self-current-v93] {background:#edf2f7!important; color:#142940;}
+[data-overview-self-current-v93] .qa4-hero {background:#10263c!important;box-shadow:none!important;border-bottom:4px solid #25a9ac;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child {padding:18px 28px!important;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div {min-height:0!important;gap:20px;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div > div:first-child {order:0!important;min-height:0!important;align-items:flex-start!important;text-align:left!important;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div > div:first-child > div:nth-child(2) {font-size:30px!important;margin-top:4px!important;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div > div:first-child > div:nth-child(3) {margin-top:4px!important;font-size:12px!important;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div > div:nth-child(2) {order:1!important;min-width:0!important;padding:8px 12px!important;border-radius:12px!important;background:#ffffff09!important;box-shadow:none!important;}
+[data-overview-self-current-v93] .qa4-hero > div:last-child > div > div:nth-child(2) > div:first-child {height:44px!important;width:44px!important;border-radius:10px!important;}
+[data-overview-self-current-v93] .qa4-hero img {width:32px!important;height:32px!important;}
+.qa4-workspace-nav {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:14px 18px;margin:16px 0 22px;background:#fff;border:1px solid #d5e0ea;border-radius:13px;box-shadow:0 5px 14px #1d385c09;}
+.qa4-workspace-label {display:flex;flex-direction:column;gap:2px;min-width:175px;}
+.qa4-workspace-label>span {font-size:9px;font-weight:700;letter-spacing:.14em;color:#197d89;}
+.qa4-workspace-label>strong {font-size:16px;line-height:1.35;color:#142b43;}
+.qa4-workspace-label>small {font-size:10px;color:#63798a;}
+.qa4-workspace-links {display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.qa4-workspace-links button {display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:7px;border:1px solid #d7e3eb;background:#f7fafc;color:#21495d;font-size:12px;font-weight:650;transition:background .15s;}
+.qa4-workspace-links button:hover,.qa4-workspace-links button:focus-visible {background:#e4f3f4;outline:2px solid #25838f;outline-offset:2px;}
+.qa4-workspace-links button span {font-size:10px;color:#52818d;}
+[data-overview-self-current-v93]:not(:has(.qa3-rubric-panel)) [data-qa4-nav-target=".qa3-rubric-panel"],
+[data-overview-self-current-v93]:not(:has([data-performance-reference-group-v146])) [data-qa4-nav-target="[data-performance-reference-group-v146]"],
+[data-overview-self-current-v93]:not(:has([data-analytics-primary-details-v145])) [data-qa4-nav-target="[data-analytics-primary-details-v145]"],
+[data-overview-self-current-v93]:not(:has([data-analytics-agent-incentive-v92])) [data-qa4-nav-target="[data-analytics-agent-incentive-v92]"],
+[data-overview-self-current-v93]:not(:has(#qa-unified-case-explorer-v160)) [data-qa4-nav-target="#qa-unified-case-explorer-v160"] {display:none;}
+[data-overview-self-current-v93] :is([data-overview-kpi-grid-v93],.qa3-rubric-panel,[data-performance-reference-group-v146],[data-analytics-primary-details-v145],[data-analytics-agent-incentive-v92],#qa-unified-case-explorer-v160){scroll-margin-top:88px;}
+[data-overview-self-current-v93] [data-overview-kpi-grid-v93] {gap:10px!important;}
+[data-overview-self-current-v93] [data-overview-kpi-grid-v93]>div {padding:16px!important;border-radius:10px!important;border-top:1px solid #d9e4ec!important;border-left:4px solid #2b8190!important;}
+[data-overview-self-current-v93] [data-dashboard-metric] > div:first-child {gap:8px!important;}
+[data-overview-self-current-v93] .qa3-rubric-panel {border-radius:12px;}
+[data-overview-self-current-v93] .qa3-rubric-panel>header {background:#18394e!important;padding:12px 17px;}
+[data-overview-self-current-v93] .qa3-rubric-grid {padding:10px;gap:10px;}
+[data-overview-self-current-v93] .qa3-rubric-grid article {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px;}
+[data-overview-self-current-v93] .qa3-rubric-title {grid-column:1/-1;}
+[data-overview-self-current-v93] .qa3-rubric-name {grid-column:1/-1;}
+[data-overview-self-current-v93] .qa3-rubric-stats {grid-column:1/-1;}
+[data-overview-self-current-v93] [data-performance-reference-group-v146] {border-radius:12px!important;}
+[data-overview-self-current-v93] [data-qa4-performance-grid] {display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:14px!important;padding:14px!important;}
+[data-overview-self-current-v93] [data-qa4-trend] {order:0;padding:20px!important;border-radius:11px!important;min-width:0;}
+[data-overview-self-current-v93] [data-qa4-grade] {order:1;padding:20px!important;border-radius:11px!important;min-width:0;}
+[data-overview-self-current-v93] [data-qa4-performance-grid]>[data-monthly-grade-incentive-criteria-v144] {order:2;min-width:0;height:auto!important;}
+[data-overview-self-current-v93] [data-qa4-trend] svg {height:245px!important;}
+[data-overview-self-current-v93] [data-qa4-trend]>div:nth-child(2) {height:285px!important;}
+[data-overview-self-current-v93] [data-qa4-trend]>div:first-child>div:first-child>div:first-child,
+[data-overview-self-current-v93] [data-qa4-grade]>div:first-child {font-size:18px!important;color:#173c53!important;}
+@media(min-width:1080px){
+ [data-overview-self-current-v93] [data-qa4-performance-grid]{grid-template-columns:minmax(0,1.85fr) minmax(240px,1fr)!important;}
+ [data-overview-self-current-v93] [data-qa4-performance-grid]>[data-monthly-grade-incentive-criteria-v144]{grid-column:1/-1;}
+}
+[data-overview-self-current-v93] [data-analytics-primary-details-v145]>div {border-radius:12px!important;}
+[data-overview-self-current-v93] [data-analytics-primary-details-v145] section {scroll-margin-top:88px;}
+[data-overview-self-current-v93] [data-analytics-primary-details-v145] [aria-label^="Tag"] {font-size:12px;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] > div {border-radius:12px!important;overflow:hidden;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] > div > div:first-child {padding:20px!important;border-top:4px solid #238290!important;background:#fff!important;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] > div > div:first-child > div:first-child > div:first-child > div:first-child {font-size:20px!important;color:#193f55!important;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] table {border-collapse:separate;border-spacing:0;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] thead tr {background:#1a394e!important;color:white!important;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] th {font-size:11px!important;letter-spacing:.035em;font-weight:650!important;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] td {padding-top:13px!important;padding-bottom:13px!important;vertical-align:middle;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] tbody tr:nth-child(even) {background:#f7fafc;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] tbody tr:hover {background:#eaf5f7!important;}
+[data-overview-self-current-v93] [data-analytics-agent-incentive-v92] [data-agent-ranking-name-button] {max-width:none!important;}
+[data-overview-self-current-v93] [data-agent-ranking-name-text] {white-space:normal!important;overflow-wrap:anywhere;}
+[data-overview-self-current-v93] [data-case-record-card-row-v161] {border-radius:12px!important;}
+[data-overview-self-current-v93] [data-case-record-card-row-v161]>div:first-child {border-top:4px solid #238290!important;background:#fff!important;align-items:flex-start!important;}
+[data-overview-self-current-v93] [data-qa4-case-layout] {grid-template-columns:minmax(0,1fr)!important;}
+[data-overview-self-current-v93] [data-qa4-case-layout]>div:first-child {border-right:0!important;border-bottom:1px solid #dce5ed!important;}
+[data-overview-self-current-v93] [data-case-record-header-v163] {position:sticky;top:0;z-index:5;font-size:10px!important;}
+[data-overview-self-current-v93] [data-case-record-id] {min-height:62px;border-radius:7px!important;}
+[data-overview-self-current-v93] [data-case-record-id] [data-case-record-column="intent"]>span {white-space:normal!important;overflow-wrap:anywhere;line-height:1.45;}
+[data-overview-self-current-v93] [data-qa4-selected-case] {padding:16px!important;background:#f2f7fa!important;}
+@media(min-width:950px) and (max-width:1799px){
+ [data-overview-self-current-v93] [data-qa4-selected-case]>div.cursor-text {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:10px;}
+ [data-overview-self-current-v93] [data-qa4-selected-case]>div.cursor-text>div {margin-top:0!important;}
+ [data-overview-self-current-v93] [data-qa4-selected-case]>div.cursor-text>div:first-child {grid-column:1/-1;}
+ [data-overview-self-current-v93] [data-qa4-selected-case]>div.cursor-text>div.grid.grid-cols-2 {grid-column:span 2;}
+ [data-overview-self-current-v93] [data-qa4-selected-case]>div.cursor-text>div:last-child {grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));}
+}
+@media(min-width:1800px){
+ [data-overview-self-current-v93] [data-qa4-case-layout]{grid-template-columns:minmax(0,1fr) minmax(320px,370px)!important;}
+ [data-overview-self-current-v93] [data-qa4-case-layout]>div:first-child{border-right:1px solid #dce5ed!important;border-bottom:0!important;}
+}
+[data-case-detail-workspace-v54] [data-case-detail-ui-v55] {border-top:4px solid #238290!important;}
+[data-case-detail-workspace-v54] [data-case-review-header] {background:#edf6f8;border-radius:10px;padding:14px!important;border-left:0!important;}
