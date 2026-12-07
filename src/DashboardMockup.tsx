@@ -1,3 +1,4 @@
+import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
@@ -1670,7 +1671,7 @@ function mapStoredEvaluationsToCaseItems(records: StoredEvaluation[]): CaseItem[
         casePdfOriginalUrl: "",
         casePdfRevisedUrl: "",
         audioEvaluationId: String(record.id || record.evaluationKey || "").replace(/[\\/#?\[\]]/g, "_"),
-        callLogs: record.callLogs || [],
+        callLogs: namedRecordingCalls(record, record.callLogs || []),
         finalScore: finalScoreVal,
         previousScore: finalScoreVal,
         grade: scoreToGrade(finalScoreVal, monthKey),

@@ -1,3 +1,4 @@
+import { namedRecordingCalls } from "../src/audioRecordingNames.js";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { buildCaseAudioManifest, getQaAudioManifest, validateSelections } from "../server/qaAudioDownload.js";
@@ -15,6 +16,9 @@ assert.deepEqual(files.map(x=>x.filename),[
   "AA339912_2026-11-13_ร้านค้าเข้าสู่ระบบไม่ได้_Sompartana-Narkpan_Customer_01.wav",
   "AA339912_2026-11-13_ร้านค้าเข้าสู่ระบบไม่ได้_Sompartana-Narkpan_Customer_02.mp3",
   "AA339912_2026-11-13_ร้านค้าเข้าสู่ระบบไม่ได้_Sompartana-Narkpan_Rider_01.m4a"]);
+const visibleNames=namedRecordingCalls({...row,caseId:selection.caseId},row.call_logs || row.callLogs);
+for(const f of files) assert.equal(visibleNames.find(c=>c.id===f.callId)?.recordingName,f.filename,"legacy display and Download Audio agree");
+
 assert.equal(buildCaseAudioManifest(row,{...selection,callIds:["c2"]})[0].filename,files[1].filename);
 assert.equal(files[0].folder,"2026-11/Sompartana-Narkpan/AA339912_ร้านค้าเข้าสู่ระบบไม่ได้");
 assert.equal(files[0].url,"/api/google-drive-download?id=voice_1&inline=1");

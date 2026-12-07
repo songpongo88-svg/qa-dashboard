@@ -1,3 +1,4 @@
+import { namedRecordingCalls } from "../src/audioRecordingNames.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import ts from "typescript";
@@ -69,7 +70,7 @@ function form(primary, prepare = async (file) => ({ file, converted: false })) {
   const state = { callLogs: [], uploads: { current: new Map() }, submitLock: { current: false }, message: "", preview: null, saved: [], primaryCalls: [], history: [], drafts: [] };
   function handlers() {
     const bindings = {
-      ...audioState, ...drive, ...drafts, callLogs: state.callLogs, callRecordingUploads: state.uploads,
+      ...audioState, ...drive, ...drafts, namedRecordingCalls, callLogs: state.callLogs, callRecordingUploads: state.uploads,
       callRecordingSaveInProgressRef: state.submitLock, setCallLogs: setter(state, "callLogs"),
       setDraftMessage: setter(state, "message"), setSubmitPreview: setter(state, "preview"),
       setDraftInbox: setter(state, "drafts"), submitPreview: state.preview, submitInProgress: false,
@@ -97,14 +98,14 @@ function form(primary, prepare = async (file) => ({ file, converted: false })) {
 
 try {
   const one = gate(), two = gate();
-  const success = form((file) => file.name === fileOne.name ? one.promise : two.promise);
+  const success = form((file) => file.name.endsWith("_Unknown_01.wav") ? one.promise : two.promise);
   await success.handlers().handleNewCallRecordingFiles([fileOne, fileTwo]);
   assert.equal(success.state.callLogs.length, 2, "both Call logs appear while uploads run independently");
   one.resolve("https://audio.test/first.wav"); await tick();
   let submitted = false;
   const pendingSubmit = success.handlers().submitEvaluation().then(() => { submitted = true; });
   await tick(); assert.equal(submitted, false, success.state.message); assert.equal(success.state.preview, null, "one completed voice cannot submit the incomplete second voice");
-  assert.deepEqual(success.state.primaryCalls, ["first.wav", "second.wav"], "Submit reuses in-flight uploads instead of duplicating them");
+  assert.deepEqual(success.state.primaryCalls, ["AA900080_2026-10-06_Inquiry_Agent-Fixture_Unknown_01.wav", "AA900080_2026-10-06_Inquiry_Agent-Fixture_Unknown_02.wav"], "Submit reuses in-flight uploads instead of duplicating them");
   two.resolve("https://audio.test/second.wav"); await pendingSubmit;
   await success.handlers().confirmSubmitEvaluation();
   assert.equal(success.state.saved.length, 1);
@@ -117,7 +118,7 @@ try {
   let requests = [];
   globalThis.fetch = async (url, init) => {
     const payload = JSON.parse(init.body); requests.push({ url, payload, bytes: Buffer.byteLength(init.body) });
-    return { ok: true, status: 200, json: async () => ({ webViewLink: `https://drive.google.com/file/d/${payload.fileName.startsWith("first") ? "voice_one" : "voice_two"}/view` }) };
+    return { ok: true, status: 200, json: async () => ({ webViewLink: `https://drive.google.com/file/d/${payload.fileName.endsWith("_Unknown_01.wav") ? "voice_one" : "voice_two"}/view` }) };
   };
   const fallback = form(async () => { throw new Error("Firebase stalled"); });
   await fallback.handlers().handleNewCallRecordingFiles([fixtureFile("first.wav", 1, 2_016_044), fixtureFile("second.wav", 2, 2_016_044)]);
@@ -135,15 +136,15 @@ try {
   const gsm = form(async () => { throw new Error("Firebase unavailable"); }, async () => ({ file: expandedPcm, converted: true, durationSeconds: 607 }));
   await gsm.handlers().handleNewCallRecordingFiles([compactGsm]);
   await gsm.handlers().submitEvaluation();
-  assert.equal(requests[2].payload.fileName, "long-call.wav", "upload uses the small GSM source");
+  assert.equal(requests[2].payload.fileName, "AA900080_2026-10-06_Inquiry_Agent-Fixture_Unknown_01.wav", "upload uses the small GSM source");
   assert.ok(requests[2].bytes < 4_400_000, "ten-minute GSM call stays below the Drive fallback payload limit");
   assert.equal(gsm.state.callLogs[0].duration, "10:07");
-  assert.equal(gsm.state.callLogs[0].recordingName, "long-call.wav");
+  assert.equal(gsm.state.callLogs[0].recordingName, "AA900080_2026-10-06_Inquiry_Agent-Fixture_Unknown_01.wav");
   assert.ok(gsm.state.callLogs[0].localPreviewUrl, "decoded preview stays available in the editor");
   console.log("PASS 10:07 GSM recording uploads the compact source while keeping its decoded browser preview");
 
   globalThis.fetch = async () => ({ ok: false, status: 413, json: async () => { throw new Error("HTML error response"); } });
-  const partial = form(async (file) => { if (file.name === "first.wav") return "https://audio.test/first.wav"; throw new Error("stalled"); });
+  const partial = form(async (file) => { if (file.name.endsWith("_Unknown_01.wav")) return "https://audio.test/first.wav"; throw new Error("stalled"); });
   await partial.handlers().handleNewCallRecordingFiles([fileOne, fileTwo]); await tick(); await tick();
   await partial.handlers().submitEvaluation();
   assert.equal(partial.state.preview, null); assert.equal(partial.state.saved.length, 0);
@@ -164,14 +165,14 @@ try {
   assert.equal(bothDraft.callLogs.filter((call) => call.pendingRecording).length, 2);
   bothFailed.state.callLogs = []; bothFailed.handlers().loadDraftIntoForm(JSON.parse(JSON.stringify(bothDraft)));
   assert.deepEqual(await Promise.all(bothFailed.state.callLogs.map(async (call) => Buffer.from(await call.recordingFile.arrayBuffer()))), [Buffer.from(await fileOne.arrayBuffer()), Buffer.from(await fileTwo.arrayBuffer())]);
-  globalThis.fetch = async (url, init) => ({ ok: true, status: 200, json: async () => ({ webViewLink: `https://drive.google.com/file/d/${JSON.parse(init.body).fileName.startsWith("first") ? "restored_one" : "restored_two"}/view` }) });
+  globalThis.fetch = async (url, init) => ({ ok: true, status: 200, json: async () => ({ webViewLink: `https://drive.google.com/file/d/${JSON.parse(init.body).fileName.endsWith("_Unknown_01.wav") ? "restored_one" : "restored_two"}/view` }) });
   await bothFailed.handlers().submitEvaluation(); await bothFailed.handlers().confirmSubmitEvaluation();
   assert.equal(bothFailed.state.saved[0].callLogs.length, 2);
   assert.ok(bothFailed.state.saved[0].callLogs.every((call) => call.recordingUrl.includes("restored_")));
   console.log("PASS both failed voices survive a browser-storage round trip and attach to the submitted case after retry");
 
   const old = gate(), replacement = gate();
-  const race = form((file) => file.name === "first.wav" ? old.promise : replacement.promise);
+  let raceUploads=0; const race = form(() => ++raceUploads===1 ? old.promise : replacement.promise);
   await race.handlers().handleNewCallRecordingFiles([fileOne]);
   const id = race.state.callLogs[0].id;
   const replace = race.handlers().handleCallRecordingFile(id, fileTwo);
@@ -187,6 +188,7 @@ try {
   console.log("PASS local-only/expired voices cannot be submitted; Manual Calls remain supported");
 
   const dashboardBindings = {
+    namedRecordingCalls,
     canonicalizeAgentName: (value) => String(value || ""), canonicalAgentIdentityKey: (value) => String(value || ""),
     getOriginalEvaluationTimestamp: (record) => record.auditTimestamp || record.submittedAt,
     getEvaluationLastUpdatedAt: (record) => record.updatedAt || record.submittedAt,

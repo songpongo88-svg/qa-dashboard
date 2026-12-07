@@ -1156,7 +1156,7 @@ export async function uploadCallRecordingFile(
   if (!storage) throw new Error("Firebase Storage is not configured.");
 
   const safeCaseId = sanitizeStoragePathPart(caseId || "uncategorized", "uncategorized");
-  const safeOriginalName = sanitizeStoragePathPart(file.name || "voice-recording", "voice-recording");
+  const safeOriginalName = (file.name || "voice-recording").replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, "-");
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const random = Math.random().toString(36).slice(2, 8);
   const path = `qa-evaluation-evidence/${safeCaseId}/${timestamp}-${random}-call-recording-${safeOriginalName}`;

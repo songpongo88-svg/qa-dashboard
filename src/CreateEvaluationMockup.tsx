@@ -1,3 +1,4 @@
+import { namedRecordingCalls } from "./audioRecordingNames.js";
 import StickyNotePopup from "./StickyNotePopup";
 import "./evaluationFormLayout.css";
 import { useEffect, useRef, useMemo, useState, type ChangeEvent, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from "react";
@@ -1623,7 +1624,7 @@ export default function CreateEvaluationMockup({
         sourceFileCount: file.sourceFileCount,
         pageCount: file.pageCount,
       })),
-      callLogs: await callLogsForDraft(callLogs),
+      callLogs: nameCaseRecordings(await callLogsForDraft(callLogs)),
       noCaseForMonth,
       isTestCase,
       criticalError,
@@ -1994,7 +1995,7 @@ export default function CreateEvaluationMockup({
       evidenceUrls: noCaseForMonth
         ? []
         : evidencePreviewValue.split(/\n+/).map((item) => item.trim()).filter(Boolean),
-      callLogs: savedCallLogs,
+      callLogs: nameCaseRecordings(savedCallLogs),
       finalScore: noCaseForMonth || criticalError ? 0 : finalScore,
       grade,
       criticalError: noCaseForMonth ? false : criticalError,
@@ -2445,20 +2446,27 @@ export default function CreateEvaluationMockup({
     setCallLogs((current) => current.map((item) => item.id === id && item.recordingFile === file ? { ...item, ...patch } : item));
   }
 
-  function startCallRecordingUpload(id: string, file: File): Promise<string> {
+  function nameCaseRecordings<T extends { recordingName?: string }>(calls: T[]): T[] {
+    return namedRecordingCalls({ caseId, auditDate, agentName: canonicalizeAgentName(agentName), inquiry, rawDataPreview: previewColumns }, calls);
+  }
+
+  function startCallRecordingUpload(id: string, file: File, snapshot: EditableCallLog[] = callLogs): Promise<string> {
     const existing = callRecordingUploads.current.get(id);
     if (existing?.file === file) return existing.promise;
     updateRecordingUpload(id, file, { uploadStatus: "uploading", uploadError: "", uploadProgress: 0 });
+    const uploadCalls = snapshot.map(call => call.id === id ? { ...call, recordingFile: file, recordingName: file.name, recordingType: file.type || call.recordingType } : call);
+    const uploadName = nameCaseRecordings(uploadCalls).find(call => call.id === id)?.recordingName || file.name;
+    const uploadFile = new File([file], uploadName, { type: file.type, lastModified: file.lastModified });
     const promise = (async () => {
       try {
         let recordingUrl: string;
         try {
-          recordingUrl = await uploadCallRecordingFile(file, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
+          recordingUrl = await uploadCallRecordingFile(uploadFile, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
         } catch (primaryError) {
           updateRecordingUpload(id, file, { uploadProgress: 0, uploadError: "กำลังลองอัปโหลดไฟล์เสียงผ่านช่องทางสำรอง..." });
           try {
-            const driveLink = await uploadEvidenceFileToDrive(file, caseId || "draft-case");
-            recordingUrl = googleDrivePlaybackUrl(driveLink, file.name);
+            const driveLink = await uploadEvidenceFileToDrive(uploadFile, caseId || "draft-case");
+            recordingUrl = googleDrivePlaybackUrl(driveLink, uploadName);
             if (!recordingUrl) throw new Error("อัปโหลดสำรองแล้วแต่ยังไม่ได้รับลิงก์ไฟล์เสียง");
           } catch (fallbackError) {
             const primaryMessage = primaryError instanceof Error ? primaryError.message : "ไม่ทราบสาเหตุ";
@@ -2467,7 +2475,7 @@ export default function CreateEvaluationMockup({
           }
         }
         if (callRecordingUploads.current.get(id)?.file !== file) throw new Error("รายการไฟล์เสียงถูกเปลี่ยน กรุณาตรวจสอบแล้ว Submit อีกครั้ง");
-        updateRecordingUpload(id, file, { recordingUrl, recordingFile: undefined, uploadStatus: "uploaded", uploadError: "", uploadProgress: 100 });
+        updateRecordingUpload(id, file, { recordingUrl, recordingName: uploadName, recordingFile: undefined, uploadStatus: "uploaded", uploadError: "", uploadProgress: 100 });
         return recordingUrl;
       } catch (error) {
         updateRecordingUpload(id, file, { uploadStatus: "failed", uploadProgress: 0, uploadError: error instanceof Error ? error.message : "อัปโหลดไฟล์เสียงไม่สำเร็จ" });
@@ -2484,6 +2492,7 @@ export default function CreateEvaluationMockup({
     const selectedFiles = Array.from(files || []);
     if (!selectedFiles.length) return;
 
+    const stagedCalls = [...callLogs];
     for (const file of selectedFiles) {
       const id = callLogId();
       const validAudio = file.type.startsWith("audio/") || /\.(wav|mp3|m4a|aac)$/i.test(file.name);
@@ -2524,9 +2533,7 @@ export default function CreateEvaluationMockup({
       const duration = convertedDuration || await readAudioDuration(playbackFile);
       const localPreviewUrl = URL.createObjectURL(playbackFile);
 
-      setCallLogs((current) => [
-        ...current,
-        {
+      const newCall: EditableCallLog = {
           id,
           phoneNumber: parsed.phoneNumber || "",
           direction: parsed.direction || "Outbound",
@@ -2545,10 +2552,11 @@ export default function CreateEvaluationMockup({
           uploadError: "",
           uploadProgress: 0,
           playbackError: "",
-        },
-      ]);
+      };
+      stagedCalls.push(newCall);
+      setCallLogs((current) => [...current, newCall]);
 
-      void startCallRecordingUpload(id, file).catch(() => {});
+      void startCallRecordingUpload(id, file, stagedCalls).catch(() => {});
     }
   }
 
@@ -4018,7 +4026,7 @@ export default function CreateEvaluationMockup({
 
                   {callLogs.length ? (
                     <div className="space-y-3">
-                      {callLogs.map((call, index) => {
+                      {nameCaseRecordings(callLogs).map((call, index) => {
                         const playableUrl = call.localPreviewUrl || call.recordingUrl || "";
                         return (
                           <div key={call.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
