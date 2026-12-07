@@ -1,3 +1,4 @@
+import CaseHistoryDrawer from "./CaseHistoryDrawer";
 import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
@@ -4053,6 +4054,7 @@ function CaseDetailContent({
   const [evidencePreviewBusy, setEvidencePreviewBusy] = useState(false);
 
   const [shareCopied, setShareCopied] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const appealDeadline = getAppealDeadline(caseItem.auditDateObj);
   const [appealClockNowV32, setAppealClockNowV32] = useState(() => Date.now());
@@ -5135,6 +5137,7 @@ function CaseDetailContent({
                 /> : null}
                 {String(caseItem.caseImageUrl || "").trim() ? <CaseHeaderAction label="Preview Image" tooltip={evidencePreviewBusy ? "กำลังเตรียมภาพหลักฐาน…" : "ดูภาพหลักฐานพร้อมลายน้ำ"} icon="image" tone="sky" disabled={evidencePreviewBusy} onClick={() => void openStandardEvidencePreview()} /> : null}
                 {availablePdfUrls.filter(item => !String(item.label || "").toLowerCase().includes("original pdf")).map(item => <CaseHeaderAction key={item.label} label={item.label} tooltip={`เปิด ${item.label}`} icon="pdf" tone="amber" onClick={() => setPreviewAsset({ type: "pdf", url: item.url, title: item.label, downloadUrl: item.url })} />)}
+                {isQualityAssuranceRole(currentUser?.role) ? <button type="button" className="inline-flex h-9 items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-bold text-violet-800" onClick={() => setHistoryOpen(true)}>Case History</button> : null}
                 <CaseHeaderAction label="Close Tab" tooltip="ปิดแท็บ Case Detail" icon="close" onClick={onClose} />
               </div>
             </div>
@@ -5154,6 +5157,7 @@ function CaseDetailContent({
           </div>
         </div>
 
+        {historyOpen && isQualityAssuranceRole(currentUser?.role) ? <CaseHistoryDrawer key={caseItem.caseId + ":" + (caseItem.audioEvaluationId || "")} caseItem={caseItem} onClose={() => setHistoryOpen(false)} /> : null}
         <div className={embedded ? "space-y-3 p-3 lg:p-4" : "flex-1 overflow-y-auto space-y-3 p-3 lg:p-4"}>
           {!appealRequestExists && !isAppealWindowOpenLive && appealOverrideExpiresAt ? (
             <section data-late-appeal-access="true" role="status" className="mx-auto flex w-full max-w-[1460px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
