@@ -86,6 +86,7 @@ export function evaluationWorkspaceV7Patch(){
 
  s=exactV7Shell(s);
  s=removeDuplicateTagWarnings(s);
+ s=finalTopicSubmitV7(s);
  return {code:s,map:null};
  }};
 }
@@ -129,5 +130,23 @@ function removeDuplicateTagWarnings(s){
  /\{issueTagMissing\s*\?\s*<p\b[^>]*>กรุณาเลือก Tag อย่างน้อย 1 รายการ เนื่องจาก Topic นี้ได้รับคะแนนไม่เต็ม<\/p>\s*:\s*null\}/g
  ];
  for(const pattern of patterns){const hits=s.match(pattern);if(!hits||hits.length!==1)throw Error("V7 duplicate tag warning anchor missing or ambiguous");s=s.replace(pattern,"");}
+ return s;
+}
+
+function finalTopicSubmitV7(s){
+ const rep=(a,b)=>{if(s.split(a).length!==2)throw Error("V7 final submit anchor missing or ambiguous: "+a.slice(0,120));s=s.replace(a,b)};
+ rep('  const [submitInProgress, setSubmitInProgress] = useState(false);','  const [submitInProgress, setSubmitInProgress] = useState(false);\n  const submitPreparationRefV7 = useRef(false);\n  const [submitPreparingV7, setSubmitPreparingV7] = useState(false);');
+ rep('  async function submitEvaluation() {','  async function submitEvaluation() {\n    if (submitPreparationRefV7.current || submitInProgress || submitPreview) return;\n    submitPreparationRefV7.current = true;\n    setSubmitPreparingV7(true);\n    try { await prepareEvaluationSubmitV7(); }\n    finally { submitPreparationRefV7.current = false; setSubmitPreparingV7(false); }\n  }\n\n  async function prepareEvaluationSubmitV7() {');
+ // Extend the existing top-button guard, then use exactly the same guard below.
+ const top=/onClick=\{submitEvaluation\}\s+disabled=\{([^}\n]+)\}/g;
+ const found=[...s.matchAll(top)];
+ if(found.length!==1)throw Error("V7 top submit guard missing or ambiguous");
+ const originalGuard=found[0][1];
+ if(!originalGuard.includes("missingScoreTopics.length")||!originalGuard.includes("missingIssueTagTopics.length")||!originalGuard.includes("monthlyResult.editable"))throw Error("V7 submission validation anchor changed");
+ const guard="("+originalGuard+") || submitPreparingV7 || submitInProgress || Boolean(submitPreview)";
+ s=s.replace(top,()=>`onClick={submitEvaluation} disabled={${guard}}`);
+ const next='<button type="button" title="ไปหัวข้อถัดไป" disabled={activeGroupIndexV7>=workspaceGroupsV7.length-1} onClick={()=>goToGroupV7(activeGroupIndexV7+1)}>Next →</button>';
+ const finish=`{activeGroupIndexV7===workspaceGroupsV7.length-1 && workspaceGroupsV7.length>0 ? <button type="button" title={missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : missingScoreTopics.length ? "กรุณาเลือกคะแนนให้ครบทุก Topic" : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ตรวจสอบและส่งผลประเมิน"} onClick={submitEvaluation} disabled={${guard}}>{submitPreparingV7 || submitInProgress ? "Working…" : activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}</button> : ${next}}`;
+ rep(next,finish);
  return s;
 }
