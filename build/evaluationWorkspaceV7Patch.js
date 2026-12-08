@@ -90,6 +90,7 @@ export function evaluationWorkspaceV7Patch(){
  s=finalTopicSubmitV7(s);
  s=editCompletionFormV7(s);
  s=lockConfirmationV7(s);
+ s=replace(s,"className=\"fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 px-4 py-8 backdrop-blur-sm\"","className=\"qev7-submit-preview fixed inset-0 z-50 overflow-y-auto bg-slate-950/70 px-4 py-8 backdrop-blur-sm\"");
  return {code:s,map:null};
  }};
 }
