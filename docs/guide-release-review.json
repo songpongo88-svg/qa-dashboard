@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-07T05:12:00Z",
-  "reason": "Final Evaluation Topic replaces Next with Submit Evaluation or Save Changes. Both buttons share the existing guard and original review/submit handler, plus a synchronous preparation lock and shared pending state. Source transform fixture verified both guards and prebuild anchors; full build and authenticated visual verification pending. Guide updated.",
+  "reason": "Close only the dedicated edit workspace tab after durable Save Changes or successful Cancel Edit. Preserve draft, failed save and edit lock behavior; use latest tab closure. Source transformation verified on current source; full build and authenticated UI testing pending. Guide updated.",
   "contentChanged": true,
   "reviewedChapters": [
     "evaluation"
@@ -80,7 +80,7 @@
     "build/draftQueueIsolationPatch.js": "dcf14cb461565986eb6447678dc5c3c5b68e31a8fd37b31c20b02f26c240a00d",
     "build/dynamicRolesAdminWorkspacePatch.js": "661e502f90b92ff669afc7cb1c09398234b3695c4c2663d02515d72e86d8d604",
     "build/evaluationAgentFocusPopupPatch.js": "75652fe9ecc003fbe87254a2c8146476ce8554b1b3666d0932686f341a5fdb9a",
-    "build/evaluationWorkspaceV7Patch.js": "a5c06b551a428cb2aabf62fd3f22b55fe042c26914b993deabd40e615cc5c2af",
+    "build/evaluationWorkspaceV7Patch.js": "ffc5e6d651b74acd23cc559a21f7a32f415693bb582485c0fce4f2c7c420eba8",
     "build/finalSignedPdfDateFormatPatch.js": "69c7073d0c42d9f1d3f1bd7314c108b99d265245829c0c410d06810a26f9b535",
     "build/firestoreQuotaProtectionPatch.js": "70440970f8c4b8088541e83aba4dddef7462497ca4b38153fdeb169fa96fdd4b",
     "build/hideAppealReviewSummaryPatch.js": "9b577ce7b2797d67f44760d6b1bbf18961651f80344fc5ea7654687fe0c6680e",
@@ -768,7 +768,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "ac160f612627e172b8dc7cabf00668ca476b0a6aeaceca2845abee4f1ae88f33",
+    "src/knowledge/manual.json": "9409b418c931440535cdb055b0a285a148cce1ea75c74b608e8e3caf0ce70daf",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
