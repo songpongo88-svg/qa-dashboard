@@ -1,6 +1,7 @@
 export function evaluationWorkspaceV7Patch(){
  const replace=(s,a,b)=>{if(!s.includes(a))throw Error("Evaluation V7: missing "+a.slice(0,100));return s.replace(a,b)};
  return {name:"evaluation-workspace-v7",enforce:"pre",transform(code,id){
+ if(id.split("?")[0].replaceAll("\\","/").endsWith("/src/App.tsx"))return {code:editCompletionAppV7(code),map:null};
  if(!id.split("?")[0].replaceAll("\\","/").endsWith("/src/CreateEvaluationMockup.tsx"))return null;
  let s=code;
  s=replace(s,'  const topics = activeRubric.topics;','  const topics = activeRubric.topics;\n  const workspaceGroupsV7 = RUBRIC_GROUP_LABELS.filter(group => topics.some(topic => topic.group === group.key));\n  const activeGroupV7 = workspaceGroupsV7.find(group => expandedGroups[group.key])?.key || workspaceGroupsV7[0]?.key;\n  const activeGroupIndexV7 = workspaceGroupsV7.findIndex(group => group.key === activeGroupV7);\n  const goToGroupV7 = (index: number) => { const next = workspaceGroupsV7[index]; if (next) setExpandedGroups(Object.fromEntries(RUBRIC_GROUP_LABELS.map(group => [group.key, group.key === next.key]))); };');
@@ -87,6 +88,7 @@ export function evaluationWorkspaceV7Patch(){
  s=exactV7Shell(s);
  s=removeDuplicateTagWarnings(s);
  s=finalTopicSubmitV7(s);
+ s=editCompletionFormV7(s);
  return {code:s,map:null};
  }};
 }
@@ -148,5 +150,54 @@ function finalTopicSubmitV7(s){
  const next='<button type="button" title="ไปหัวข้อถัดไป" disabled={activeGroupIndexV7>=workspaceGroupsV7.length-1} onClick={()=>goToGroupV7(activeGroupIndexV7+1)}>Next →</button>';
  const finish=`{activeGroupIndexV7===workspaceGroupsV7.length-1 && workspaceGroupsV7.length>0 ? <button type="button" title={missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : missingScoreTopics.length ? "กรุณาเลือกคะแนนให้ครบทุก Topic" : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ตรวจสอบและส่งผลประเมิน"} onClick={submitEvaluation} disabled={${guard}}>{submitPreparingV7 || submitInProgress ? "Working…" : activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}</button> : ${next}}`;
  rep(next,finish);
+ return s;
+}
+
+function editCompletionAppV7(s){
+ const rep=(a,b)=>{if(s.split(a).length!==2)throw Error("Edit completion App anchor missing/ambiguous: "+a);s=s.replace(a,b)};
+ // Use the latest tab list even if a save finishes after the user switches tabs.
+ rep('  const reorderWorkspaceTab = useCallback((',`  const closeCompletedEditTabRefV7 = useRef<(key: WorkspaceTabKey) => void>(() => {});
+  useLayoutEffect(() => {
+    closeCompletedEditTabRefV7.current = (key) => {
+      if (String(key).startsWith("edit:") && openWorkspaceTabs.includes(key)) closeWorkspaceTab(key);
+    };
+  }, [closeWorkspaceTab, openWorkspaceTabs]);
+
+  const reorderWorkspaceTab = useCallback((`);
+ rep('            onSubmitEvaluation={handleEvaluationSubmitted}',`            onEditCompleted={String(activeWorkspaceTab).startsWith("edit:") ? () => closeCompletedEditTabRefV7.current(activeWorkspaceTab) : undefined}
+            onSubmitEvaluation={handleEvaluationSubmitted}`);
+ return s;
+}
+function editCompletionFormV7(s){
+ const rep=(a,b)=>{if(s.split(a).length!==2)throw Error("Edit completion form anchor missing/ambiguous: "+a);s=s.replace(a,b)};
+ rep('  onSubmitEvaluation,\n}: {','  onEditCompleted,\n  onSubmitEvaluation,\n}: {');
+ rep('  onSubmitEvaluation?: (payload: EvaluationSubmitPayload) => void | Promise<void>;','  onEditCompleted?: () => void;\n  onSubmitEvaluation?: (payload: EvaluationSubmitPayload) => void | Promise<void>;');
+ const cancel=/  async function cancelSubmittedEdit\(\) \{[\s\S]*?\n  \}\n/;
+ const hit=s.match(cancel);if(!hit||!hit[0].includes("await cancelEvaluationEdit(")||!hit[0].includes("catch (error)")||!hit[0].includes("return;"))throw Error("Durable Cancel Edit guard missing");
+ let cancelBody=hit[0];
+ // Confirm on dedicated Edit tab, then preserve the existing durable release.
+ if(!cancelBody.includes("window.confirm(")){
+  cancelBody=cancelBody.replace('    const editingCaseId = caseId || "current case";','    const editingCaseId = caseId || "current case";\n    if (onEditCompleted && !window.confirm("ยกเลิกการแก้ไขเคส " + editingCaseId + " หรือไม่?\\n\\nข้อมูลที่ยังไม่ได้บันทึกจะถูกยกเลิก")) return;');
+ }
+ cancelBody=cancelBody.replace('  async function cancelSubmittedEdit() {','  async function cancelSubmittedEdit() {\n    if (submitInProgress || submitPreparingV7 || submitPreview) return;');
+ if(cancelBody.includes("onCancelEdit?.();")){
+  cancelBody=cancelBody.replace(/onCancelEdit\?\.\(\);/g,'onEditCompleted ? onEditCompleted() : onCancelEdit?.();');
+ } else {
+  cancelBody=cancelBody.replace(/\n  \}\n$/,'\n    if (onEditCompleted) onEditCompleted();\n  }\n');
+ }
+ s=s.replace(cancel,()=>cancelBody);
+ const start=s.indexOf("  async function confirmSubmitEvaluation() {");const end=s.indexOf("\n  }\n",start)+5;
+ if(start<0||end<5)throw Error("Confirm submit boundary missing");
+ let p=s.slice(start,end);
+ const tryAnchor='    try {\n      if (record.evaluationType === "no_case_month") {';
+ if(p.split(tryAnchor).length!==2)throw Error("Save try anchor missing");
+ p=p.replace(tryAnchor,'    let editCompletedV7 = false;\n'+tryAnchor);
+ const successAnchor='      );\n    } catch (error) {\n      const message = error instanceof Error ? error.message : "Submit failed. Please try again.";';
+ if(p.split(successAnchor).length!==2||!p.includes('new CustomEvent("qa-dashboard:data-refresh"'))throw Error("Save success anchor missing");
+ p=p.replace(successAnchor,'      );\n      editCompletedV7 = Boolean(activeSubmittedRecordId && onEditCompleted);\n    } catch (error) {\n      const message = error instanceof Error ? error.message : "Submit failed. Please try again.";');
+ const finish='    } finally {\n      setSubmitInProgress(false);\n    }\n  }';
+ if(p.split(finish).length!==2)throw Error("Save finally anchor missing");
+ p=p.replace(finish,'    } finally {\n      setSubmitInProgress(false);\n    }\n    if (editCompletedV7) onEditCompleted?.();\n  }');
+ s=s.slice(0,start)+p+s.slice(end);
  return s;
 }
