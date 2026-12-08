@@ -128,3 +128,40 @@ export function appealCaseEvents(actions){
   }
   return out;
 }
+
+// Presentation only: never mutate or rewrite the immutable audit snapshots.
+export function summarizeHistoryChange(c){
+ const field=String(c.field||""), before=String(c.before??""), after=String(c.after??"");
+ const updated=(label=field)=>({label,kind:"updated"});
+ const result=(label=field)=>({label,kind:"values",before,after});
+ if(/^(Intent|Customer Inquiry|Case Description|Investigation Findings|Strengths|Improvements|Assessment Reason|Process Note)$/i.test(field)||/ · (Comment|Assessment Reason|note|Deductions)$/i.test(field))return updated(field.replace(/ · Comment$/i," · Assessment Reason"));
+ if(/ · Tags$/i.test(field)||/^Issue Tags$/i.test(field)){
+  try {
+   const a=JSON.parse(before),b=JSON.parse(after);
+   if(![a,b].every(v=>Array.isArray(v)&&v.every(x=>typeof x==="string"&&x.length<=120&&!/[\r\n]/.test(x))))return updated();
+   return {label:field,kind:"list",added:[...new Set(b)].filter(x=>!a.includes(x)),removed:[...new Set(a)].filter(x=>!b.includes(x))};
+  }catch{return updated();}
+ }
+ if(field==="Evidence"||field==="Evidence Attachment"){
+  const a=before.match(/^(\d+) รายการ$/),b=after.match(/^(\d+) รายการ · เพิ่ม (\d+) \/ นำออก (\d+)$/);
+  return a&&b?{label:"Evidence Attachment",kind:"counts",before:a[1],after:b[1],addedCount:Number(b[2]),removedCount:Number(b[3])}:updated("Evidence Attachment");
+ }
+ if(field==="Process Reference"){
+  // Old audit snapshots are plain text and may be truncated. Never invent a slide diff.
+  if([before,after].some(x=>x.includes("[truncated]")))return updated();
+  const parse=x=>{
+   if(!x.trim()||x.trim()==="-"||x.trim()==="—")return [];
+   const rows=x.trim().split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+   return rows.every(v=>/^Slide\s+\d+(?:\s*[—–:-]\s*[^\r\n]+)?$/i.test(v)&&v.length<=120)?rows:null;
+  };
+  const a=parse(before),b=parse(after);
+  return a&&b?{label:field,kind:"list",added:[...new Set(b)].filter(x=>!a.includes(x)),removed:[...new Set(a)].filter(x=>!b.includes(x))}:updated();
+ }
+ if(/^(QA Score|Grade|Agent|Case ID|Case Date|Waiting Time|Service Time|Critical Error|Rubric Code|Rubric|Case Link)$/i.test(field)||/ · (Score|Maximum|Voice Recording|direction|contactType|callDate|callTime|duration|Phone Number)$/i.test(field)||/^Call .+ \([^)]+\)$/.test(field)){
+  if([before,after].some(v=>v.length>120||/[\r\n]|\[truncated\]|https?:\/\//i.test(v)))return updated();
+  const out=result();
+  if(/^(QA Score)$| · Score$/i.test(field)&&before.trim()!==""&&after.trim()!==""&&Number.isFinite(Number(before))&&Number.isFinite(Number(after)))out.delta=Number(after)-Number(before);
+  return out;
+ }
+ return updated();
+}

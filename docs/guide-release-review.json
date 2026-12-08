@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-07T05:12:00Z",
-  "reason": "Fix Evaluation V7 toolbar overlapping Submit Preview. Restore toolbar to form-layer z-index 40; explicitly elevate submit preview and hide toolbar without removing layout when submit preview or Edit Lock Recovery is open. Sticky offset, editor actions, save and score behavior unchanged. Source anchors verified; full preview and authenticated visual verification pending.",
-  "contentChanged": false,
+  "reason": "Approved compact Case History activity presentation. Long text is marked Updated, short important values retain before/after, tags and evidence use verified differences, process references fall back to Updated when incomplete. Original audit model write/read and historical attribution unchanged. Ten presentation fixtures passed; production visual test pending.",
+  "contentChanged": true,
   "reviewedChapters": [
-    "evaluation"
+    "case-detail"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -386,7 +386,7 @@
     "scripts/test-bulk-monthly-pdf.mjs": "9ea30f9d939318dd0f23ae72f9fcf4f08a36b7e0ae5eeeadc571bbe14a68a91c",
     "scripts/test-butterbear-membership.mjs": "50fbf7333efc41d2d9a7ee5df24a72b8013a1db6c6d92f7a5ec6c07ae6424491",
     "scripts/test-call-recording-save.mjs": "ebb3196bf8f50ed84d9aab40cfd6679ae0308558aa4ae4651c5e7db3fe51ff6e",
-    "scripts/test-case-history.mjs": "ccf4ba6f50ce8c4524348c70f60dc271e5d5261b18e1b68deec92ec291ea66fa",
+    "scripts/test-case-history.mjs": "984c0f541128ca04954327addb09dd4e324a6b7aafaf2a9e1597f6d0c99c3a4a",
     "scripts/test-case-issue-tags-pdf.mjs": "37f798a65fb7781fc08aac5e48292cb5dbc1e31cb5ce8e5e312f751ec59b7159",
     "scripts/test-case-issue-tags.mjs": "e575b1711295f13855ef31c1082ec58ead5fd9c63b44004706a5a9a03902e998",
     "scripts/test-case-record-filter.mjs": "ded188213dad3d281c91cf5bdd15bd5c0cda4d827d86f088ea1c509cb9c8243a",
@@ -573,7 +573,7 @@
     "src/ButterbearCard.tsx": "dee5097a4129ca49ccbac5173ad626eb9405f9aa3dcc86c55f711e18f40f68b0",
     "src/CallHistoryMockup.tsx": "0912eed518dc4eb804602674110484e2f043498d05f0003542d935f201bf8046",
     "src/CaseAppealHeaderAction.tsx": "8f4733d450acb1a2d4afcef52f1f81acb814f67ddb5b63f042b2513be7e6571f",
-    "src/CaseHistoryDrawer.tsx": "aca9212b84738cec6c41915fe78b008a9a2318d70dcd35e9aec3b02e1d3e2885",
+    "src/CaseHistoryDrawer.tsx": "fffabd05ab64515d72f7987a9a2a0374cc259f894385a6d8a42cf02c48773df7",
     "src/CaseRecordFilterButtons.tsx": "e21f10537fa26ffea9e491714669359286b80b5cfa0e96685647b7f72e33d697",
     "src/CaseRecordingIndicators.tsx": "d5a1d3ef769cf9b5ef90e3a2df366592f80f77940ad630c2e4f1ba18580f912f",
     "src/CaseWatermarks.tsx": "8a976ff62976e88d9d84bfd3541d87d8a41854c7c27935ee950e88c38303bb8b",
@@ -699,8 +699,8 @@
     "src/cartoonTheme.css": "d6748736b56145608cbb7caa1e78d765a4687f631c42ef956b5ea777c0e08385",
     "src/caseAppealPdfAddon.ts": "eaf8cb693bc13932d7cb845904204e5faef470c8051c26973e1ff5d3a97e319d",
     "src/caseDetailOfficialPdf.ts": "8c52fe92613e0653891590be6d36d6c88b5af104a37786a07595d037f34fd2e8",
-    "src/caseHistoryModel.d.ts": "c7af483b4f9282ef873f773a00c11c82a1bceb3a4acd26b2f4a9c391af2bfbe1",
-    "src/caseHistoryModel.js": "af9c81eb4b302974f1a27b172661fedc501731eeec3e1c03c7987066051e62bb",
+    "src/caseHistoryModel.d.ts": "16575a6486ecd8ad78324bc68b4e0ca0036362e10a417b2285bedd8931146914",
+    "src/caseHistoryModel.js": "58eb201469d7148e98f5385aaf36fabfdb34514fb2fad9d1cf7085ed42feec0c",
     "src/caseIssueTagsPdf.ts": "718fa0e920cf35dfb9738ef6d067e2bea746dd0cf36f012522626f9e89787ae6",
     "src/caseRecordFilter.ts": "4952ac3485cdfdae36acd8a06d86b34546e94ceba9f937ab0b4af840ccb2324d",
     "src/caseRecordFilters.css": "d0196345d159810ad683d89e88167222b8a48a3c954b04be254d96fdd944b700",
@@ -768,7 +768,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "af0fdf12e1bc15fd00d10a6bd1d42596b541becacab7d13a2a22d8bda5e61b1d",
+    "src/knowledge/manual.json": "566a06191bd833004d6cebfea9b82da84b5a5942c4e99be12354da2c5fdacb3e",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

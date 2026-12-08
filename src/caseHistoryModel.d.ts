@@ -6,3 +6,6 @@ export function historyWritePatch(old:any,next:any,actor:any,at:string,id:string
 export function readCaseEvents(row:any):CaseHistoryEvent[];
 export function appealCaseEvents(actions:any):CaseHistoryEvent[];
 export function recordedEvaluation(row:any):{evaluator:string;score:string;grade:string};
+
+export type CaseHistorySummary={label:string;kind:"updated"}|{label:string;kind:"values";before:string;after:string;delta?:number}|{label:string;kind:"list";added:string[];removed:string[]}|{label:string;kind:"counts";before:string;after:string;addedCount:number;removedCount:number};
+export function summarizeHistoryChange(change:CaseHistoryChange):CaseHistorySummary;
