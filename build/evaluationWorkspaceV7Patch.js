@@ -89,6 +89,7 @@ export function evaluationWorkspaceV7Patch(){
  s=removeDuplicateTagWarnings(s);
  s=finalTopicSubmitV7(s);
  s=editCompletionFormV7(s);
+ s=lockConfirmationV7(s);
  return {code:s,map:null};
  }};
 }
@@ -200,4 +201,52 @@ function editCompletionFormV7(s){
  p=p.replace(finish,'    } finally {\n      setSubmitInProgress(false);\n    }\n    if (editCompletedV7) onEditCompleted?.();\n  }');
  s=s.slice(0,start)+p+s.slice(end);
  return s;
+}
+
+function lockConfirmationV7(s){
+ const rep=(a,b)=>{if(s.split(a).length!==2)throw Error("Lock confirmation anchor missing or ambiguous: "+a.slice(0,100));s=s.replace(a,b)};
+ rep('  const [editLockBusy, setEditLockBusy] = useState(false);',`  const [editLockBusy, setEditLockBusy] = useState(false);
+  const [pendingLockReleaseV7, setPendingLockReleaseV7] = useState<EvaluationActivity | null>(null);
+  const lockConfirmationBusyRefV7 = useRef(false);`);
+ const start=s.indexOf("  async function releaseOwnEditLock(row: EvaluationActivity) {"),end=s.indexOf("\n  }\n",start)+5;
+ if(start<0||end<5)throw Error("Lock release function missing");
+ let body=s.slice(start,end);
+ const confirmLine=body.split("\n").filter(l=>l.includes("if (!window.confirm("));
+ if(confirmLine.length!==1||!body.includes("await cancelEvaluationEdit(row.evaluationId, row.editToken, currentUser.username)")||!body.includes("row.evaluationId === activeSubmittedRecordId"))throw Error("Original lock release guards changed");
+ body=body.replace(confirmLine[0]+"\n","");
+ const helper=`
+  async function confirmLockReleaseV7() {
+    const pending = pendingLockReleaseV7;
+    if (!pending || editLockBusy || lockConfirmationBusyRefV7.current) return;
+    const row = editLockRows.find(item => item.id === pending.id && item.editToken === pending.editToken);
+    if (!row) {
+      setPendingLockReleaseV7(null);
+      setEditLockMessage("รายการ Edit Lock มีการเปลี่ยนแปลง กรุณาตรวจสอบอีกครั้ง");
+      return;
+    }
+    lockConfirmationBusyRefV7.current = true;
+    try { await releaseOwnEditLock(row); }
+    finally { lockConfirmationBusyRefV7.current = false; setPendingLockReleaseV7(null); }
+  }
+`;
+ s=s.slice(0,start)+body+"\n"+helper+s.slice(end);
+ rep('onClick={() => void releaseOwnEditLock(row)}','onClick={() => setPendingLockReleaseV7(row)}');
+ rep('onKeyDown={e=>{if(e.key==="Escape"&&!editLockBusy)setQev7LockOpen(false)}}','onKeyDown={e=>{if(e.key==="Escape"&&!editLockBusy&&!lockConfirmationBusyRefV7.current){e.stopPropagation();if(pendingLockReleaseV7)setPendingLockReleaseV7(null);else setQev7LockOpen(false)}}}');
+ rep('aria-label="Edit Lock Recovery" className="qev7-lock-dialog','aria-label={pendingLockReleaseV7 ? "Confirm Release Lock" : "Edit Lock Recovery"} className="qev7-lock-dialog');
+ const sectionStart=s.indexOf('<section role="dialog" aria-modal="true" aria-label={pendingLockReleaseV7');
+ const contentStart=s.indexOf(">",sectionStart)+1,sectionEnd=s.indexOf("</section></div>",contentStart);
+ if(sectionStart<0||contentStart<1||sectionEnd<0)throw Error("Lock dialog boundary missing");
+ const original=s.slice(contentStart,sectionEnd);
+ if(!original.includes('setPendingLockReleaseV7(row)')||!original.includes('inspectEditLocks()'))throw Error("Original dialog controls missing");
+ const confirm=`{pendingLockReleaseV7 ? (
+ <div className="qev7-release-confirm">
+  <div className="qev7-release-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.8-1.2M12 15v2"/></svg></div>
+  <h2>Release Edit Lock?</h2>
+  <p>ยืนยันว่าไม่ได้แก้ไขเคสนี้อยู่ในหน้าหรืออุปกรณ์อื่น</p>
+  <div className="qev7-release-case"><span>Case ID</span><strong>{pendingLockReleaseV7.caseId || pendingLockReleaseV7.evaluationId}</strong>{pendingLockReleaseV7.displayName && <small>{pendingLockReleaseV7.displayName}</small>}</div>
+  <div className="qev7-release-note">คะแนนที่บันทึกแล้วจะไม่เปลี่ยนแปลง แต่ Draft แก้ไขเดิมอาจไม่สามารถ Submit ต่อได้</div>
+  <div className="qev7-release-actions"><button autoFocus type="button" className="qev7-release-cancel" disabled={editLockBusy} onClick={()=>{if(!lockConfirmationBusyRefV7.current)setPendingLockReleaseV7(null)}}>Cancel</button><button type="button" className="qev7-release-submit" disabled={editLockBusy || submitInProgress || submitPreparingV7 || Boolean(submitPreview)} onClick={()=>void confirmLockReleaseV7()}>{editLockBusy ? "Releasing…" : "Release Lock"}</button></div>
+ </div>
+ ) : <>${original}</>}`;
+ return s.slice(0,contentStart)+confirm+s.slice(sectionEnd);
 }
