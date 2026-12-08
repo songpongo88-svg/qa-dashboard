@@ -334,7 +334,7 @@ html #root .qev7-surface button[aria-label="Sticky Note"]:after{content:"Sticky 
 html #root .qev7-surface .qa-evaluation-form .qev7-toolbar {
   position: sticky !important;
   top: var(--qa-evaluation-toolbar-top, 64px) !important;
-  z-index: 60 !important;
+  z-index: 40 !important;
 }
 
 /* Edit Lock Recovery: in-app confirmation replaces native browser confirm. */
@@ -351,3 +351,13 @@ html #root .qev7-surface .qev7-release-actions button{border-radius:9px!importan
 html #root .qev7-surface .qev7-release-cancel{background:#fff!important;color:#31556c!important;border:1px solid #d1e1eb!important}
 html #root .qev7-surface .qev7-release-submit{background:#b43e52!important;color:white!important;border:1px solid #b43e52!important}
 html #root .qev7-surface .qev7-release-actions button:disabled{opacity:.55!important;cursor:not-allowed}
+
+/* Keep sticky formatting in the form layer, below review and recovery dialogs.
+   Preserve the toolbar's layout and editor selection while a modal is open. */
+html #root .qev7-surface .qev7-submit-preview {
+  z-index: 160 !important;
+}
+html #root .qev7-surface:has(.qev7-submit-preview, .qev7-lock-overlay) .qev7-toolbar {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

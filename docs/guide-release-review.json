@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-07T05:12:00Z",
-  "reason": "Replace native confirmation only for Edit Lock Recovery with in-app confirmation showing Case ID, agent and existing warning. Preserve original ownership checks, transaction, token validation, refresh and error behavior. Source fixture verified; preview build and authenticated UI test pending. Guide updated.",
-  "contentChanged": true,
+  "reason": "Fix Evaluation V7 toolbar overlapping Submit Preview. Restore toolbar to form-layer z-index 40; explicitly elevate submit preview and hide toolbar without removing layout when submit preview or Edit Lock Recovery is open. Sticky offset, editor actions, save and score behavior unchanged. Source anchors verified; full preview and authenticated visual verification pending.",
+  "contentChanged": false,
   "reviewedChapters": [
     "evaluation"
   ],
@@ -80,7 +80,7 @@
     "build/draftQueueIsolationPatch.js": "dcf14cb461565986eb6447678dc5c3c5b68e31a8fd37b31c20b02f26c240a00d",
     "build/dynamicRolesAdminWorkspacePatch.js": "661e502f90b92ff669afc7cb1c09398234b3695c4c2663d02515d72e86d8d604",
     "build/evaluationAgentFocusPopupPatch.js": "75652fe9ecc003fbe87254a2c8146476ce8554b1b3666d0932686f341a5fdb9a",
-    "build/evaluationWorkspaceV7Patch.js": "cfcb62de54481628dc0c8fb700c88195a3277fe18663ac32d5aed3e26305067c",
+    "build/evaluationWorkspaceV7Patch.js": "aa003307b416fdfd05af8bee40d63e3cacee4556cd97de850e144c3261a21e51",
     "build/finalSignedPdfDateFormatPatch.js": "69c7073d0c42d9f1d3f1bd7314c108b99d265245829c0c410d06810a26f9b535",
     "build/firestoreQuotaProtectionPatch.js": "70440970f8c4b8088541e83aba4dddef7462497ca4b38153fdeb169fa96fdd4b",
     "build/hideAppealReviewSummaryPatch.js": "9b577ce7b2797d67f44760d6b1bbf18961651f80344fc5ea7654687fe0c6680e",
@@ -735,7 +735,7 @@
     "src/evaluationActivity.ts": "3d22c1607284ea77b4696649b7dfe6027b9f603791fcf9455556e5bc42b16d26",
     "src/evaluationActivityStore.ts": "5284af7fa9d93560ca1695b7d0a1d4596954f1bbe5518a538fdddbbc1983f113",
     "src/evaluationEditingStore.ts": "b234253dd21ff0e4316ce5311fcd9e8e17374d8c474fb12412a052a85c2ebd46",
-    "src/evaluationFormLayout.css": "b825e54a0a16ec92defb6ebf7fb9590558b5a78f89baaa7dec53ab32d44261cc",
+    "src/evaluationFormLayout.css": "6d956ae0145fda7dd68c3c29b880488b0878ab370d71c65e6888eed072df3787",
     "src/evaluationHistoryCache.ts": "99d559fdcc2715c601bfe71190bf01dbc77f79ac60d9ae38846c2bad8acfb450",
     "src/evaluationStore.ts": "5284d1f7ebee5504e2e0e6c2e185a4f8d2800d820893022fb023b3282ed798bd",
     "src/evaluationTagStore.ts": "55f956c44387922ab93b4a1e55c2c696a958f977b731a5d08fb7e52816f48ed2",
