@@ -1,10 +1,9 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-07T05:12:00Z",
-  "reason": "Case History: use stored evaluator and score metadata, restore documented legacy timestamps and distinguish source metadata from verified actors. Existing guide remains applicable.",
+  "reason": "Restore the approved Evaluation V7 shared formatting toolbar sticky behavior below the workspace tab strip using live height measurement and remove narrow-screen static override. No new controls, editor command, scoring, data or guide changes. Browser layout fixture passed at 1440, 1024, 768, 390 px and dynamic tab-height/independent scroll; full preview build and authenticated visual verification pending.",
   "contentChanged": false,
   "reviewedChapters": [
-    "dashboard",
     "evaluation"
   ],
   "termsVersions": {
@@ -736,7 +735,7 @@
     "src/evaluationActivity.ts": "3d22c1607284ea77b4696649b7dfe6027b9f603791fcf9455556e5bc42b16d26",
     "src/evaluationActivityStore.ts": "5284af7fa9d93560ca1695b7d0a1d4596954f1bbe5518a538fdddbbc1983f113",
     "src/evaluationEditingStore.ts": "b234253dd21ff0e4316ce5311fcd9e8e17374d8c474fb12412a052a85c2ebd46",
-    "src/evaluationFormLayout.css": "f65d8009f3a387551b353b442d77aa8fa22d6e967c279ad28afcb21298876552",
+    "src/evaluationFormLayout.css": "e905225d9cf836d39046e0423a48ee9f3ff571f0f1a20ca860724d64c1eef658",
     "src/evaluationHistoryCache.ts": "99d559fdcc2715c601bfe71190bf01dbc77f79ac60d9ae38846c2bad8acfb450",
     "src/evaluationStore.ts": "5284d1f7ebee5504e2e0e6c2e185a4f8d2800d820893022fb023b3282ed798bd",
     "src/evaluationTagStore.ts": "55f956c44387922ab93b4a1e55c2c696a958f977b731a5d08fb7e52816f48ed2",
@@ -865,7 +864,7 @@
     "src/receiptTimeEligibility.js": "0e0081c344418c090b31231b36e393f503016d5cea286c6f199f3818f9102f85",
     "src/reportPdfFilename.ts": "bf97a30ac2239fec5122fb5b57379d4fc8d9fde82df2726cf39f2a87c2350af7",
     "src/rewardActionConfirmModal.css": "f20759e7346449d06a1d46e7012488f60e7508324e8be6a0ec8e926cd2d442eb",
-    "src/richText.tsx": "2d7292ea43e9306ec7615ede48cfa7455d059b65308b4b66a3f86490e47d354c",
+    "src/richText.tsx": "e909bb01d736ab427f03128f339e17fea983070809ef3684b49a324e52933711",
     "src/schWorkspaceV1.css": "a25239449290ff65eefa5371c6e7e59687ddc27c0e38bc6833b21a172c543f8e",
     "src/scheduleAppearance.ts": "66ba8d8f31d499def1d838b8685e6a658f70657006e4aae970aba3281383ee8d",
     "src/scheduleExcelStyles.ts": "0573edd391a3c7540f6ccd46d62c87e4c66224e64ad7ef7e2dacbdbc374a7d7a",
