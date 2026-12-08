@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-07T05:12:00Z",
-  "reason": "Approved compact Case History activity presentation. Long text is marked Updated, short important values retain before/after, tags and evidence use verified differences, process references fall back to Updated when incomplete. Original audit model write/read and historical attribution unchanged. Ten presentation fixtures passed; production visual test pending.",
+  "reason": "Reset selected rubric group to first after successful Confirm Submit only. No changes to failure, Back to Edit, Draft, edit-tab close, scoring or data. Source anchor and four group-selection fixtures verified; Preview and authenticated UI verification pending. Guide updated.",
   "contentChanged": true,
   "reviewedChapters": [
-    "case-detail"
+    "evaluation"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -581,7 +581,7 @@
     "src/CoachingPdfDownloadButton.tsx": "86f8a4f7cb41aa1cef1482d31d06c5f9ff7de10ef915ba9bb01d98f864024f26",
     "src/CorporateUserDirectoryProfile.tsx": "6319937a0adac9e3620919350c04a439d12cd90f776358637b00c68830637d7c",
     "src/CrabColorMemoryGame.tsx": "775067f19c6cd6eda81004765f5bf5672e83bbd9b29c9bb5183786d551d7d97a",
-    "src/CreateEvaluationMockup.tsx": "14680740c5d5fa88de9beb7ecd7d98dd7a3dd9281588a617555c9d8dbb3684ae",
+    "src/CreateEvaluationMockup.tsx": "3042d945c909111f7bf9cab26ea5d2209c31be849f1e37900560f485b53b8be2",
     "src/DailyCheckinQuest.tsx": "ebe564c357c43226b1ba0c6b2ac294d258c696ce0dca932a4e6fde8f427c5c4a",
     "src/DashboardMockup.tsx": "cf7ba8630b94bfdd19ad5496435cc34552a9dccf0c793d33701c07281e6ff94a",
     "src/DateTime24Input.tsx": "faee21dbf86173fbc03e270adc0a764f3a61e3ff79ff68cf81838082b16f9f68",
@@ -768,7 +768,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "94ecb3401c518f3af3ac9d617617ac219084268a85942560df2b51dec099ffec",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "566a06191bd833004d6cebfea9b82da84b5a5942c4e99be12354da2c5fdacb3e",
+    "src/knowledge/manual.json": "7d7557c931abb2679e8958ffe85e3a2a459c19132d8175d28c79be0a2119fdf7",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

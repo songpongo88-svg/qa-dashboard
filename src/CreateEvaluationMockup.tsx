@@ -2098,6 +2098,8 @@ export default function CreateEvaluationMockup({
       setActiveSubmittedRecordId("");
       setSubmitPreview(null);
       resetEvaluationForm();
+      // Start each newly submitted evaluation at the first rubric group.
+      setExpandedGroups(Object.fromEntries(RUBRIC_GROUP_LABELS.map((group, index) => [group.key, index === 0])));
       setWorkspaceView("form");
       setDraftMessage(
         record.evaluationType === "no_case_month"
