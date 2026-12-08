@@ -249,7 +249,7 @@
         },
         {
           "title": "ตรวจ Call Log และ Voice Recording",
-          "body": "ผู้ใช้ QA สามารถเปิด Case History ใน Case Detail เพื่อดูเหตุการณ์จากเอกสารเคสและ Appeal Action History พร้อมตัวกรอง Historical / Live Record และ Before / After ที่มีหลักฐาน ระบบบันทึกการแก้ไขพร้อมผลประเมิน ไม่สร้างข้อมูลย้อนหลังที่ไม่มีหลักฐาน หากข้อมูลต้นฉบับไม่ครบจะแจ้งข้อจำกัด ถ้าเคสมี Call Log ระบบจะแสดง Call Type, Contact Type (Customer/Rider/Merchant), เบอร์โทร วันเวลา ระยะเวลา หมายเหตุ และปุ่มฟัง Voice Recording ใน Case Detail โดยไม่มีปุ่ม Download ส่วน Case Detail PDF จะแสดงข้อมูล Call Log และข้อความว่า Voice Recording มีอยู่ใน QA Dashboard แต่จะไม่ฝังไฟล์เสียง หากเคสไม่มี Call Log หัวข้อนี้จะไม่แสดงทั้งบนหน้า Case Detail และใน PDF"
+          "body": "ผู้ใช้ QA สามารถเปิด Case History ใน Case Detail เพื่อดูเหตุการณ์จากเอกสารเคสและ Appeal Action History พร้อมตัวกรอง Historical / Live Record และ Changes แบบกระชับ ข้อความยาวแสดง Updated ไม่แสดงเนื้อหาก่อนและหลัง คะแนน เกรด และข้อมูลสำคัญแสดงค่าก่อน–หลัง Tag และ Evidence แสดงรายการหรือจำนวนที่เพิ่ม/นำออกตามหลักฐาน Process Reference แสดงรายการที่ระบุได้หรือ Updated เมื่อข้อมูลไม่ครบ โดยไม่แก้ไขประวัติต้นฉบับ ระบบบันทึกการแก้ไขพร้อมผลประเมิน ไม่สร้างข้อมูลย้อนหลังที่ไม่มีหลักฐาน หากข้อมูลต้นฉบับไม่ครบจะแจ้งข้อจำกัด ถ้าเคสมี Call Log ระบบจะแสดง Call Type, Contact Type (Customer/Rider/Merchant), เบอร์โทร วันเวลา ระยะเวลา หมายเหตุ และปุ่มฟัง Voice Recording ใน Case Detail โดยไม่มีปุ่ม Download ส่วน Case Detail PDF จะแสดงข้อมูล Call Log และข้อความว่า Voice Recording มีอยู่ใน QA Dashboard แต่จะไม่ฝังไฟล์เสียง หากเคสไม่มี Call Log หัวข้อนี้จะไม่แสดงทั้งบนหน้า Case Detail และใน PDF"
         },
         {
           "title": "ดาวน์โหลด Case Detail PDF",
