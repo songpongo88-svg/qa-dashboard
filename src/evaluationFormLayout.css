@@ -262,7 +262,7 @@
 }
 @container qa-evaluation (max-width:820px){
  #root .qev7-surface .qa-evaluation-layout>div{height:auto!important;max-height:none!important;overflow:visible!important}
- #root .qev7-surface .qev7-toolbar{position:static}
+
 }
 
 /* V7 standalone evaluation shell, matching the approved HTML layout. */
@@ -328,3 +328,11 @@ html #root .qev7-surface button[aria-label="Sticky Note"]:after{content:"Sticky 
 @container qa-evaluation (min-width:1200px){html #root .qev7-surface .qa-evaluation-layout{grid-template-columns:minmax(0,.96fr) minmax(0,1.7fr) minmax(0,260px)!important}}
 @container qa-evaluation (max-width:820px){html #root .qev7-surface .qa-evaluation-topic-row{grid-template-columns:minmax(0,1fr) minmax(0,75px)!important}}
 @media(max-width:820px){html #root .qev7-surface .qev7-workspace{padding:10px!important}html #root .qev7-surface .qev7-hero{padding:15px!important;flex-wrap:wrap}html #root .qev7-surface .qev7-period{text-align:left}html #root .qev7-surface .qev7-nav button.qev7-lock-button{margin-left:0}html #root .qev7-surface .qev7-actions{justify-content:flex-start}}
+
+/* Keep the shared formatting controls below the live workspace tabs while
+   scrolling either the page or the independent V7 panels, at every width. */
+html #root .qev7-surface .qa-evaluation-form .qev7-toolbar {
+  position: sticky !important;
+  top: var(--qa-evaluation-toolbar-top, 64px) !important;
+  z-index: 60 !important;
+}
