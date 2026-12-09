@@ -6664,7 +6664,7 @@ export default function DashboardMockup({
         if (recoveryOnly) {
           // Independent owner verification is required before this component mounts.
           // Never refresh live case data or promote a stale snapshot to live data.
-          const recovered = cached || await loadCanonicalReportData({cachedEvaluations: []});
+          const recovered = cached || await loadCanonicalReportData({cachedEvaluations: isQualityAssuranceRole(currentUser?.role) ? readCachedEvaluationsForDisplay() : []});
           if (cancelled) return;
           const cases = recovered.cases.map(item => ({...item, auditDateObj:item.auditDateObj ? new Date(String(item.auditDateObj)) : null}));
           setAllCases(cases);
