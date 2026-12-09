@@ -121,3 +121,41 @@ try{
   assert.equal((await save(admin,target.username,"Senior",updated.data.revision,{})).status,401);
   console.log("PASS individual API: owner authorization, no spoofed grants, role/status binding, atomic audit, isolation, revision conflict, reset and fail-closed reads");
 }finally{globalThis.fetch=original;}
+
+ 
+// Quota recovery must distinguish temporary capacity failures from revoked or
+// denied sessions. The browser never treats an error as an empty permission map.
+const { readFileSync } = await import("node:fs");
+const ts = (await import("typescript")).default;
+const clientSource = readFileSync(new URL("../src/individualPermissionStore.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(clientSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
+const client = await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+const originalFetch = globalThis.fetch;
+try {
+  const actor = {username:"agent.demo",sessionId:"agent.demo-12345678-1234-4123-8123-123456789abc"};
+  globalThis.fetch = async () => resp({error:"QUICK_ACCESS_UNAVAILABLE",code:"FIRESTORE_HTTP_429"},503);
+  await assert.rejects(() => client.fetchIndividualPermissions(actor), error => error.code === "resource-exhausted" && error.status === 429);
+  globalThis.fetch = async () => resp({error:"DENIED"},403);
+  await assert.rejects(() => client.fetchIndividualPermissions(actor), error => !error.code && /ไม่มีสิทธิ์/.test(error.message));
+  globalThis.fetch = async () => resp({error:"EXPIRED"},401);
+  await assert.rejects(() => client.fetchIndividualPermissions(actor), error => !error.code && /หมดอายุ/.test(error.message));
+  globalThis.fetch = async () => resp({username:actor.username,role:"Admin Live Chat",permissions:{viewSummary:false},revision:null,profileAvailable:true,status:"Active"});
+  assert.deepEqual((await client.fetchIndividualPermissions(actor)).permissions,{viewSummary:false});
+} finally { globalThis.fetch = originalFetch; }
+const app = readFileSync(new URL("../src/App.tsx",import.meta.url),"utf8");
+const recovery = app.slice(app.indexOf("function QaAccessRecoveryScreen"),app.indexOf("export default function App()"));
+assert.match(recovery,/data-qa-access-recovery="true"/);
+assert.match(recovery,/300_000/);
+assert.match(recovery,/60_000/);
+assert.match(recovery,/document\.visibilityState === "visible"/);
+assert.match(recovery,/href="\/\?sparks=1"/);
+assert.doesNotMatch(recovery,/DashboardMockup|CreateEvaluationMockup|localStorage|rolePermissions/);
+const load = app.slice(app.indexOf("const loadRoleOverrides = async"), app.indexOf("syncRouteFromLocation({ replace: true });", app.indexOf("const loadRoleOverrides = async")));
+assert.ok(load.indexOf("if (individual.error)") < load.indexOf("fetchStoredUserProfiles({ requireFresh })"),"quota failure cannot trigger a full role/profile read");
+assert.match(load,/if \(requireFresh \|\| isFirestoreQuotaError\(error\)\) throw error/);
+assert.match(load,/const nextRole = individual\.snapshot\?\.role/);
+assert.match(app,/if \(sessionRestoreQuota\) \{/);
+assert.match(app,/if \(individualPermissionError\) \{/);
+const roleStore = readFileSync(new URL("../src/userRoleStore.ts",import.meta.url),"utf8");
+assert.equal((roleStore.match(/if \(options.requireFresh\) throw error/g)||[]).length,2);
+console.log("PASS quota recovery: distinct 429, no default authorization on error, limited shell, rate-limited retries, fresh central role checks");
