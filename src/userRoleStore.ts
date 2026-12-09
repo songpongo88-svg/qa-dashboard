@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, setDoc, serverTimestamp } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, orderBy, query, setDoc, serverTimestamp } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import { getUserFullName } from "./lib/userNames";
 import { mergeCachedRolePermissionRows } from "./lib/rolePermissionIsolation.mjs";
@@ -379,13 +379,15 @@ export function readCachedUserProfiles() {
   return readCache<StoredUserProfile>(USER_PROFILE_CACHE_KEY).map(toUserProfile);
 }
 
-export async function fetchStoredUserProfiles() {
+export async function fetchStoredUserProfiles(options: { requireFresh?: boolean } = {}) {
   try {
-    const snapshot = await getDocs(query(collection(firebaseDb, USER_PROFILE_COLLECTION), orderBy("username", "asc")));
+    const source = query(collection(firebaseDb, USER_PROFILE_COLLECTION), orderBy("username", "asc"));
+    const snapshot = options.requireFresh ? await getDocsFromServer(source) : await getDocs(source);
     const profiles = snapshot.docs.map((item) => toUserProfile(item.data())).filter((row) => row.username);
     writeCache(USER_PROFILE_CACHE_KEY, profiles);
     return profiles;
   } catch (error) {
+    if (options.requireFresh) throw error;
     const cached = readCache<StoredUserProfile>(USER_PROFILE_CACHE_KEY);
     if (cached.length) return cached.map(toUserProfile);
     throw error;
@@ -441,13 +443,15 @@ export async function deleteStoredRoleDefinition(name: string) {
   writeCache(ROLE_DEFINITION_CACHE_KEY, cached);
 }
 
-export async function fetchStoredRolePermissions() {
+export async function fetchStoredRolePermissions(options: { requireFresh?: boolean } = {}) {
   try {
-    const snapshot = await getDocs(query(collection(firebaseDb, ROLE_PERMISSION_COLLECTION), orderBy("roleName", "asc")));
+    const source = query(collection(firebaseDb, ROLE_PERMISSION_COLLECTION), orderBy("roleName", "asc"));
+    const snapshot = options.requireFresh ? await getDocsFromServer(source) : await getDocs(source);
     const permissions = snapshot.docs.map((item) => toRolePermission(item.data())).filter((row) => row.roleName);
     writeCache(ROLE_PERMISSION_CACHE_KEY, permissions);
     return permissions;
   } catch (error) {
+    if (options.requireFresh) throw error;
     const cached = readCache<StoredRolePermission>(ROLE_PERMISSION_CACHE_KEY);
     if (cached.length) return cached;
     throw error;
