@@ -180,7 +180,7 @@ assert.match(recoveryUi,/currentUser\?\.draftOnly && !\["dashboard","create-eval
 assert.match(recoveryUi,/if \(user\.draftOnly\) return \["createEvaluation"/);
 assert.match(recoveryUi,/if \(typedPassword\) await signInSparksWithQaPassword/);
 assert.match(recoveryUi,/ownerRecoveryGrantRef\.current = Date\.now\(\)\+120_000/);
-assert.match(recoveryUi,/if\(denied\)\{handleLogout\(\);return;\}/);
+assert.match(recoveryUi,/if\(denied\)\{handleLogout\(\);setLoginError/);
 assert.doesNotMatch(recoveryUi,/window\.location\.replace\("\/\?qa-recovery/);
 const readStoredUserBody=recoveryUi.slice(recoveryUi.indexOf("function readStoredUser("),recoveryUi.indexOf("function readPasswordOverrides("));
 assert.doesNotMatch(readStoredUserBody,/draftOnly/,"untrusted browser storage cannot grant recovery");
@@ -226,3 +226,19 @@ assert.match(recoveryUi,/const validation=await validateStoredUserSession\(store
 assert.match(recoveryUi,/if\(!validation\.valid\)throw Error/);
 assert.match(recoveryUi,/freshAccessRequiredRef\.current=true/);
 console.log("PASS quota availability is distinct from role denial; independent Sparks and local manual; current session verification required before restoring permissions");
+
+const recoveryCheckStart=recoveryUi.indexOf("let alive=true, checking=false, lastCheckAt=0;");
+const recoveryCheckEnd=recoveryUi.indexOf("const resumeCentralWorkspace",recoveryCheckStart);
+assert.ok(recoveryCheckStart>=0&&recoveryCheckEnd>recoveryCheckStart);
+const recoveryCheck=recoveryUi.slice(recoveryCheckStart,recoveryCheckEnd);
+assert.match(recoveryCheck,/if\(denied\)\{handleLogout\(\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationPaused\(true\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationPaused\(false\)/);
+assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
+assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
+assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
+assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && await enterOwnerRecovery\("songpon"\)/);
+assert.match(recoveryUi,/Date\.now\(\)-last<INACTIVITY_LIMIT_MS/);
+assert.match(recoveryUi,/const clearLocalSession = \(message = ""\) => \{\s*clearRecoveryRestoreHint\(\)/);
+assert.match(recoveryUi,/if \(offlineQa && recoveryVerificationPaused\)/);
+console.log("PASS recovery session: no destructive logout on transient expiry, foreground verification, independently verified reload hint and normal inactivity policy");
