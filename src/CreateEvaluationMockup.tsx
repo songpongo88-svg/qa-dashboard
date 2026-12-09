@@ -1034,8 +1034,8 @@ export default function CreateEvaluationMockup({
   currentUser?: EvaluationCurrentUser | null;
   onSubmitEvaluation?: (payload: EvaluationSubmitPayload) => void | Promise<void>;
 }) {
-  const draftOnly = currentUser?.draftOnly === true;
   const stickyNoteOwner = currentUser?.username || currentUser?.email || "anonymous";
+  const draftOnly = currentUser?.draftOnly === true;
   const [agentName, setAgentName] = useState(() => readEvaluateTabMemory()?.agentName || "");
   const [auditDate, setAuditDate] = useState(() => readEvaluateTabMemory()?.auditDate || todayInputValue());
   const [waitingTime, setWaitingTime] = useState(() => readEvaluateTabMemory()?.waitingTime || "");
