@@ -2564,7 +2564,7 @@
       "permissions": [],
       "summary": "Report Center: Inline Preview และ Excel Corporate QA ฟอนต์ Kanit, Topic ภาษาไทยบรรทัดเดียว, กราฟแท่งแนวนอน, Tag % 2 ตำแหน่ง, Agent Scorecard จัดแนวและไม่มี Team ที่ว่าง, ข้อมูลท้ายไม่ซ้ำส่วนหัว",
       "audience": "ผู้ใช้ตามสิทธิ์ส่งออก",
-      "updatedAt": "2026-12-07T05:05:00Z",
+      "updatedAt": "2026-12-09T08:00:00Z",
       "steps": [
         {
           "title": "เลือกชนิดรายงาน",
@@ -2597,6 +2597,10 @@
         {
           "title": "ตรวจขอบเขตทีมในรายงาน",
           "body": "รายงานใช้ทีมปัจจุบันจากรายชื่อผู้ใช้งานที่มีผลในระบบ Administration เชื่อมด้วย Username ที่ตรงกัน หรือชื่อ Agent ที่ตรงกันอย่างไม่กำกวมเมื่อไม่มี Username ไม่แก้ไขข้อมูลเคสเดิม ตรวจทีมและ Agent ที่เลือกก่อนส่งออก"
+        },
+        {
+          "title": "Weekly Operations Review · Songpon",
+          "body": "ผู้มีสิทธิ์ Export และดู Agent/Team ทั้งหมดเปิด Report Center → Weekly Operations Review · Songpon เลือกวันพุธสิ้นสุดรอบ ระบบแสดง QA จากคะแนนล่าสุดและผลอุทธรณ์, Coaching และ SCH โดยไม่กรอก KPI เอง ค่า — หมายถึงยังไม่มีข้อมูลหรือยังไม่ยืนยันสูตร ตรวจช่วง LW/CW/MTD ก่อน Export Songpon Excel หากเลือกไฟล์ RBH_OPS Weekly Data Input รอบ 9 ธันวาคม 2026 ใน Report Center ระบบจะเติมเฉพาะแถว Songpon ที่คำนวณได้และคงข้อมูลเดิมในไฟล์ที่ดาวน์โหลด ไม่แก้ไขต้นฉบับออนไลน์"
         }
       ],
       "result": "ได้เอกสารตรงรอบและครบถ้วน",
