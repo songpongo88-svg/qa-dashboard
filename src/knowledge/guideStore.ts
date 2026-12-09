@@ -38,3 +38,11 @@ export const guideRepository = {
   },
 };
 export type GuideRepository = typeof guideRepository;
+
+
+// The manual is shipped with the application. During quota recovery, read the
+// bundled version without contacting Firestore or enabling publication.
+export const bundledGuideRepository: GuideRepository = {
+  async load() { return { chapters: MANUAL.chapters as GuideChapter[], stale: [] }; },
+  async publish() { throw new Error("Firebase ยังไม่พร้อมสำหรับการเผยแพร่คู่มือ"); },
+};
