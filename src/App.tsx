@@ -4042,6 +4042,7 @@ export default function App() {
     () => Boolean(storedUserCandidate)
   );
   const [sessionRestoreQuota, setSessionRestoreQuota] = useState(false);
+  const freshAccessRequiredRef = useRef(false);
   const [sessionRestoreAttempt, setSessionRestoreAttempt] = useState(0);
   const [username, setUsername] = useState(
     () => readLocalStorageSafely(REMEMBERED_USERNAME_KEY) || ""
@@ -4500,6 +4501,7 @@ export default function App() {
       } catch (error) {
         if (isFirestoreQuotaError(error) && storedUser.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION) {
           noteFirestoreReadError(error);
+          freshAccessRequiredRef.current = true;
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
           if (!cancelled) setSessionRestoreQuota(true);
           return;
@@ -6190,7 +6192,7 @@ export default function App() {
       // Verify the inexpensive authoritative permission request before any broad role/profile/log reads.
       const individual = actor ? await fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "", quota: false })).catch(error => {
         const quota = isFirestoreQuotaError(error);
-        if (quota) noteFirestoreReadError(error);
+        if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
         return { snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ"), quota };
       }) : { snapshot: null, error: "", quota: false };
       if (!stillCurrent()) return;
@@ -6200,6 +6202,7 @@ export default function App() {
         setAccessRulesReady(false);
         return;
       }
+      const requireFresh = freshAccessRequiredRef.current;
       let nextOverrides: Record<string, UserRole> = {};
       let nextProfiles: Record<string, UserProfileSnapshot> = {};
       let nextPermissions = buildRolePermissionOverrides([]);
@@ -6207,8 +6210,8 @@ export default function App() {
 
       try {
         const [storedProfiles, storedPermissions] = await Promise.all([
-          fetchStoredUserProfiles(),
-          fetchStoredRolePermissions(),
+          fetchStoredUserProfiles({ requireFresh }),
+          fetchStoredRolePermissions({ requireFresh }),
         ]);
         if (storedProfiles.length) {
           nextProfiles = {
@@ -6224,7 +6227,8 @@ export default function App() {
           };
           loadedPersistentStore = true;
         }
-      } catch {
+      } catch (error) {
+        if (requireFresh || isFirestoreQuotaError(error)) throw error;
         // The new persistent tables may not exist yet; legacy logs still keep the app usable.
       }
 
@@ -6242,6 +6246,7 @@ export default function App() {
       setRolePermissions(nextPermissions);
       setIndividualPermissionError("");
       setIndividualPermissionQuota(false);
+      freshAccessRequiredRef.current = false;
       setAccessRulesReady(true);
 
       setCurrentUser((previousUser) => {
@@ -6249,7 +6254,7 @@ export default function App() {
         const normalizedUsername = previousUser.username.trim().toLowerCase();
         const baseAccount = USER_ACCOUNTS.find((account) => account.username.trim().toLowerCase() === normalizedUsername);
         const profile = nextProfiles[normalizedUsername];
-        const nextRole = profile?.role || nextOverrides[normalizedUsername] || baseAccount?.role;
+        const nextRole = individual.snapshot?.role || profile?.role || nextOverrides[normalizedUsername] || baseAccount?.role;
         const nextDisplayName = profile?.displayName || previousUser.displayName;
         const nextAgentName = profile?.agentName || previousUser.agentName;
         const nextEmail = profile?.email || previousUser.email;
@@ -6272,7 +6277,7 @@ export default function App() {
     } catch (error) {
       if (!stillCurrent()) return;
       const quota = isFirestoreQuotaError(error);
-      if (quota) noteFirestoreReadError(error);
+      if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
       setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
       setAccessRulesReady(false);
