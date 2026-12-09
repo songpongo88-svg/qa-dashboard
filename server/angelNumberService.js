@@ -4,6 +4,11 @@ const ROUND = "qa_sparks_angel_rounds/current";
 const ARCHIVES = "qa_sparks_angel_rounds";
 const LAUNCH = Date.parse("2026-12-06T00:00:00+07:00");
 const COST = 5, COOLDOWN = 5 * 60_000, DAILY_LIMIT = 5;
+const FINAL_FIVE = 5, RULES_VERSION = "final-five-v1";
+const remainingNumbers = round => {
+  const opened=new Set((round.picks||[]).map(p=>p.number));
+  return Array.from({length:101},(_,n)=>n).filter(n=>!opened.has(n));
+};
 // Bangkok calendar days, independent of the server timezone.
 const bangkokDay = ms => new Date(ms + 7 * 3600_000).toISOString().slice(0,10);
 const picksOnDay = (round,username,day) => (round.picks||[]).filter(p=>p.username===username && Number.isFinite(Date.parse(p.at)) && bangkokDay(Date.parse(p.at))===day).length;
@@ -14,7 +19,9 @@ const isValidNumber = x => typeof x === "number" && Number.isInteger(x) && x>=0 
 const cleanUser = s => String(s||"").trim().toLowerCase();
 const fmt = n => Math.max(0,Math.floor(Number(n)||0));
 const publicState = (round,actor,wallet,admin=false,dailyPlayed=0,now=Date.now()) => {
-  const daily={dailyLimit:DAILY_LIMIT,dailyPlayed,dailyRemaining:Math.max(0,DAILY_LIMIT-dailyPlayed),dailyDate:bangkokDay(now)};
+  const remaining=remainingNumbers(round).length;
+  const daily={dailyLimit:DAILY_LIMIT,dailyPlayed,dailyRemaining:Math.max(0,DAILY_LIMIT-dailyPlayed),dailyDate:bangkokDay(now),
+    rulesVersion:RULES_VERSION,remainingNumbers:remaining,finalFive:remaining<=FINAL_FIVE};
   if (!round.roundId) return {status:"not-configured",startsAt:new Date(LAUNCH).toISOString(),picks:[],jackpot:0,cooldownUntil:0,...daily};
   const status=round.status==="open" && now<Date.parse(round.startsAt)?"scheduled":round.status;
   const result = {...daily,status,roundId:round.roundId,startsAt:round.startsAt,
@@ -24,7 +31,7 @@ const publicState = (round,actor,wallet,admin=false,dailyPlayed=0,now=Date.now()
     payoutStatus:round.payoutStatus||"",endedAt:round.endedAt||"",
     ownWon:round.winner===actor.username,
     ownLastPlay:(round.picks||[]).filter(p=>p.username===actor.username).slice(-1)[0]||null};
-  if(admin)result.angelNumber=round.angelNumber;
+  if(admin){result.angelNumber=round.angelNumber;result.initialAngelNumber=round.initialAngelNumber??round.angelNumber;}
   return result;
 };
 export function createAngelNumberService(db) {
@@ -85,7 +92,7 @@ export function createAngelNumberService(db) {
       if(prev.roundId&&(prev.status==="open"||prev.status==="finished"&&prev.payoutStatus!=="paid"))
         reject("รอบเดิมยังเปิดอยู่หรือยังจัดสรร Jackpot ไม่เสร็จ",409);
       const roundId=randomUUID(),startsAt=new Date(Math.max(now,LAUNCH)).toISOString();
-      const round={roundId,startsAt,angelNumber:body.angelNumber,status:"open",picks:[],jackpot:0,
+      const round={roundId,startsAt,angelNumber:body.angelNumber,initialAngelNumber:body.angelNumber,rulesVersion:RULES_VERSION,status:"open",picks:[],jackpot:0,
         createdAt:new Date(now).toISOString(),createdBy:admin.username,payoutStatus:"",winner:"",endedAt:""};
       const writes=[updateWrite(ROUND,round,snap)];
       if(prev.roundId)writes.push(createWrite(path(ARCHIVES,"archive-"+prev.roundId),{...prev,archivedAt:new Date(now).toISOString()}));
@@ -104,18 +111,30 @@ export function createAngelNumberService(db) {
       if(previous)return {writes:[],result:{ok:true,alreadyApplied:true,hit:previous.hit,bonus:previous.bonus,
         jackpot:number(round.jackpot),balance:spendableBalance(wallet),state:publicState(round,actor,wallet,false,dailyPlayed,now)}};
       if(round.status!=="open"||!round.roundId)reject("รอบกิจกรรมยังไม่เปิดหรือสิ้นสุดแล้ว",409);
+      // Old clients must reload and show the updated rules before spending.
+      if(body.rulesVersion!==RULES_VERSION)reject("กติกาเลขนางฟ้าเปลี่ยนแล้ว กรุณารีเฟรชหน้าเกมก่อนเปิดเลข",409);
       if(now<Date.parse(round.startsAt))reject("รอบนี้ยังไม่ถึงเวลาเริ่ม",409);
       if((round.picks||[]).some(p=>p.number===body.number))reject("หมายเลขนี้ถูกเปิดไปแล้ว กรุณาเลือกเลขอื่น",409);
       if(dailyPlayed>=DAILY_LIMIT)reject("คุณใช้สิทธิ์เปิดเลขนางฟ้าครบ 5 ครั้งแล้ววันนี้ กลับมาเล่นใหม่วันพรุ่งนี้",429);
       if(now < Number(wallet.angelLastOpenedAt||0)+COOLDOWN)reject("กรุณารอให้ครบ Cooldown 5 นาทีก่อนเปิดเลขอีกครั้ง",429);
       const year=currentMemberYear(),balance=spendableBalance(wallet,year);
       if(balance<COST)reject("Sparks ของคุณไม่เพียงพอสำหรับเปิดหมายเลข",409);
-      const hit=body.number===round.angelNumber,bonus=hit?0:randomInt(5,51);
+      // The seed is mobile until only five unopened numbers remain.
+      // On an early match, uniformly move it to another unopened number.
+      // During the final five the seed is fixed; the last remaining pick must win.
+      const remaining=remainingNumbers(round);
+      if(!remaining.includes(round.angelNumber))reject("ข้อมูลเลขนางฟ้าไม่ถูกต้อง กรุณาติดต่อผู้ดูแล",409);
+      const hit=remaining.length<=FINAL_FIVE && body.number===round.angelNumber;
+      const move=remaining.length>FINAL_FIVE && body.number===round.angelNumber;
+      const candidates=move?remaining.filter(n=>n!==body.number):[];
+      const nextAngelNumber=move?candidates[randomInt(candidates.length)]:round.angelNumber;
+      const bonus=hit?0:randomInt(5,51);
       const nextBalance=balance+(hit?-COST:bonus);
       const nowIso=new Date(now).toISOString(),picks=[...(round.picks||[]),{
         number:body.number,username:actor.username,requestId:body.requestId,
         at:nowIso,bonus,hit}];
       const nextRound={picks,jackpot:number(round.jackpot)+bonus,
+        angelNumber:nextAngelNumber,initialAngelNumber:round.initialAngelNumber??round.angelNumber,rulesVersion:RULES_VERSION,
         ...(hit?{status:"finished",winner:actor.username,winnerName:actor.displayName,
           endedAt:nowIso,payoutStatus:"pending"}:{}),updatedAt:nowIso};
       const lifetime=Math.max(number(wallet.totalEarned),number(wallet.firstLogin?.amount));
