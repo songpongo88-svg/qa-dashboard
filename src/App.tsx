@@ -69,7 +69,7 @@ import { upsertStoredEvaluation, isTestCaseEvaluation, invalidateStoredEvaluatio
 import { useDeletedEvaluationRecovery } from "./useDeletedEvaluationRecovery";
 import { useDashboardAutoRefresh } from "./useDashboardAutoRefresh";
 import { fetchDashboardRevision } from "./dashboardRevision";
-import { firestoreReadWaitMs, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import PageHero from "./PageHero";
 import TeamChatMockup, { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
 import CallHistoryMockup from "./CallHistoryMockup";
@@ -3964,6 +3964,67 @@ function ThemePickerModal({
   );
 }
 
+// No account details, cached cases or privileged workspace actions are mounted
+// while the authoritative permission/session read is unavailable.
+function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
+  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void;
+}) {
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const nextAutoRetry = useRef(Date.now() + 300_000);
+  const nextManualRetry = useRef(0);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setClock(now);
+      if (quota && !busyRef.current && document.visibilityState === "visible" && navigator.onLine !== false && now >= nextAutoRetry.current) {
+        nextAutoRetry.current = now + 300_000;
+        nextManualRetry.current = now + 60_000;
+        retryRef.current();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [quota]);
+  const manualRetry = () => {
+    const now = Date.now();
+    if (busyRef.current || now < nextManualRetry.current) return;
+    nextManualRetry.current = now + 60_000;
+    nextAutoRetry.current = now + 300_000;
+    setClock(now);
+    retryRef.current();
+  };
+  const cooldown = Math.max(0, Math.ceil((nextManualRetry.current - clock) / 1000));
+  const sparksAvailable = ["supabase", "hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || ""));
+  return (
+    <main data-qa-access-recovery="true" className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900" style={{ fontFamily: "var(--qa-web-font)" }}>
+      <div className="mx-auto max-w-3xl">
+        <header className="flex items-center gap-3 border-b border-slate-200 pb-5">
+          <img src="/robinhood-logo.png" alt="" className="h-10 w-10 object-contain" />
+          <div><div className="text-lg font-semibold">Robinhood QA Operations</div><div className="text-xs text-slate-500">Limited Access</div></div>
+        </header>
+        <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-live="polite">
+          <div className="text-xs font-semibold uppercase tracking-wider text-amber-700">{quota ? "Firestore quota limit" : "Access verification unavailable"}</div>
+          <h1 className="mt-2 text-xl font-semibold">{quota ? "ฐานข้อมูลจำกัดการใช้งานชั่วคราว" : "ตรวจสอบสิทธิ์ไม่สำเร็จ"}</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600">{quota ? "ระบบยังเปิดอยู่ แต่ไม่สามารถตรวจสอบสิทธิ์และโหลดข้อมูล QA จากฐานข้อมูลได้ในขณะนี้ ไม่จำเป็นต้องออกจากระบบเพื่อทดลองเชื่อมต่อใหม่" : message}</p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">ข้อมูลเคส คะแนน รายงาน และการแก้ไขสิทธิ์ยังไม่เปิดให้ใช้งาน จนกว่าจะตรวจสอบสิทธิ์กับระบบกลางสำเร็จ</p>
+          {quota && <p className="mt-3 text-xs text-slate-500">ระบบตรวจสอบการเชื่อมต่อใหม่อัตโนมัติทุก 5 นาทีขณะเปิดหน้านี้และออนไลน์</p>}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" disabled={busy || cooldown > 0} onClick={manualRetry} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? "กำลังตรวจสอบ..." : cooldown > 0 ? "ลองใหม่ได้ใน " + cooldown + " วินาที" : "ตรวจสอบการเชื่อมต่อใหม่"}</button>
+            <button type="button" disabled={busy} onClick={onLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">ออกจากระบบ</button>
+          </div>
+        </section>
+        {sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold">QA Sparks</h2><p className="mt-1 text-sm leading-6 text-slate-600">เปิดระบบแยกและยืนยันตัวตนผ่านอีเมล โดยไม่ใช้สิทธิ์ QA Dashboard ที่ยังตรวจสอบไม่ได้</p>
+          <a href="/?sparks=1" className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium">เปิด QA Sparks</a>
+        </section>}
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const [globalSidebarCollapsed, setGlobalSidebarCollapsed] = useState(false);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
@@ -3980,6 +4041,8 @@ export default function App() {
   const [sessionValidationPending, setSessionValidationPending] = useState(
     () => Boolean(storedUserCandidate)
   );
+  const [sessionRestoreQuota, setSessionRestoreQuota] = useState(false);
+  const [sessionRestoreAttempt, setSessionRestoreAttempt] = useState(0);
   const [username, setUsername] = useState(
     () => readLocalStorageSafely(REMEMBERED_USERNAME_KEY) || ""
   );
@@ -4036,6 +4099,9 @@ export default function App() {
   const [rolePermissions, setRolePermissions] = useState<RolePermissionMap>(() => buildRolePermissionOverrides([]));
   const [accessRulesReady, setAccessRulesReady] = useState(false);
   const [individualPermissionError, setIndividualPermissionError] = useState("");
+  const [individualPermissionQuota, setIndividualPermissionQuota] = useState(false);
+  const permissionActorRef = useRef("");
+  permissionActorRef.current = currentUser ? currentUser.username + ":" + (currentUser.sessionId || "") : "";
   const [individualPermissionRefreshing, setIndividualPermissionRefreshing] = useState(false);
   const [buildMeta, setBuildMeta] = useState<BuildMeta>(() => ({
     ...DEFAULT_BUILD_META,
@@ -4363,8 +4429,9 @@ export default function App() {
     let cancelled = false;
 
     async function restoreSecureSession() {
-      const storedUser = storedUserCandidate;
+      const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
       if (!storedUser) {
+        setSessionRestoreQuota(false);
         setSessionValidationPending(false);
         return;
       }
@@ -4407,6 +4474,7 @@ export default function App() {
           if (!validation.valid) {
             clearCurrentUserStorage();
             if (!cancelled) {
+              setSessionRestoreQuota(false);
               setCurrentUser(null);
               setLoginError(
                 validation.reason === "expired"
@@ -4426,10 +4494,18 @@ export default function App() {
 
         if (!cancelled) {
           lastSessionTouchRef.current = Date.now();
+          setSessionRestoreQuota(false);
           setCurrentUser(restoredUser);
         }
       } catch (error) {
+        if (isFirestoreQuotaError(error) && storedUser.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION) {
+          noteFirestoreReadError(error);
+          // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
+          if (!cancelled) setSessionRestoreQuota(true);
+          return;
+        }
         console.error("Secure session restore failed", error);
+        if (!cancelled) setSessionRestoreQuota(false);
         clearCurrentUserStorage();
         if (!cancelled) {
           setCurrentUser(null);
@@ -4447,7 +4523,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [storedUserCandidate]);
+  }, [storedUserCandidate, sessionRestoreAttempt]);
 
   const welcomeName = useMemo(() => {
     if (!currentUser) return "";
@@ -4908,7 +4984,7 @@ export default function App() {
   const usageLogAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "viewUsageLog") : false;
   const createEvaluationAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "createEvaluation") : false;
   const deletedEvaluationRecovery = useDeletedEvaluationRecovery(
-    Boolean(currentUser && accessRulesReady && !sessionValidationPending && createEvaluationAllowed),
+    Boolean(currentUser && accessRulesReady && !individualPermissionError && !sessionValidationPending && createEvaluationAllowed),
     refreshQaDashboardData
   );
   const takePreTestAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "takePreTest") : false;
@@ -6108,8 +6184,22 @@ export default function App() {
   const loadRoleOverrides = async () => {
     // Do not infer Inherit Role from a failed authoritative individual read.
     const actor = currentUser;
-    const individualRequest = actor ? fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "" })).catch(error => ({ snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ") })) : Promise.resolve({ snapshot: null, error: "" });
+    const identity = actor ? actor.username + ":" + (actor.sessionId || "") : "";
+    const stillCurrent = () => permissionActorRef.current === identity;
     try {
+      // Verify the inexpensive authoritative permission request before any broad role/profile/log reads.
+      const individual = actor ? await fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "", quota: false })).catch(error => {
+        const quota = isFirestoreQuotaError(error);
+        if (quota) noteFirestoreReadError(error);
+        return { snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ"), quota };
+      }) : { snapshot: null, error: "", quota: false };
+      if (!stillCurrent()) return;
+      if (individual.error) {
+        setIndividualPermissionError(individual.error);
+        setIndividualPermissionQuota(individual.quota);
+        setAccessRulesReady(false);
+        return;
+      }
       let nextOverrides: Record<string, UserRole> = {};
       let nextProfiles: Record<string, UserProfileSnapshot> = {};
       let nextPermissions = buildRolePermissionOverrides([]);
@@ -6145,16 +6235,14 @@ export default function App() {
         nextPermissions = buildRolePermissionOverrides(logs);
       }
 
-      const individual = await individualRequest;
-      if (individual.error) {
-        setIndividualPermissionError(individual.error);
-        return;
-      }
+      if (!stillCurrent()) return;
       if (individual.snapshot) nextPermissions[INDIVIDUAL_PERMISSION_CONTEXT] = individual.snapshot;
       setRoleOverrides(nextOverrides);
       setProfileOverrides(nextProfiles);
       setRolePermissions(nextPermissions);
       setIndividualPermissionError("");
+      setIndividualPermissionQuota(false);
+      setAccessRulesReady(true);
 
       setCurrentUser((previousUser) => {
         if (!previousUser) return previousUser;
@@ -6181,8 +6269,13 @@ export default function App() {
           email: nextEmail,
         };
       });
-    } catch {
+    } catch (error) {
+      if (!stillCurrent()) return;
+      const quota = isFirestoreQuotaError(error);
+      if (quota) noteFirestoreReadError(error);
+      setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
+      setAccessRulesReady(false);
     }
   };
 
@@ -6260,6 +6353,7 @@ export default function App() {
       setRoleOverrides({});
       setProfileOverrides({});
       setIndividualPermissionError("");
+      setIndividualPermissionQuota(false);
       setAccessRulesReady(false);
       return () => {
         cancelled = true;
@@ -6269,26 +6363,22 @@ export default function App() {
     setAccessRulesReady(false);
 
     void (async () => {
-      try {
-        await loadRoleOverrides();
-      } finally {
-        if (!cancelled) setAccessRulesReady(true);
-      }
+      if (!cancelled) await loadRoleOverrides();
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.username]);
+  }, [currentUser?.username, currentUser?.sessionId]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !accessRulesReady || individualPermissionError) return;
     if (maintenanceBlocked) return;
     logUsageEvent(currentUser, "tab_view", {
       tab: activeTab,
       details: { dashboardSubTab },
     });
-  }, [activeTab, dashboardSubTab, currentUser, maintenanceBlocked]);
+  }, [activeTab, dashboardSubTab, currentUser, maintenanceBlocked, accessRulesReady, individualPermissionError]);
 
   const lastInboxPolledAtRef = useRef(0);
   const inboxPollIdentityRef = useRef("");
@@ -7694,6 +7784,10 @@ export default function App() {
     await loadPasswordResetRequests();
   };
 
+  if (sessionRestoreQuota) {
+    return <QaAccessRecoveryScreen quota busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
+  }
+
   if (sessionValidationPending) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4">
@@ -7829,7 +7923,9 @@ export default function App() {
   }
 
   if (individualPermissionError) {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-50 p-5"><section className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm"><h2 className="text-lg font-semibold text-slate-900">ตรวจสอบสิทธิ์ไม่สำเร็จ</h2><p className="mt-2 text-sm text-slate-600">{individualPermissionError}</p><p className="mt-1 text-xs text-slate-500">ระบบจะไม่ใช้สิทธิ์สำรองที่อาจไม่ตรงกับการตั้งค่าปัจจุบัน</p><div className="mt-5 flex justify-center gap-2"><button type="button" disabled={individualPermissionRefreshing} onClick={async () => { setIndividualPermissionRefreshing(true); try { await loadRoleOverrides(); } finally { setIndividualPermissionRefreshing(false); setAccessRulesReady(true); } }} className="rounded-xl bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">ลองใหม่</button><button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">ออกจากระบบ</button></div></section></div>;
+    return <QaAccessRecoveryScreen quota={individualPermissionQuota} busy={individualPermissionRefreshing} message={individualPermissionError}
+      onRetry={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }}
+      onLogout={handleLogout} />;
   }
 
   // access-rules-ready-gate-v1
