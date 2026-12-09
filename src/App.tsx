@@ -36,7 +36,7 @@ import * as XLSX from "xlsx";
 import DashboardMockup from "./DashboardMockup";
 import QASparks from "./QASparks";
 import SparksMining from "./SparksMining";
-import { syncSparksQaPasswordChange } from "./sparksQaPasswordLogin";
+import { syncSparksQaPasswordChange, signInSparksWithQaPassword } from "./sparksQaPasswordLogin";
 import SparksAccessGate, { SparksEnabledOnly } from "./SparksAccessGate";
 import HiddenTreasure from "./HiddenTreasure";
 import { DailyCheckinLoginPrompt } from "./DailyCheckinQuest";
@@ -197,6 +197,7 @@ type UserProfileSnapshot = {
 };
 
 type CurrentUser = {
+  draftOnly?: boolean;
   username: string;
   displayName: string;
   role: UserRole;
@@ -1376,6 +1377,7 @@ function buildRolePermissionOverrides(logs: UsageLogEvent[]) {
 
 function hasRolePermission(user: CurrentUser | null, permissions: RolePermissionMap, key: RolePermissionKey) {
   if (!user) return false;
+  if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary"].includes(key);
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
 
@@ -3998,13 +4000,6 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, owner
   };
   const cooldown = Math.max(0, Math.ceil((nextManualRetry.current - clock) / 1000));
   const sparksAvailable = ["supabase", "hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || ""));
-  useEffect(() => {
-    // Local identity selects the sign-in route only. The recovery API verifies
-    // the account and quota independently before any private component mounts.
-    if (!quota || !sparksAvailable || ownerCandidate?.trim().toLowerCase() !== "songpon") return;
-    const tab = new URLSearchParams(window.location.search).get("tab") === "create-evaluation" ? "create-evaluation" : "dashboard";
-    window.location.replace("/?qa-recovery=1&tab=" + tab);
-  }, [quota, sparksAvailable, ownerCandidate]);
   return (
     <main data-qa-access-recovery="true" className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900" style={{ fontFamily: "var(--qa-web-font)" }}>
       <div className="mx-auto max-w-3xl">
@@ -4023,11 +4018,6 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, owner
             <button type="button" disabled={busy} onClick={onLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">ออกจากระบบ</button>
           </div>
         </section>
-        {quota && sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
-          <h2 className="font-semibold">QA Dashboard · Emergency Workspace</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-600">สำหรับบัญชีเจ้าของระบบที่ยืนยันตัวตนผ่าน Supabase: เปิด Dashboard จากข้อมูลสำรองเดิม และประเมินเคสแบบ Save Draft ได้โดยไม่ส่งข้อมูลเข้าฐานข้อมูลกลาง</p>
-          <a href="/?qa-recovery=1" className="mt-3 inline-flex rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white">เข้า QA Dashboard / Evaluate แบบสำรอง</a>
-        </section>}
         {sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="font-semibold">QA Sparks</h2><p className="mt-1 text-sm leading-6 text-slate-600">เปิดระบบแยกและยืนยันตัวตนผ่านอีเมล โดยไม่ใช้สิทธิ์ QA Dashboard ที่ยังตรวจสอบไม่ได้</p>
           <a href="/?sparks=1" className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium">เปิด QA Sparks</a>
@@ -4042,6 +4032,12 @@ export default function App() {
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [storedUserCandidate] = useState<CurrentUser | null>(() => readStoredUser());
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const offlineQa = currentUser?.draftOnly === true;
+  const offlineQaRef = useRef(false);
+  offlineQaRef.current = offlineQa;
+  const ownerRecoveryGrantRef = useRef(0);
+  const [ownerRecoveryDirectory, setOwnerRecoveryDirectory] = useState<Array<{username:string;displayName:string;agentName:string;role:string}>>([]);
+  const [ownerRecoveryNotice, setOwnerRecoveryNotice] = useState("");
   const characterVersion = useCharacterCollectionAccount(currentUser?.username);
   const lineDrawingVersion = useLineDrawingCollectionAccount(currentUser?.username);
   const specialUsage = useSpecialThemeUsage(currentUser?.username);
@@ -4409,6 +4405,42 @@ export default function App() {
     window.history.replaceState({}, "", cleanUrl.toString());
   };
 
+  // Only the independently verified active owner may open local-only QA.
+  // Never persist a synthetic Firestore session or derive access from browser roles.
+  const verifyOwnerRecovery = async () => {
+    const response = await fetch("/api/sparks-auth?action=qa-owner-recovery", {cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(35000)});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return { denied: response.status === 401 || response.status === 403, result:null };
+    return {denied:false,result};
+  };
+  const enterOwnerRecovery = async (candidate: string, typedPassword?: string) => {
+    if (candidate.trim().toLowerCase() !== "songpon") return false;
+    try {
+      let verification = await verifyOwnerRecovery();
+      if (verification.denied && typedPassword) {
+        await signInSparksWithQaPassword(candidate, typedPassword);
+        verification = await verifyOwnerRecovery();
+      }
+      const result = verification.result;
+      if (result?.ok !== true || result.recovery !== true || result.actor?.username !== "songpon" ||
+          result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) return false;
+      const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
+      ownerRecoveryGrantRef.current = Date.now()+120_000;
+      setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
+      offlineQaRef.current=true;
+      setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
+      setAccessRulesReady(true);setSessionValidationPending(false);setCurrentUser(next);
+      setShowChangePasswordModal(false);setShowResetPasswordModal(false);setPassword("");setLoginError("");
+      setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");
+      const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");
+      const tab=url.searchParams.get("tab")==="create-evaluation"?"create-evaluation":"dashboard";
+      url.searchParams.set("tab",tab);url.searchParams.delete("workspace");url.searchParams.delete("editCaseId");
+      window.history.replaceState({}, "", url.toString());
+      setActiveTab(tab);setActiveWorkspaceTab(tab);setOpenWorkspaceTabs(tab==="dashboard"?["dashboard"]:["dashboard","create-evaluation"]);
+      return true;
+    } catch {return false;}
+  };
+
   const activateUserSession = async (user: CurrentUser) => {
     try {
       const session = await createStoredUserSession(user);
@@ -4433,6 +4465,7 @@ export default function App() {
       return authenticatedUser;
     } catch (error) {
       console.error("Secure session creation failed", error);
+      if (isFirestoreQuotaError(error) && await enterOwnerRecovery(user.username,password.trim())) return null;
       setLoginError("Unable to create a secure session. Please try signing in again.");
       return null;
     }
@@ -4443,6 +4476,8 @@ export default function App() {
 
     async function restoreSecureSession() {
       const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
+      const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
+      if (legacyRecovery && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
@@ -4515,7 +4550,8 @@ export default function App() {
           noteFirestoreReadError(error);
           freshAccessRequiredRef.current = true;
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
-          if (!cancelled) setSessionRestoreQuota(true);
+          if (!cancelled && await enterOwnerRecovery(storedUser.username)) return;
+          if (!cancelled) { setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม"); }
           return;
         }
         console.error("Secure session restore failed", error);
@@ -4976,6 +5012,7 @@ export default function App() {
   // data-overview-agent-permission-v94-app
   // data-analytics-permission-scope-v95-app
   const qaEvaluationAgentOptions = useMemo(() => {
+    if (offlineQa) return ownerRecoveryDirectory;
     return effectiveUserAccounts
       .filter((account) => account.status !== "Suspended")
       .filter((account) => Boolean((rolePermissions[account.role] || getDefaultRolePermissions(account.role)).qaEvaluationTarget))
@@ -4986,7 +5023,7 @@ export default function App() {
         role: account.role,
         email: account.email,
       }));
-  }, [effectiveUserAccounts, rolePermissions]);
+  }, [effectiveUserAccounts, rolePermissions, offlineQa, ownerRecoveryDirectory]);
   const currentUsernameKey = currentUser?.username?.trim().toLowerCase() || "";
   const currentDisplayNameKey = currentUser?.displayName?.trim().toLowerCase() || "";
 
@@ -4998,7 +5035,7 @@ export default function App() {
   const usageLogAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "viewUsageLog") : false;
   const createEvaluationAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "createEvaluation") : false;
   const deletedEvaluationRecovery = useDeletedEvaluationRecovery(
-    Boolean(currentUser && accessRulesReady && !individualPermissionError && !sessionValidationPending && createEvaluationAllowed),
+    Boolean(currentUser && !offlineQa && accessRulesReady && !individualPermissionError && !sessionValidationPending && createEvaluationAllowed),
     refreshQaDashboardData
   );
   const takePreTestAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "takePreTest") : false;
@@ -5018,7 +5055,7 @@ export default function App() {
   const appealReviewActionAllowed = currentUser?.role === "Quality Assurance" && hasRolePermission(currentUser, rolePermissions, "reviewAppeals");
   const appealRawdataExportAllowed = appealReviewActionAllowed && hasRolePermission(currentUser, rolePermissions, "exportAppealRawdata");
   // Every signed-in role can track its scoped cases. Decisions remain QA-only.
-  const appealRequestsAllowed = Boolean(currentUser);
+  const appealRequestsAllowed = !offlineQa && Boolean(currentUser);
   const appealSeniorAgentNames = useMemo(() => {
     if (!["Senior", "Supervisor"].includes(String(currentUser?.role || ""))) return null;
     const seniorAccount = effectiveUserAccounts.find(account =>
@@ -5053,7 +5090,7 @@ export default function App() {
   const rubricAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "viewRubric") : false;
   const rubricManageAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "manageRubric") : false;
   const passwordResetAdminAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "resetPassword") : false;
-  const passwordResetShortcutAllowed = Boolean(currentUser) && (
+  const passwordResetShortcutAllowed = !offlineQa && Boolean(currentUser) && (
     passwordResetAdminAllowed ||
     PASSWORD_RESET_ADMIN_USERNAMES.has(currentUsernameKey) ||
     PASSWORD_RESET_ADMIN_DISPLAY_NAMES.has(currentDisplayNameKey)
@@ -5063,7 +5100,7 @@ export default function App() {
       request.status === "Pending" &&
       request.username.trim().toLowerCase() !== currentUsernameKey
   ).length;
-  const userDirectoryAllowed = Boolean(currentUser);
+  const userDirectoryAllowed = !offlineQa && Boolean(currentUser);
   const roleManagementAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageRoles");
   const termsManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageUsers");
   const guideManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageRubric");
@@ -5073,7 +5110,7 @@ export default function App() {
     userDirectoryAllowed || roleManagementAllowed || maintenanceAdminAllowed
   );
   const teamChatAllowed = Boolean(currentUser && CHAT_FEATURE_ENABLED && hasRolePermission(currentUser, rolePermissions, "useTeamChat"));
-  const maintenanceBlocked = Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
+  const maintenanceBlocked = !offlineQa && Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
   const canUseAdminAccountMenu = Boolean(currentUser) && (
     usageLogAllowed || roleAdminAllowed || passwordResetShortcutAllowed
   );
@@ -5144,6 +5181,7 @@ export default function App() {
   }
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
+    if (currentUser?.draftOnly && tab !== "dashboard" && tab !== "create-evaluation" && tab !== "summary") return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
     if (workspacePermission && !hasRolePermission(currentUser, rolePermissions, workspacePermission)) return `missing ${workspacePermission} permission`;
@@ -5460,6 +5498,7 @@ export default function App() {
   };
 
   const handleAccountMenuChange = (value: string) => {
+    if (offlineQa && value !== "logout") {setSidebarPermissionNotice(value);return;}
     setAccountMenuValue(value);
 
     if (value === "change-password") {
@@ -5487,6 +5526,7 @@ export default function App() {
   };
 
   const handleEvaluationSubmitted = async (payload: EvaluationSubmitPayload) => {
+    if (offlineQa) return;
     if (!currentUser) return;
     const submittedAtMs = Date.now();
     const normalizedCaseId = String(payload.caseId || "UNTITLED").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "-");
@@ -5619,6 +5659,7 @@ export default function App() {
   };
 
   const loadInboxTasks = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) {
       setInboxTasks([]);
       return;
@@ -6032,6 +6073,7 @@ export default function App() {
   };
 
   const loadChatData = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) {
       setChatMessages([]);
       setOnlineUsers([]);
@@ -6072,6 +6114,7 @@ export default function App() {
   };
 
   const sendPresence = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) return;
     if (!CHAT_SUPABASE_POLLING_ENABLED) return;
     await logUsageEvent(currentUser, "user_presence", {
@@ -6198,6 +6241,7 @@ export default function App() {
   const loadRoleOverrides = async () => {
     // Do not infer Inherit Role from a failed authoritative individual read.
     const actor = currentUser;
+    if (actor?.draftOnly) return;
     const identity = actor ? actor.username + ":" + (actor.sessionId || "") : "";
     const stillCurrent = () => permissionActorRef.current === identity;
     try {
@@ -6209,6 +6253,7 @@ export default function App() {
       }) : { snapshot: null, error: "", quota: false };
       if (!stillCurrent()) return;
       if (individual.error) {
+        if (individual.quota && actor && await enterOwnerRecovery(actor.username)) return;
         setIndividualPermissionError(individual.error);
         setIndividualPermissionQuota(individual.quota);
         setAccessRulesReady(false);
@@ -6377,6 +6422,7 @@ export default function App() {
       };
     }
 
+    if (currentUser.draftOnly) { setAccessRulesReady(true); return; }
     setAccessRulesReady(false);
 
     void (async () => {
@@ -6386,10 +6432,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.username, currentUser?.sessionId]);
+  }, [currentUser?.username, currentUser?.sessionId, offlineQa]);
 
   useEffect(() => {
-    if (!currentUser || !accessRulesReady || individualPermissionError) return;
+    if (!currentUser || offlineQa || !accessRulesReady || individualPermissionError) return;
     if (maintenanceBlocked) return;
     logUsageEvent(currentUser, "tab_view", {
       tab: activeTab,
@@ -6604,7 +6650,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (sessionValidationPending) return;
+    if (sessionValidationPending || offlineQa) return;
     if (currentUser) {
       saveCurrentUserStorage(currentUser);
     }
@@ -6828,6 +6874,7 @@ export default function App() {
   }
 
   const handleWorkspaceProfilePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (offlineQa) return;
     const file = event.target.files?.[0];
     event.target.value = "";
 
@@ -6855,6 +6902,7 @@ export default function App() {
   };
 
   const handleWorkspaceProfilePhotoDefault = async () => {
+    if (offlineQa) return;
     if (!currentUser) return;
 
     setWorkspaceProfilePhotoUploading(true);
@@ -6930,6 +6978,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (offlineQa) { ownerRecoveryGrantRef.current=0;offlineQaRef.current=false;void fetch("/api/sparks-auth",{method:"DELETE",credentials:"same-origin"});clearLocalSession();return; }
     endSessionEverywhere("manual");
   };
 
@@ -7014,6 +7063,7 @@ export default function App() {
   };
 
   const handleInactivityLogout = () => {
+    if (offlineQa) {handleLogout();return;}
     endSessionEverywhere("inactivity");
   };
 
@@ -7157,7 +7207,7 @@ export default function App() {
   }, [currentUser, showSessionWarning]);
 
   useEffect(() => {
-    if (!currentUser || !currentUserWasRestoredRef.current || restoredLoginLoggedRef.current) return;
+    if (!currentUser || offlineQa || !currentUserWasRestoredRef.current || restoredLoginLoggedRef.current) return;
 
     const marker = `qa-restored-login:${currentUser.username}:${currentUser.loginAt}`;
     if (sessionStorage.getItem(marker)) {
@@ -7174,6 +7224,27 @@ export default function App() {
       },
     });
   }, [activeTab, currentUser]);
+
+  useEffect(() => {
+    if (!offlineQa) return;
+    let alive=true, checking=false;
+    const check=async()=>{
+      if(checking || document.visibilityState!=="visible")return;
+      checking=true;
+      try{
+        const {denied,result}=await verifyOwnerRecovery();
+        if(!alive)return;
+        if(denied){handleLogout();return;}
+        if(result?.ok===true && (result.recovery===false || (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active"))){
+          ownerRecoveryGrantRef.current=Date.now()+120_000;
+          if(result.recovery===false)setOwnerRecoveryNotice("Firebase กลับมาแล้ว · กรุณา Save Draft ก่อน Sign Out แล้ว Login ปกติ");
+        }
+      }catch{/* do not extend failed grants */}finally{checking=false;}
+    };
+    const refresh=window.setInterval(()=>void check(),60_000);
+    const expiry=window.setInterval(()=>{if(Date.now()>=ownerRecoveryGrantRef.current)handleLogout();},1000);
+    return()=>{alive=false;window.clearInterval(refresh);window.clearInterval(expiry);};
+  },[offlineQa]);
 
   const handleLogin = () => {
     void handleLoginAsync();
@@ -7269,6 +7340,7 @@ export default function App() {
         return;
       }
     } catch (error) {
+      if (isFirestoreQuotaError(error) && await enterOwnerRecovery(normalizedUsername,normalizedPassword)) return;
       setLoginError(`Login check failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
@@ -7923,7 +7995,6 @@ export default function App() {
                       </a>
                     </div>
                   ) : null}
-                  {["supabase","hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || "")) && <div className="mt-3"><a href="/?qa-recovery=1" className="text-sm font-semibold text-slate-700">Emergency Workspace · Dashboard / Save Draft</a></div>}
                   <div className="qa-login-session-footer mt-8 border-t border-slate-100 pt-5">
                     <VersionPill meta={buildMeta} className="qa-login-version w-full" />
                     <div className="mt-4 flex items-center justify-between gap-4 text-[11px] text-slate-400">
@@ -8080,8 +8151,8 @@ export default function App() {
   ];
 
   return (
-    <EvaluationActivityProvider>
-      <TermsAccessBoundary key={currentUser.username} user={{ ...currentUser, teamName: workspaceTeamName }} onLogout={handleLogout}>
+    <EvaluationActivityProvider localRecovery={offlineQa}>
+      <TermsAccessBoundary localRecovery={offlineQa} key={currentUser.username} user={{ ...currentUser, teamName: workspaceTeamName }} onLogout={handleLogout}>
         <style>{`
           :root { --qa-sidebar-width: ${globalSidebarCollapsed ? "80px" : "296px"}; }
           body { padding-left: var(--qa-sidebar-width); transition: padding-left .22s ease; }
@@ -8101,7 +8172,7 @@ export default function App() {
             <input ref={profilePhotoInputRef} type="file" accept="image/*" onChange={handleWorkspaceProfilePhotoChange} className="hidden" />
             <div className={`flex items-center ${globalSidebarCollapsed ? "justify-center" : "gap-3"}`}>
               <div className="relative shrink-0">
-                <button type="button" onClick={() => profilePhotoInputRef.current?.click()} disabled={workspaceProfilePhotoUploading} className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-[18px] border border-white/30 bg-white/15 text-base font-semibold shadow-[0_8px_20px_rgba(30,14,75,0.18)]" aria-label={"Profile. Deploy Version " + (shortBuildHash || (buildMeta.commitHash ? buildMeta.commitHash.slice(0, 7) : "pending"))}>
+                <button type="button" onClick={() => profilePhotoInputRef.current?.click()} disabled={offlineQa || workspaceProfilePhotoUploading} className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-[18px] border border-white/30 bg-white/15 text-base font-semibold shadow-[0_8px_20px_rgba(30,14,75,0.18)]" aria-label={"Profile. Deploy Version " + (shortBuildHash || (buildMeta.commitHash ? buildMeta.commitHash.slice(0, 7) : "pending"))}>
                   {workspaceProfilePhoto ? <img src={workspaceProfilePhoto} alt={welcomeName ? welcomeName + " profile photo" : "Profile photo"} className="h-full w-full object-cover" /> : <span>{workspaceInitials}</span>}
                 </button>
                 <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-violet-900 bg-emerald-400" aria-hidden="true" />
@@ -8116,7 +8187,7 @@ export default function App() {
             {scheduleAllowed ? <ScheduleSidebarCard currentUser={currentUser} collapsed={globalSidebarCollapsed} onOpen={() => activateWorkspaceTab("schedule")} /> : null}
             <button
               type="button"
-              onClick={() => setThemePickerOpen(true)}
+              onClick={() => {if (!offlineQa) setThemePickerOpen(true);}}
               aria-label={`Theme ปัจจุบัน ${sidebarThemeLabel}. กดเพื่อเปลี่ยน Theme`}
               className={`mt-2 flex w-full items-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 ${
                 globalSidebarCollapsed ? "justify-center px-2 py-2" : "gap-2 px-2.5 py-2 text-left"
@@ -8138,7 +8209,7 @@ export default function App() {
 
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
-              const visibleItems = group.items;
+              const visibleItems = offlineQa ? group.items.map(item=>({...item,allowed:["dashboard","create-evaluation","logout"].includes(item.key)})) : group.items;
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8225,7 +8296,7 @@ export default function App() {
       <ReleaseNotesModal open={showReleaseNotesModal} onClose={() => setShowReleaseNotesModal(false)} meta={buildMeta} />
 
       <ThemePickerModal
-        open={themePickerOpen}
+        open={!offlineQa && themePickerOpen}
         selectedTheme={selectedTheme}
         lineRelease={lineDrawingRelease}
         lineVersion={lineDrawingVersion}
@@ -8236,7 +8307,7 @@ export default function App() {
       />
 
       <ChangePasswordModal
-        open={showChangePasswordModal}
+        open={!offlineQa && showChangePasswordModal}
         onClose={() => { setShowChangePasswordModal(false); resetChangePasswordState(); }}
         currentPasswordInput={currentPasswordInput}
         setCurrentPasswordInput={setCurrentPasswordInput}
@@ -8251,7 +8322,7 @@ export default function App() {
       />
 
       <ResetPasswordModal
-        open={showResetPasswordModal}
+        open={!offlineQa && showResetPasswordModal}
         onClose={() => { setShowResetPasswordModal(false); resetPasswordModalState(); }}
         selectedUsername={resetTargetUsername}
         setSelectedUsername={setResetTargetUsername}
@@ -8271,7 +8342,7 @@ export default function App() {
 
       <div data-qa-theme-surface-v1="true" className="min-h-screen bg-slate-100">
         {/* data-announcement-hub-v2 */}
-        <AnnouncementHub
+        {!offlineQa && <AnnouncementHub
           currentUser={currentUser}
           users={effectiveUserAccounts}
           shortcutVisible={dashboardShortcutsVisible}
@@ -8281,7 +8352,7 @@ export default function App() {
             setCoachingAppointmentsOpen(false);
           }}
           onNavigateToSparks={() => navigateToTab("qa-sparks")}
-        />
+        />}
 
         <div data-workspace-tabs-draggable-v46="true" data-case-workspace-tabs-v54="true" className="qa-workspace-tabs-v36 sticky top-0 z-[70] border-b border-violet-200 bg-gradient-to-r from-white via-violet-50/80 to-fuchsia-50/70 px-3 py-2 shadow-[0_8px_24px_rgba(76,29,149,0.08)] backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2">
@@ -8324,15 +8395,16 @@ export default function App() {
               </div>;
             })}
             </div>
-            <QuickAccessMenu username={currentUser.username} sessionId={currentUser.sessionId || ""} canManage={canAccessUserRoleAdmin(currentUser)}
+            {!offlineQa && <QuickAccessMenu username={currentUser.username} sessionId={currentUser.sessionId || ""} canManage={canAccessUserRoleAdmin(currentUser)}
               onRenewSession={renewQuickAccessSession}
               onReauthenticate={() => {
                 if (window.confirm("Session ของ Quick Access ไม่ถูกต้อง\nกรุณาบันทึกงานที่ยังไม่บันทึกก่อนออกจากระบบ\n\nต้องการออกจากระบบเพื่อ Login ใหม่หรือไม่?")) {
                   handleLogout();
                 }
-              }} />
+              }} />}
           </div>
         </div>
+        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
@@ -8360,14 +8432,14 @@ export default function App() {
           </div>
         ) : null}
 
-        <SparksEnabledOnly>
+        {!offlineQa && <SparksEnabledOnly>
         <HiddenTreasure username={currentUser.username} sessionId={currentUser.sessionId||""}
           caseId={activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))
             ? selectedDashboardCaseId||"" :activeTab==="rubric"&&rubricAllowed?"QA-RUBRIC"
             :activeTab==="coaching"&&coachingAllowed?"QA-COACHING":""}
           active={Boolean((activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))&&selectedDashboardCaseId)
             ||(activeTab==="rubric"&&rubricAllowed)||(activeTab==="coaching"&&coachingAllowed))}/>
-        </SparksEnabledOnly>
+        </SparksEnabledOnly>}
         <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
           {getTabBlockedReason(activeTab) ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน</div>
@@ -8383,6 +8455,7 @@ export default function App() {
             <>
               <DashboardMockup
               currentUser={currentUser}
+              recoveryOnly={offlineQa}
               caseAgentDirectory={caseAgentDirectory}
               dashboardSubTab={dashboardSubTab}
               caseDetailWorkspaceMode={isCaseWorkspaceTabKey(activeWorkspaceTab)}
@@ -8397,7 +8470,7 @@ export default function App() {
               canViewAgentsInOverview={overviewAgentSelectionAllowed}
               canDownloadCaseAudio={downloadCaseAudioAllowed}
               canViewAnalytics={analyticsAllowed}
-              onRefreshData={refreshQaDashboardData}
+              onRefreshData={offlineQa ? undefined : refreshQaDashboardData}
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
               analyticsContent={analyticsAllowed ? (
@@ -8478,13 +8551,14 @@ export default function App() {
                     agent: agentName || "",
                   },
                 });
-                logUsageEvent(currentUser, "case_detail_open", {
+                if (!offlineQa) logUsageEvent(currentUser, "case_detail_open", {
                   tab: "dashboard",
                   case_id: caseId || "",
                   target_agent: agentName || "",
                 });
               }}
               onOpenAppealCase={(caseId, agentName) => {
+                if (offlineQa) return;
                 logUsageEvent(currentUser, "appeal_case_open", {
                   tab: "appeal",
                   case_id: caseId,
@@ -8501,7 +8575,7 @@ export default function App() {
                 });
               }}
               onGeneratePdf={(caseId, agentName, pdfType) => {
-                logUsageEvent(currentUser, "pdf_generate", {
+                if (!offlineQa) logUsageEvent(currentUser, "pdf_generate", {
                   tab: "dashboard",
                   case_id: caseId,
                   target_agent: agentName || "",
@@ -8767,7 +8841,7 @@ export default function App() {
           </button>
         </>
       ) : null}
-      {dashboardShortcutsVisible && <button type="button" className="guide-help-button" aria-label="คู่มือหน้านี้" title="คู่มือหน้านี้" aria-haspopup="dialog" aria-expanded={guideDrawerOpen} onClick={() => {
+      {!offlineQa && dashboardShortcutsVisible && <button type="button" className="guide-help-button" aria-label="คู่มือหน้านี้" title="คู่มือหน้านี้" aria-haspopup="dialog" aria-expanded={guideDrawerOpen} onClick={() => {
         setFloatingChatOpen(false);
         setCoachingAppointmentsOpen(false);
         setGuideDrawerOpen(true);
@@ -8777,7 +8851,7 @@ export default function App() {
           <path d="M12 5.5v15M6 8h3M6 11h3M15 8h3M15 11h3" />
         </svg>
       </button>}
-      {dashboardShortcutsVisible && guideDrawerOpen && <GuideDrawer user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} context={dashboardSubTab === "case-detail" ? "case-detail" : activeWorkspaceTab} onClose={closeGuideDrawer} />}
+      {!offlineQa && dashboardShortcutsVisible && guideDrawerOpen && <GuideDrawer user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} context={dashboardSubTab === "case-detail" ? "case-detail" : activeWorkspaceTab} onClose={closeGuideDrawer} />}
       {dashboardShortcutsVisible && teamChatAllowed ? (
         <FloatingChatWidget
           open={floatingChatOpen}
@@ -8812,8 +8886,8 @@ export default function App() {
           }}
         />
       ) : null}
-      <ThankYouSupportPopup key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId||""}/>
-      {import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? <SparksEnabledOnly>
+      {!offlineQa && <ThankYouSupportPopup key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId||""}/> }
+      {!offlineQa && import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? <SparksEnabledOnly>
         <SparksMining key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId || ""} active={true} />
         <DailyCheckinLoginPrompt key={currentUser.username + ":" + (currentUser.sessionId || "")} username={currentUser.username} sessionId={currentUser.sessionId || ""} />
         <ProfileMakeoverAutoClaim key={currentUser.username} username={currentUser.username} sessionId={currentUser.sessionId || ""}/>
