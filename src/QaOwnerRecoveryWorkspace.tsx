@@ -107,7 +107,7 @@ export default function QaOwnerRecoveryWorkspace() {
         <DashboardMockup key={grant.owner.username} currentUser={{...grant.owner,agentName:grant.owner.displayName}} dashboardSubTab={caseDetail?"case-detail":"overview"} caseDetailWorkspaceMode={Boolean(caseDetail)} externalSelectedCaseId={caseDetail?.id} externalSelectedCaseAgent={caseDetail?.agent} onOpenCaseDetail={(id,agent)=>id&&setCaseDetail({id,agent:agent||""})} onCloseCaseDetail={()=>setCaseDetail(null)} canViewAgentsInOverview canDownloadCaseAudio={false} canViewAnalytics={false} recoveryOnly/>
       </div>
       <div hidden={tab!=="evaluate"}>
-        <CreateEvaluationMockup key={grant.owner.username} currentUser={{...grant.owner,agentName:grant.owner.displayName}} agentOptions={grant.agents} draftOnly/>
+        <CreateEvaluationMockup key={grant.owner.username} currentUser={{...grant.owner,agentName:grant.owner.displayName,draftOnly:true}} agentOptions={grant.agents}/>
       </div>
     </div>}
   </main>;
