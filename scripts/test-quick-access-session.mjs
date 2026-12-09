@@ -171,7 +171,7 @@ assert.match(recoveryUi,/owner\?\.username !== "songpon"/);
 assert.match(recoveryUi,/!grant \? <section/);
 assert.match(recoveryUi,/canDownloadCaseAudio=\{false\}/);
 assert.match(recoveryUi,/recoveryOnly\/>/);
-assert.match(recoveryUi,/draftOnly\/>/);
+assert.match(recoveryUi,/draftOnly:true/);
 const recoveryDashboard=readFileSync(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
 assert.match(recoveryDashboard,/if \(recoveryOnly\) \{/);
 assert.match(recoveryDashboard,/const recovered = cached \|\| await loadCanonicalReportData\(\{cachedEvaluations: isQualityAssuranceRole/);

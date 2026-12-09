@@ -154,6 +154,7 @@ export type EvaluationAgentOption = {
 };
 
 type EvaluationCurrentUser = {
+  draftOnly?: boolean;
   username: string;
   displayName: string;
   role: string;
@@ -1028,14 +1029,13 @@ export default function CreateEvaluationMockup({
   agentOptions,
   currentUser,
   onSubmitEvaluation,
-  draftOnly = false,
 }: {
-  draftOnly?: boolean;
   agentOptions?: EvaluationAgentOption[];
   currentUser?: EvaluationCurrentUser | null;
   onSubmitEvaluation?: (payload: EvaluationSubmitPayload) => void | Promise<void>;
 }) {
   const stickyNoteOwner = currentUser?.username || currentUser?.email || "anonymous";
+  const draftOnly = currentUser?.draftOnly === true;
   const [agentName, setAgentName] = useState(() => readEvaluateTabMemory()?.agentName || "");
   const [auditDate, setAuditDate] = useState(() => readEvaluateTabMemory()?.auditDate || todayInputValue());
   const [waitingTime, setWaitingTime] = useState(() => readEvaluateTabMemory()?.waitingTime || "");
