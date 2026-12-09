@@ -4047,7 +4047,7 @@ export default function App() {
   const [coachingRecords, setCoachingRecords] = useState<StoredCoachingRecord[]>([]);
   const [coachingAppointmentsOpen, setCoachingAppointmentsOpen] = useState(false);
   const [sessionValidationPending, setSessionValidationPending] = useState(
-    () => Boolean(storedUserCandidate)
+    () => Boolean(storedUserCandidate) || new URLSearchParams(window.location.search).get("qa-recovery") === "1"
   );
   const [sessionRestoreQuota, setSessionRestoreQuota] = useState(false);
   const freshAccessRequiredRef = useRef(false);
@@ -4207,6 +4207,7 @@ export default function App() {
   const [qaDataCheckedAt, setQaDataCheckedAt] = useState(0);
 
   const refreshQaDashboardData = useCallback(() => {
+    if(offlineQaRef.current) return Date.now();
     const nextKey = Date.now();
     invalidateStoredEvaluationCache();
     clearAppealEventReadCache();
@@ -4416,11 +4417,8 @@ export default function App() {
   const enterOwnerRecovery = async (candidate: string, typedPassword?: string) => {
     if (candidate.trim().toLowerCase() !== "songpon") return false;
     try {
-      let verification = await verifyOwnerRecovery();
-      if (verification.denied && typedPassword) {
-        await signInSparksWithQaPassword(candidate, typedPassword);
-        verification = await verifyOwnerRecovery();
-      }
+      if (typedPassword) await signInSparksWithQaPassword(candidate, typedPassword);
+      const verification = await verifyOwnerRecovery();
       const result = verification.result;
       if (result?.ok !== true || result.recovery !== true || result.actor?.username !== "songpon" ||
           result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) return false;
@@ -4551,7 +4549,10 @@ export default function App() {
           freshAccessRequiredRef.current = true;
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
           if (!cancelled && await enterOwnerRecovery(storedUser.username)) return;
-          if (!cancelled) { setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม"); }
+          if (!cancelled) {
+            if(storedUser.username.trim().toLowerCase()==="songpon") {setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
+            else setSessionRestoreQuota(true);
+          }
           return;
         }
         console.error("Secure session restore failed", error);
@@ -4819,6 +4820,7 @@ export default function App() {
     let cancelled = false;
 
     async function loadWorkspaceProfilePhoto() {
+      if (offlineQa) return;
       if (!currentUser?.username) {
         setWorkspaceProfilePhoto("");
         setWorkspaceProfilePhotoError("");
@@ -4877,7 +4879,7 @@ export default function App() {
       if (coachingCheckInFlight || (!forceRefresh && now - lastCoachingCheckAt < coachingCheckIntervalMs)) return;
       coachingCheckInFlight = true;
       lastCoachingCheckAt = now;
-      if (!currentUser) {
+      if (!currentUser || offlineQa) {
         if (active) setCoachingAssignmentAllowed(false);
         coachingCheckInFlight = false;
         return;
@@ -4923,7 +4925,7 @@ export default function App() {
       window.removeEventListener("focus", pollIfVisible);
       if (timer) window.clearInterval(timer);
     };
-  }, [currentUser?.username, currentUser?.displayName, currentUser?.agentName, currentUser?.role]);
+  }, [currentUser?.username, currentUser?.displayName, currentUser?.agentName, currentUser?.role, offlineQa]);
 
   const dashboardCoachingAppointments = useMemo(() => {
     if (!currentUser) return [];
@@ -6253,7 +6255,10 @@ export default function App() {
       }) : { snapshot: null, error: "", quota: false };
       if (!stillCurrent()) return;
       if (individual.error) {
-        if (individual.quota && actor && await enterOwnerRecovery(actor.username)) return;
+        if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
+          if (await enterOwnerRecovery(actor.username)) return;
+          setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+        }
         setIndividualPermissionError(individual.error);
         setIndividualPermissionQuota(individual.quota);
         setAccessRulesReady(false);
@@ -6335,6 +6340,10 @@ export default function App() {
       if (!stillCurrent()) return;
       const quota = isFirestoreQuotaError(error);
       if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
+      if (quota && actor?.username.trim().toLowerCase() === "songpon") {
+        if(await enterOwnerRecovery(actor.username))return;
+        setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+      }
       setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
       setAccessRulesReady(false);
