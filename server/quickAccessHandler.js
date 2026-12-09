@@ -32,31 +32,69 @@ const data = (document) => Object.fromEntries(Object.entries(document?.fields ||
   [key, field?.stringValue ?? field?.booleanValue ?? field?.integerValue ?? ""]));
 const b64 = (object) => Buffer.from(JSON.stringify(object)).toString("base64url");
 
-async function getGoogleToken() {
-  if (googleToken && Date.now() < googleTokenExpires - 60_000) return googleToken;
-  const raw = process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON || process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-  if (!raw) fail("QA session verification is not configured", 503);
+async function requestGoogleToken(raw) {
   let account;
-  try { account = JSON.parse(raw); } catch { fail("QA session credentials are invalid", 503); }
-  if (!account?.client_email || !account?.private_key) fail("QA session credentials are incomplete", 503);
+  try { account = JSON.parse(raw); } catch { fail("QA session credentials are invalid", 503, "GOOGLE_AUTH_CONFIG_INVALID"); }
+  if (!account?.client_email || !account?.private_key) fail("QA session credentials are incomplete", 503, "GOOGLE_AUTH_CONFIG_INVALID");
   const now = Math.floor(Date.now() / 1000);
   const assertion = b64({ alg: "RS256", typ: "JWT" }) + "." + b64({
     iss: account.client_email, scope: "https://www.googleapis.com/auth/datastore",
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
   });
-  const sign = createSign("RSA-SHA256");
-  sign.update(assertion); sign.end();
-  const jwt = assertion + "." + sign.sign(String(account.private_key).replace(/\\n/g, "\n")).toString("base64url");
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }),
-    signal: AbortSignal.timeout(10000),
-  });
+  let jwt;
+  try {
+    const sign = createSign("RSA-SHA256");
+    sign.update(assertion); sign.end();
+    jwt = assertion + "." + sign.sign(String(account.private_key).replace(/\\n/g, "\n")).toString("base64url");
+  } catch { fail("QA session credentials cannot sign a token", 503, "GOOGLE_AUTH_SIGN_FAILED"); }
+  let response;
+  try {
+    response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch { fail("QA session token connection unavailable", 503, "GOOGLE_AUTH_NETWORK"); }
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.access_token) fail("QA session provider is temporarily unavailable", 503);
-  googleToken = result.access_token;
-  googleTokenExpires = Date.now() + Number(result.expires_in || 3600) * 1000;
-  return googleToken;
+  if (!response.ok || !result.access_token) {
+    const reason = ["invalid_grant", "invalid_client", "unauthorized_client", "temporarily_unavailable"].includes(result.error)
+      ? result.error.toUpperCase() : "HTTP_" + response.status;
+    fail("QA session provider is temporarily unavailable", 503, "GOOGLE_AUTH_" + reason);
+  }
+  return { token: result.access_token, expiresAt: Date.now() + Number(result.expires_in || 3600) * 1000 };
+}
+
+let googleTokenPending;
+async function getGoogleToken() {
+  if (googleToken && Date.now() < googleTokenExpires - 60_000) return googleToken;
+  if (!googleTokenPending) {
+    googleTokenPending = (async () => {
+      const credentials = [
+        ["firebase-admin", process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON],
+        ["google-service", process.env.GOOGLE_SERVICE_ACCOUNT_JSON],
+      ].filter(([, raw]) => raw);
+      if (!credentials.length) fail("QA session verification is not configured", 503, "GOOGLE_AUTH_NOT_CONFIGURED");
+      const tried = new Set();
+      let lastError;
+      for (const [source, raw] of credentials) {
+        if (tried.has(raw)) continue;
+        tried.add(raw);
+        try {
+          const result = await requestGoogleToken(raw);
+          googleToken = result.token;
+          googleTokenExpires = result.expiresAt;
+          return googleToken;
+        } catch (error) {
+          lastError = error;
+          const code = /^GOOGLE_AUTH_[A-Z0-9_]+$/.test(error?.code || "") ? error.code : "GOOGLE_AUTH_UNKNOWN";
+          // Only log credential source label and allowlisted reason; never log keys, JWTs or Google response bodies.
+          console.warn("QA session token unavailable", source, code);
+        }
+      }
+      throw lastError;
+    })().finally(() => { googleTokenPending = undefined; });
+  }
+  return googleTokenPending;
 }
 
 async function readDoc(path, token) {
@@ -306,7 +344,7 @@ export default async function handler(req, res) {
     const status = Number(error?.status) || 503;
     if (status >= 500) console.error("Quick Access API unavailable", error instanceof Error ? error.name : "unknown");
     const diagnosticCode = String(error?.code || "");
-    const safeCode = /^(SESSION_[A-Z_]+|FIRESTORE_HTTP_[1-5][0-9][0-9])$/.test(diagnosticCode);
+    const safeCode = /^(SESSION_[A-Z_]+|FIRESTORE_HTTP_[1-5][0-9][0-9]|GOOGLE_AUTH_[A-Z0-9_]+)$/.test(diagnosticCode);
     if (status === 401 && safeCode) console.warn("Quick Access rejected inactive QA session", diagnosticCode);
     if (status === 503 && safeCode) console.warn("Quick Access storage unavailable", diagnosticCode);
     return res.status(status).json({ error: status >= 500 ? "QUICK_ACCESS_UNAVAILABLE" : String(error?.message || "UNAUTHORIZED"), ...(safeCode ? { code: diagnosticCode } : {}) });
