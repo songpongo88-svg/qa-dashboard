@@ -192,3 +192,27 @@ assert.match(recoveryEvaluation,/async function submitEvaluation\(\) \{\s*if \(d
 assert.match(recoveryEvaluation,/async function confirmSubmitEvaluation\(\) \{\s*if \(draftOnly\)/);
 assert.match(recoveryEvaluation,/await persistDrafts\(nextDrafts\)/);
 console.log("PASS verified owner recovery: real quota only, no non-owner access, preserved Dashboard cache and local Draft actions, no live Submit");
+
+
+// Execute the actual early login branch, before any Firebase profile/session
+// calls. Known quota must pass the typed password to the independent provider
+// exactly once and must not loop back through Firebase on auth failure.
+const loginStart=recoveryUi.indexOf("const handleLoginAsync = async () => {");
+const loginEnd=recoveryUi.indexOf("// Direct Firebase profile login first.",loginStart);
+assert.ok(loginStart>=0&&loginEnd>loginStart);
+const earlyLoginBody=recoveryUi.slice(loginStart+"const handleLoginAsync = async () => {".length,loginEnd);
+const earlyLogin=new Function("username","password","ownerQuotaLoginRef","firestoreReadWaitMs","enterOwnerRecovery","ownerRecoveryFailureRef","setLoginError","return (async()=>{"+earlyLoginBody+"return 'firebase';})();");
+async function exerciseQuotaLogin({user="Songpon",known=true,backoff=0,success=false,healthy=false}={}){
+  const flag={current:known},failure={current:""},attempts=[],errors=[];
+  const outcome=await earlyLogin(user,"test-only-password",flag,()=>backoff,async(u,p)=>{
+    attempts.push([u,p]);if(healthy)flag.current=false;else if(!success)failure.current="mock verification error";return success;
+  },failure,e=>errors.push(e));
+  return {outcome,attempts,errors};
+}
+assert.deepEqual(await exerciseQuotaLogin({success:true}),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin(),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:["mock verification error"]});
+assert.deepEqual(await exerciseQuotaLogin({healthy:true}),{outcome:"firebase",attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({known:false,backoff:100,success:true}),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({user:"other.qa"}),{outcome:"firebase",attempts:[],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({known:false}),{outcome:"firebase",attempts:[],errors:[]});
+console.log("PASS quota password login: direct independent verification, explicit error, healthy Firebase fallback, other roles unchanged");
