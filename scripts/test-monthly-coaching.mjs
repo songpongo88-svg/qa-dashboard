@@ -2,12 +2,12 @@ import { unlockedMonthlyResultFixture } from "./fixtures/unlocked-monthly-result
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
 
 const ActualDate=Date;let testNow='2026-09-30T12:00:00Z';globalThis.Date=class extends ActualDate { constructor(...args){super(...(args.length?args:[testNow]));} static now(){return new ActualDate(testNow).valueOf();} };
-const rootDir = new URL('../', import.meta.url).pathname;
+const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const fixture = { records: new Map(), evaluations: [], readError: false, downloads: [], pdfs: [], pdfText: [], pdfDocs: [], profilePhotos: new Map(), photoReads: [] };
 globalThis.__monthlyCoachingFixture = fixture;
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://coaching.test/' });
@@ -22,7 +22,7 @@ dom.window.HTMLAnchorElement.prototype.click=function(){fixture.downloads.push({
 const temp = await fs.mkdtemp(path.join(rootDir, '.coaching-test-'));
 const bundle = await build({ stdin: { contents: `import React, {act} from 'react'; import {Simulate} from 'react-dom/test-utils'; import {createRoot} from 'react-dom/client'; import Workspace from './src/MonthlyCoachingWorkspace'; export {React,act,Simulate,createRoot,Workspace}; export * from './src/monthlyCoachingModel'; export * from './src/coachingStore'; export * from './src/coachingAttachmentUpload'; export * from './src/monthlyCoachingPayment'; export * from './src/monthlyCoachingPdf'; export * from './src/finalSignedPdfRenderer'; export * from './src/Time24Input'; export {default as DateTime24Input} from './src/DateTime24Input';`, resolveDir: rootDir, loader: 'tsx' }, bundle: true, loader:{'.css':'empty'}, external: ['react', 'react-dom', 'react-dom/*'], platform: 'node', format: 'esm', write: false, banner: { js: "import { createRequire as testRequire } from 'node:module'; const require = testRequire(import.meta.url);" }, plugins: [unlockedMonthlyResultFixture(),{name:'test-services',setup(b){
   b.onResolve({filter:/^(firebase\/firestore|\.\/firebaseClient|\.\/coachingCanonicalStore|\.\/evaluationStore|\.\/profilePhotoStore)$/},args=>({path:args.path,namespace:'test-service'}));
-  b.onLoad({filter:/\/finalSignedPdfRenderer\.ts$/},async args=>{
+  b.onLoad({filter:/[\\/]finalSignedPdfRenderer\.ts$/},async args=>{
     let source=await fs.readFile(args.path,'utf8');
     source=source.replace('  if (appendPage) pdf.addPage("a4", "portrait");', '  if (appendPage) pdf.addPage("a4", "portrait"); const f=globalThis.__monthlyCoachingFixture;f.pdfDocs.push(pdf);const text=pdf.text.bind(pdf);pdf.text=(value,...args)=>{f.pdfText.push({value:String(value),pdf,pageRef:pdf.internal.pages[pdf.getCurrentPageInfo().pageNumber],page:pdf.getCurrentPageInfo().pageNumber,y:args[1]});return text(value,...args);};');
     return {contents:source,loader:'ts'};

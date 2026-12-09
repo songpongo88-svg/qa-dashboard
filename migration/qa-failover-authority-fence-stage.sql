@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS qa_core_replication_stage.failback_outbox (
   CHECK ((replay_state='leased' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
     OR (replay_state<>'leased' AND lease_owner IS NULL AND lease_expires_at IS NULL))
 );
+ALTER TABLE qa_core_replication_stage.failback_outbox
+ ADD COLUMN IF NOT EXISTS local_committed_at timestamptz;
 CREATE INDEX IF NOT EXISTS qa_failback_outbox_replay_idx
  ON qa_core_replication_stage.failback_outbox(retry_after,seq)
  WHERE replay_state IN ('ready','leased');

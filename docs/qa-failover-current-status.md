@@ -57,3 +57,32 @@ existing DPAPI-protected local PostgreSQL credential and never prints it.
 - A separate Local→Source failback outbox now durably records locally authoritative mutations. Its PostgreSQL 17 integration test proves idempotent staging, bounded leases, signed source replay acknowledgement and duplicate-ack safety.
 - A no-network outage-stage test exercised evaluation save, appeal submission, report creation and progress deletion under local authority with zero source writes, then verified idempotent retries and write blocking during failback drain. This is a server orchestration proof, not production browser E2E.
 - The Trusted Mutation Gateway remains internal staging code with no HTTP route, timer, production credential, cloud client or activated Windows transport. `QA_FAILOVER=OFF`; runtime writer wiring, Auth/Storage integration, live continuous sync, browser E2E and final production deployment remain blocked.
+
+## 9 December 2026 — read-only Windows operator preview
+
+Run the preview with the Windows account that owns the existing backup credential.
+
+```powershell
+powershell -NoLogo -NoProfile -File .\scripts\Start-QA-Backup-Preview.ps1
+```
+
+The launcher queries the existing local mirror in a bounded read-only transaction
+and opens a loopback-only browser session. It shows projected evaluation and
+appeal summaries, with month and case filters. The displayed timestamp is the
+latest local import across those datasets. Late source changes and hard deletes
+may be absent. Close the launcher or reopen it after 30 minutes for a new session.
+
+The operator preview uses the existing DPAPI-protected local credential to
+read PostgreSQL once. The HTTP server receives projected rows only. No browser
+cache, upload, Firestore request, or public route is required.
+
+The current global role/session snapshot omits
+`qa_user_permission_overrides`. The audit reports that gap without treating
+snapshot coverage as proof of current authorization. Shared access needs
+current role overrides, session revocation and enforceable per-user scope.
+
+The transaction helper for local mutations and failback replay now fences the
+authority epoch and lease inside the database transaction. It commits the
+domain change and replay record together, and the isolated PostgreSQL tests
+exercise rollback and duplicate requests. Live writer routing and end-to-end
+failback still need verification before this can serve production.

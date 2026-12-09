@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ข้อมูลสำรอง QA Dashboard</title>
+    <link rel="stylesheet" href="/preview.css">
+    <script type="module" src="/preview.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>ข้อมูลสำรอง QA Dashboard</h1>
+        <p>อ่านอย่างเดียวจาก PostgreSQL บนเครื่องนี้</p>
+        <p>เวลานำเข้าล่าสุด <time id="snapshot-time">—</time></p>
+        <p>รายการที่เปลี่ยนหรือลบหลังซิงก์อาจยังแสดงข้อมูลเดิม</p>
+      </header>
+      <form id="backup-filter" aria-label="กรองข้อมูลสำรอง">
+        <label class="filter-field" for="backup-month">
+          เดือนของผลประเมิน
+          <input id="backup-month" name="month" type="month">
+        </label>
+        <label class="filter-field" for="backup-case">
+          รหัสเคส
+          <input id="backup-case" name="case" type="text" maxlength="160" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </label>
+        <button type="submit">แสดงข้อมูล</button>
+      </form>
+      <p id="backup-status" role="status" aria-live="polite">กำลังโหลดข้อมูลสำรอง…</p>
+      <div id="backup-results" hidden>
+        <section aria-labelledby="evaluation-title">
+          <h2 id="evaluation-title">ผลประเมินล่าสุด</h2>
+          <p id="evaluations-empty" hidden>ไม่พบผลประเมินในช่วงนี้</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="evaluation-title">
+            <table id="evaluations-table" aria-labelledby="evaluation-title">
+              <thead>
+                <tr><th scope="col">รหัสเคส</th><th scope="col">ผู้รับการประเมิน</th><th scope="col">เดือน</th><th scope="col">คะแนน</th><th scope="col">สถานะ</th></tr>
+              </thead>
+              <tbody id="evaluations-body"></tbody>
+            </table>
+          </div>
+        </section>
+        <section aria-labelledby="appeal-title">
+          <h2 id="appeal-title">เหตุการณ์อุทธรณ์ล่าสุด</h2>
+          <p id="appeals-empty" hidden>ไม่พบเหตุการณ์อุทธรณ์ในช่วงนี้</p>
+          <div class="table-scroll" tabindex="0" role="region" aria-labelledby="appeal-title">
+            <table id="appeals-table" aria-labelledby="appeal-title">
+              <thead>
+                <tr><th scope="col">รหัสเหตุการณ์</th><th scope="col">รหัสเคส</th><th scope="col">สถานะ</th><th scope="col">เวลา</th></tr>
+              </thead>
+              <tbody id="appeals-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

@@ -3,6 +3,7 @@
 // This is a BLOCKER report, not proof that all write paths have been found.
 import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
+import {QA_SYNC_DATASETS} from '../server/qaLiveMirrorStage.js';
 
 const root=new URL('../',import.meta.url);
 const writers=Object.freeze({
@@ -105,12 +106,46 @@ assert.deepEqual([...candidatePaths].sort(),[...reviewedCandidateClass.keys()].s
  'Writer candidate registry changed: classify every added/removed direct writer');
 for(const candidate of candidates)candidate.reviewClass=reviewedCandidateClass.get(candidate.path);
 assert.ok(knownPaths.has('src/evaluationEditingStore.ts'),'Evaluation edit lock writer must be inventoried');
+
+// Keep the live authorization inventory separate from the original writer groups.
+// Only configured snapshot coverage is checked here. It cannot prove that any
+// user's session, role, override, or revocation is current and authorized.
+const authorizationSourcePath='server/quickAccessHandler.js';
+const authorizationCollections=[
+ 'qa_user_profiles',
+ 'qa_user_sessions',
+ 'qa_user_session_controls',
+ 'qa_role_permissions',
+ 'qa_user_permission_overrides',
+];
+const otherQuickAccessCollections=['qa_access_logs','qa_evaluations'];
+const quickAccessSource=await readFile(new URL(authorizationSourcePath,root),'utf8');
+const referencedCollections=new Set(
+ [...quickAccessSource.matchAll(/["']\/?(qa_[a-z0-9_]+)(?=\/|["'])/g)].map(match=>match[1])
+);
+assert.deepEqual([...referencedCollections].sort(),
+ [...authorizationCollections,...otherQuickAccessCollections].sort(),
+ 'Quick Access collection inventory changed: re-audit live authorization coverage');
+const coveredAuthorizationCollections=authorizationCollections.filter(collection=>
+ QA_SYNC_DATASETS.includes(collection));
+const missingAuthorizationCollections=authorizationCollections.filter(collection=>
+ !QA_SYNC_DATASETS.includes(collection));
+const authorizationCoverage={
+ status:missingAuthorizationCollections.length?'MISSING_COLLECTIONS':'COVERED_NOT_VERIFIED',
+ sourcePath:authorizationSourcePath,
+ requiredCollections:authorizationCollections,
+ snapshotCoveredCollections:coveredAuthorizationCollections,
+ missingSnapshotCollections:missingAuthorizationCollections,
+ productionAuthorizationCertified:false,
+};
+
 const report={
  status:'BLOCKED',firebaseBillingRequired:false,
  guarantee:'NOT_PROVEN',
  reason:'client_side_firestore_writes_and_no_durable_non_google_outbox',
  collectionCount:records.length,records,
  broaderDiscovery:{status:'REQUIRES_MANUAL_REVIEW',candidateFileCount:candidates.length,candidates,missingDirectories:omittedDirectories},
+ authorizationCoverage,
  assertions:{
   eventarcProducerDeployed:false,
   trustedDurableWriteGateway:false,
@@ -129,6 +164,11 @@ else{
  console.log('QA_RUNTIME_WRITER_CANDIDATES='+candidates.filter(row=>row.reviewClass==='runtime_writer').length);
  console.log('QA_ADMIN_BUILD_WRITER_CANDIDATES='+candidates.filter(row=>row.reviewClass!=='runtime_writer').length);
  for(const candidate of candidates)console.log('QA_WRITER_CANDIDATE='+candidate.path+':'+candidate.candidateMutations);
+ console.log('QA_AUTHORIZATION_SNAPSHOT_COVERAGE='+authorizationCoverage.status);
+ for(const collection of missingAuthorizationCollections){
+  console.log('QA_AUTHORIZATION_MISSING_SNAPSHOT_COLLECTION='+collection);
+ }
+ console.log('QA_PRODUCTION_AUTHORIZATION_CERTIFIED=NO');
  console.log('QA_NO_BILLING_MIRROR_STATUS=BLOCKED');
  console.log('QA_NO_BILLING_GUARANTEE=NOT_PROVEN');
  console.log('QA_FAILOVER=OFF');

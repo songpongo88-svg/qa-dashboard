@@ -23,6 +23,11 @@ on:
       - "scripts/test-qa-core-private-outbox*.mjs"
       - "scripts/test-qa-core-outbox-uncertainty.mjs"
       - "scripts/check-qa-no-billing-source-writers.mjs"
+      - "scripts/test-qa-no-billing-authorization-coverage.mjs"
+      - "scripts/test-qa-backup-preview.mjs"
+      - "scripts/Start-QA-Backup-Preview.ps1"
+      - "scripts/qa-backup-preview.sql"
+      - "server/qaBackupPreview*"
       - "scripts/qa-admin-writer-guard.mjs"
       - "scripts/test-qa-admin-writer-guard.mjs"
       - "migration/qa-windows-signed-receiver-inactive.sql"
@@ -52,6 +57,8 @@ jobs:
         run: |
           node scripts/check-qa-no-billing-source-writers.mjs
           node scripts/test-qa-admin-writer-guard.mjs
+          node scripts/test-qa-no-billing-authorization-coverage.mjs
+          node scripts/test-qa-backup-preview.mjs
       - name: Test stage-only outbox authorization and quarantine
         run: |
           node --check server/qaCorePrivateOutbox.js
