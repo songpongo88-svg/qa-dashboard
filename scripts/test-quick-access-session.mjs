@@ -242,3 +242,14 @@ assert.match(recoveryUi,/Date\.now\(\)-last<INACTIVITY_LIMIT_MS/);
 assert.match(recoveryUi,/const clearLocalSession = \(message = ""\) => \{\s*clearRecoveryRestoreHint\(\)/);
 assert.match(recoveryUi,/if \(offlineQa && recoveryVerificationPaused\)/);
 console.log("PASS recovery session: no destructive logout on transient expiry, foreground verification, independently verified reload hint and normal inactivity policy");
+
+// Evidence services are independent of Firestore; central submission stays blocked.
+const quotaEvidencePaste = recoveryEvaluation.slice(recoveryEvaluation.indexOf("async function pasteAssessmentImage("), recoveryEvaluation.indexOf("async function submitEvaluation("));
+assert.match(quotaEvidencePaste,/if \(!draftOnly\) \{/);
+assert.match(quotaEvidencePaste,/await uploadAppealImage\(/);
+assert.doesNotMatch(quotaEvidencePaste,/if \(draftOnly\) throw/);
+const quotaEvidencePdf = recoveryEvaluation.slice(recoveryEvaluation.indexOf("async function createAndUploadEvidencePdfV2("), recoveryEvaluation.indexOf("async function moveEvidenceSourceFile("));
+assert.match(quotaEvidencePdf,/await uploadEvidenceFileToDrive\(/);
+assert.doesNotMatch(quotaEvidencePdf,/if \(draftOnly\)/);
+assert.match(recoveryEvaluation,/if \(draftOnly\) throw new Error\("Firestore unavailable: use existing independent Drive fallback"\)/);
+console.log("PASS independent evidence upload remains available in verified quota Draft workspace");
