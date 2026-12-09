@@ -1,7 +1,7 @@
 import React, { useState, useId } from "react";
 import MiningBoostArt from "./MiningBoostArt";
 import {transactionText} from "./sparksTransactionText.mjs";
-import {splitCheckinHistory} from "./sparksCheckinHistory.mjs";
+import {splitCheckinHistory,splitAngelHistory} from "./sparksCheckinHistory.mjs";
 import type { SparksHistoryItem } from "./qaSparksStore";
 import {isItemHistoryEntry,itemHistoryLabel,itemHistoryDeltaText,historyArtworkKey} from "./sparksItemHistory.mjs";
 
@@ -94,7 +94,7 @@ export default function SparksHistory({ history, large = false }: {
   const reversedTestIds = new Set(history.filter(item => item.source === "sparks-peer-transfer-test-reversal")
     .map(item => item.id.match(/^peer-transfer-test-(?:refund|reversal)-([a-f0-9-]{36})$/i)?.[1])
     .filter((id): id is string => Boolean(id)));
-  const displayedHistory: SparksHistoryItem[] = splitCheckinHistory(history);
+  const displayedHistory: SparksHistoryItem[] = splitAngelHistory(splitCheckinHistory(history));
   const visible = displayedHistory.filter(item => {
     if (filter === "items" && !isItemHistoryEntry(item)) return false;
     if (filter === "earn" && !(item.amount > 0)) return false;

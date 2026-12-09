@@ -100,12 +100,19 @@ export function createAngelNumberService(db) {
           source:"mini-game-angel-number",title:"Angel Number · ค่าเปิดเลข "+body.number,
           detail:"ค่าเปิดหมายเลข 5 Sparks",amount:-COST,balanceAfter:balance-COST,
           roundId:round.roundId,requestId:body.requestId,performedBy:actor.username,status:"Completed"})];
-      if(!hit)writes.push(createWrite(walletHistory(actor.username,itemBase+"-reward"),{
-        createdAt:nowIso,type:"earn",source:"mini-game-angel-number",
-        title:"Angel Number · คืนค่าเล่นและรับโบนัส",
-        detail:"คืนค่าเปิด 5 Sparks + โบนัสสุ่ม "+bonus+" Sparks",
-        amount:COST+bonus,balanceAfter:nextBalance,roundId:round.roundId,
-        requestId:body.requestId,performedBy:actor.username,status:"Completed"}));
+      if(!hit){
+        const receipt={type:"earn",source:"mini-game-angel-number",roundId:round.roundId,
+          requestId:body.requestId,performedBy:actor.username,status:"Completed"};
+        // One atomic commit: fee, fee refund, bonus, wallet and round.
+        writes.push(createWrite(walletHistory(actor.username,itemBase+"-refund"),{
+          ...receipt,createdAt:new Date(now+1).toISOString(),
+          title:"Angel Number · คืนค่าเปิดเลข "+body.number,
+          detail:"คืนค่าเปิด 5 Sparks",amount:COST,balanceAfter:balance}));
+        writes.push(createWrite(walletHistory(actor.username,itemBase+"-bonus"),{
+          ...receipt,createdAt:new Date(now+2).toISOString(),
+          title:"Angel Number · โบนัสสุ่ม",
+          detail:"โบนัสสุ่ม "+bonus+" Sparks",amount:bonus,balanceAfter:nextBalance}));
+      }
       const full={...round,...nextRound};
       return {writes,result:{ok:true,hit,bonus,refund:hit?0:COST,jackpot:full.jackpot,
         balance:nextBalance,state:publicState(full,actor,{...wallet,...updates})}};
