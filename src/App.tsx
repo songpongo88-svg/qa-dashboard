@@ -3966,8 +3966,8 @@ function ThemePickerModal({
 
 // No account details, cached cases or privileged workspace actions are mounted
 // while the authoritative permission/session read is unavailable.
-function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
-  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void;
+function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, ownerCandidate }: {
+  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void; ownerCandidate?: string;
 }) {
   const retryRef = useRef(onRetry);
   retryRef.current = onRetry;
@@ -3998,6 +3998,13 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
   };
   const cooldown = Math.max(0, Math.ceil((nextManualRetry.current - clock) / 1000));
   const sparksAvailable = ["supabase", "hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || ""));
+  useEffect(() => {
+    // Local identity selects the sign-in route only. The recovery API verifies
+    // the account and quota independently before any private component mounts.
+    if (!quota || !sparksAvailable || ownerCandidate?.trim().toLowerCase() !== "songpon") return;
+    const tab = new URLSearchParams(window.location.search).get("tab") === "create-evaluation" ? "create-evaluation" : "dashboard";
+    window.location.replace("/?qa-recovery=1&tab=" + tab);
+  }, [quota, sparksAvailable, ownerCandidate]);
   return (
     <main data-qa-access-recovery="true" className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900" style={{ fontFamily: "var(--qa-web-font)" }}>
       <div className="mx-auto max-w-3xl">
@@ -7795,7 +7802,7 @@ export default function App() {
   };
 
   if (sessionRestoreQuota) {
-    return <QaAccessRecoveryScreen quota busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
+    return <QaAccessRecoveryScreen quota ownerCandidate={storedUserCandidate?.username} busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
   }
 
   if (sessionValidationPending) {
@@ -7934,7 +7941,7 @@ export default function App() {
   }
 
   if (individualPermissionError) {
-    return <QaAccessRecoveryScreen quota={individualPermissionQuota} busy={individualPermissionRefreshing} message={individualPermissionError}
+    return <QaAccessRecoveryScreen quota={individualPermissionQuota} ownerCandidate={currentUser?.username} busy={individualPermissionRefreshing} message={individualPermissionError}
       onRetry={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }}
       onLogout={handleLogout} />;
   }
