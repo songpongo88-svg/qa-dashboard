@@ -43,3 +43,18 @@ try{
   await assert.rejects(fillSongponWorkbook(bytes,[{address:"G24",value:Infinity}]),/Invalid number/);
   console.log("Weekly Songpon workbook regression passed: allowed cells, zero, percentage style, other PIC, formulas, other sheets, import without DOM.");
 }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+
+// The weekly report is its own permission-gated workspace, not a Report Center subpage.
+const appSource=fs.readFileSync(path.join(root,"src/App.tsx"),"utf8");
+const reportSource=fs.readFileSync(path.join(root,"src/ReportCenterMockup.tsx"),"utf8");
+const weeklySource=fs.readFileSync(path.join(root,"src/WeeklySongponReview.tsx"),"utf8");
+assert.ok(appSource.includes('| "weekly-operations"'));
+assert.ok(appSource.includes('key: "weekly-operations", label: "Weekly Operations Review"'));
+assert.ok(appSource.includes('tab === "weekly-operations" && !weeklyOperationsAllowed'));
+assert.ok(appSource.includes('activeTab === "weekly-operations" && weeklyOperationsAllowed'));
+assert.ok(appSource.includes('reportCenterAllowed && analyticsAllowed && analyticsExportAllowed && analyticsAllAgentsAllowed && analyticsAllTeamsAllowed && roleScopedAgentNames.length === 0'));
+assert.ok(!reportSource.includes('WeeklySongponReview'));
+assert.ok(weeklySource.includes('loadCanonicalReportData()'));
+assert.ok(!weeklySource.includes('← Report Center'));
+for(const tab of ["Weekly Overview","Quality Assurance","Workforce Management","Data Sources","Report Center"])assert.ok(weeklySource.includes(tab));
+console.log("Standalone Weekly Operations route, navigation and permissions passed");
