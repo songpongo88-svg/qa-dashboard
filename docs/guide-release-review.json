@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T09:05:00Z",
-  "reason": "Integrate Songpon weekly review into latest main without reverting quota recovery, document export steps, and test worksheet cell boundaries, preserved formulas and styles.",
+  "reviewedAt": "2026-12-09T09:00:00.000Z",
+  "reason": "Review QA Sparks Angel Number player and admin instructions for five daily plays, moving seed and disclosed final-five jackpot; align bridge regression with the versioned request, no early payout and unchanged ledger.",
   "contentChanged": true,
   "reviewedChapters": [
-    "exports"
+    "qa-sparks"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -495,7 +495,7 @@
     "scripts/test-sparks-scheduled-suspension-migration.mjs": "c6b1c7fcc0adc077cc642898daa4fb589dc11748a42c796a2e061865e45b30dd",
     "scripts/test-sparks-shield-preview-readonly.mjs": "a017ed8d5127bffcdcce2d9208596c44bd069085cefb28b8e65c6b11e66ca7b9",
     "scripts/test-sparks-standalone.mjs": "8903da19d09adcb0487799a0e8c3e1d582373bb036a0756319208c42e2726b1a",
-    "scripts/test-sparks-supabase-bridge.mjs": "965c06d83874a15cf0d4c34a4bd37b136ecd2357db838f7697eb8f5862ffa209",
+    "scripts/test-sparks-supabase-bridge.mjs": "fbf57ad228528097ed6d3162604b3c707add7b40eed12fbd1afb5310f7d4c09d",
     "scripts/test-sparks-supabase-postgres.mjs": "9247af4c308afbc7f267809273af4de74b2184ca47d1c70e176ef796edb1a49c",
     "scripts/test-sparks-transfer-v2.mjs": "9afe9f004d359c153e8529c83762d2931749a127099817577674f0ee636fad20",
     "scripts/test-sparks-transfers.mjs": "da978ed2d4a0cb29a345d727592c860504e5bae07b8f0404dfd5332d72653258",
@@ -521,7 +521,7 @@
     "scripts/test-workflow-status-labels.mjs": "f76a5b37ab971fb1c3fd7c5b567d20495bc1679311889ed2007c525dee688eb9",
     "scripts/test-workspace-role-permissions.mjs": "099324acccae375ed5249f169e4508ab18f8c85dd980bc9b5c010750ad34855d",
     "scripts/test-yearly-team-summary.mjs": "e20e4296d6f7fc7456309eea751d3519a327861c66468302ac82ece5ec18d03d",
-    "server/angelNumberService.js": "b5fa3b522f7658cb36b295c4f19a20ed74e1a292cc5d78f6b82730730c721503",
+    "server/angelNumberService.js": "f90d653eda9d9eaafc4a1ddd97a8eff9b37ac8ed831dbefec7c8f612f0664ca2",
     "server/announcementShieldService.js": "02cd7113ec1478f5524909ac55e9c2d2e1c4c759b37cdac254f8af00bd33456e",
     "server/butterbearCardService.js": "46a8d6a79f2b9a2f6102716b5e282a79823469ca8f2eb9a077ebd399e99905c2",
     "server/christmasLuckyDrawService.js": "2a50d10f3370fbc8f156379522e72ac705a04d33d1be773e7dc36d68d06c4e8c",
@@ -553,7 +553,7 @@
     "server/typingReliefCloudService.js": "bfbd2ce2bb82ac5548028174ad509901b511fffbea7e9237ae987bddf593e2b2",
     "src/ActiveCardBenefits.tsx": "0bd6c47c16fe9687d2c9c15227e68fdb17beda6bf416d2a209827dbf85e1ff8f",
     "src/AnalyticsTagDetails.tsx": "426b503de479a884b0feea04fb03acddecfa67a97877c8c079a1eb6cbbf96385",
-    "src/AngelNumberGame.tsx": "a7828fa53db5342e714127439a1bfcc37a26adf332b622ceda552ccf51db0d0d",
+    "src/AngelNumberGame.tsx": "e333e2ec442a05f3958491d4cc7c0dd74e2af315899f72e62e8dbce787e6c893",
     "src/AnnouncementDetail.tsx": "a1d50e3977f13337b86bd4a935d484ceba1f91f7d116e875f62fd177378f2c4c",
     "src/AnnouncementHub.tsx": "5ded6aed48a9d660151cb2a07651ba37d56b94c8c26b083fba1b53437d37d474",
     "src/AnnouncementShieldItem.tsx": "00dad867643cdda564c0767fa596d3fb8d15e4ee7f77597c05c86eff200382d8",
@@ -645,7 +645,7 @@
     "src/SparksEmailAuth.tsx": "8461a9086d3a0cbec35d86a332858048173e93e450cf6c5a338436f1cd16a97f",
     "src/SparksHistory.tsx": "57195fbe6a4620620f01fc67d34331f5ef143a7d5a7d2d888a87b64375e3876d",
     "src/SparksMembership.tsx": "6daf89fca7516e1c2e01bcab2575bcb9438ecd78e886f4dddab57b9070daaf43",
-    "src/SparksMiniGamesGallery.tsx": "73cb2e79832a600c3b62cd8934783dd43878abf106f97ada7497437c9119b4ee",
+    "src/SparksMiniGamesGallery.tsx": "66322b9d8555c9c652fd334e9346c474dddd982a10d2f7f219b38465e3c53bfc",
     "src/SparksMining.tsx": "cf847da716c104e2b2252fd6f3b95890404f4a595b44f2f816538b1e63a1c73d",
     "src/SparksQaCredentialMigration.tsx": "9688f43a7339596eafcfbb96b75d02ed88e4d3b51347520e118f7ee5fa60f314",
     "src/SparksRewardRequests.tsx": "32cee31d3bbd0ea50a959ffe42285259c7d65b2f8a3efe3d268aa2787ac8f669",
@@ -771,7 +771,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "5203789bf380b9c8098570ede00456ac8686b29852e4b5adec3754037b1c1b13",
+    "src/knowledge/manual.json": "23637291ef631b78c0b65acb77ced86af0490b59b07a2dce25eb3f59ae7d7a0b",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

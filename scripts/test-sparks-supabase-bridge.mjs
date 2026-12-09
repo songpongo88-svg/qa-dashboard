@@ -85,7 +85,9 @@ import {splitAngelHistory} from "../src/sparksCheckinHistory.mjs";
  const db={firestoreRequest:async (endpoint,method,body)=>{if(endpoint===":beginTransaction")return {transaction:"test"};if(endpoint===":commit"){commits.push(body.writes);for(const w of body.writes){if(w.create&&docs.has(w.path))throw Error("duplicate ledger");docs.set(w.path,{...docs.get(w.path),...w.value});}}return {};},
  readDoc:async path=>docs.get(path)||{},recordValue:x=>x,path:(...parts)=>parts.join("/"),
  updateWrite:(path,value)=>({path,value}),createWrite:(path,value)=>({path,value,create:true}),walletDocumentPath:u=>"wallet/"+u,currentMemberYear:()=>2026,annualEarnedFromWallet:w=>w.memberYearEarned||0,spendableBalance:w=>w.balance||0};
- const game=createAngelNumberService(db),actor={username:"test",displayName:"Test"},request={number:2,requestId:"fixture-request-0001"};
+ const game=createAngelNumberService(db),actor={username:"test",displayName:"Test"},request={number:2,requestId:"fixture-request-0001",rulesVersion:"final-five-v1"};
+ await assert.rejects(game.open({number:2,requestId:"fixture-request-old"},actor),e=>e.status===409);
+ assert.equal(commits.length,0);
  const result=await game.open(request,actor);
  const receipts=commits[0].filter(w=>w.create).map(w=>w.value);
  assert.deepEqual(receipts.map(r=>r.amount),[-5,5,result.bonus]);
@@ -96,14 +98,38 @@ import {splitAngelHistory} from "../src/sparksCheckinHistory.mjs";
  assert.ok((await game.open(request,actor)).alreadyApplied);
  assert.equal(commits.length,1);
  docs.set("wallet/test",{...docs.get("wallet/test"),angelLastOpenedAt:0});
- const hit=await game.open({number:100,requestId:"fixture-request-0002"},actor);
+ // An existing round with six unopened numbers must relocate the secret, not pay a jackpot.
+ const roundPath="qa_sparks_angel_rounds/current";
+ const before=docs.get(roundPath),unopened=[0,1,3,4,5,100];
+ docs.set(roundPath,{...before,picks:[...before.picks,...Array.from({length:101},(_,number)=>number)
+   .filter(n=>n!==2&&!unopened.includes(n)).map(number=>({number,username:"other",at:new Date().toISOString()}))]});
+ const early=await game.open({number:100,requestId:"fixture-request-0002",rulesVersion:"final-five-v1"},actor);
+ assert.equal(early.hit,false);
+ assert.equal(early.refund,5);
+ assert.equal(early.state.remainingNumbers,5);
+ assert.equal(early.state.dailyPlayed,2);
+ const locked=docs.get(roundPath).angelNumber;
+ assert.ok(unopened.includes(locked)&&locked!==100);
+ assert.equal(docs.get(roundPath).initialAngelNumber,100);
+ assert.equal(early.state.angelNumber,undefined);
+ assert.equal(early.state.initialAngelNumber,undefined);
+ const miss=unopened.find(n=>n!==100&&n!==locked);
+ docs.set("wallet/test",{...docs.get("wallet/test"),angelLastOpenedAt:0});
+ const missed=await game.open({number:miss,requestId:"fixture-request-0003",rulesVersion:"final-five-v1"},actor);
+ assert.equal(missed.hit,false);
+ assert.equal(docs.get(roundPath).angelNumber,locked);
+ docs.set("wallet/test",{...docs.get("wallet/test"),angelLastOpenedAt:0,angelDailyPlayed:5});
+ await assert.rejects(game.open({number:locked,requestId:"fixture-request-limit",rulesVersion:"final-five-v1"},actor),e=>e.status===429);
+ assert.equal(commits.length,3);
+ docs.set("wallet/test",{...docs.get("wallet/test"),angelDailyPlayed:3});
+ const hit=await game.open({number:locked,requestId:"fixture-request-0004",rulesVersion:"final-five-v1"},actor);
  assert.equal(hit.hit,true);
- assert.deepEqual(commits[1].filter(w=>w.create).map(w=>w.value.amount),[-5]);
+ assert.deepEqual(commits[3].filter(w=>w.create).map(w=>w.value.amount),[-5]);
  const legacy={"id":"angel-test-2-reward","source":"mini-game-angel-number","type":"earn","title":"Angel Number · คืนค่าเล่นและรับโบนัส","detail":"คืนค่าเปิด 5 Sparks + โบนัสสุ่ม 40 Sparks","amount":45,"balanceAfter":3730};
  const projected=splitAngelHistory([legacy]);
  assert.deepEqual(projected.map(x=>[x.amount,x.balanceAfter]),[[40,3730],[5,3690]]);
  assert.equal(splitAngelHistory(projected).length,2);
  assert.equal(splitAngelHistory([{...legacy,amount:46}]).length,1);
  assert.equal(legacy.amount,45);
- console.log("PASS Angel Number atomic refund/bonus, hit, replay and legacy projection");
+ console.log("PASS Angel Number atomic refund/bonus, final-five move and lock, daily limit, hit, replay and legacy projection");
 }
