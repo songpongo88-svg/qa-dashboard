@@ -18,7 +18,7 @@ export default function QaOwnerRecoveryWorkspace() {
   const [authRequired, setAuthRequired] = useState(false);
   const [healthy, setHealthy] = useState(false);
   const [message, setMessage] = useState("");
-  const [tab, setTab] = useState<"dashboard" | "evaluate">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "evaluate">(() => new URLSearchParams(window.location.search).get("tab") === "create-evaluation" ? "evaluate" : "dashboard");
   const [caseDetail, setCaseDetail] = useState<{id:string;agent:string} | null>(null);
   const inFlight = useRef(false);
   const grantRef = useRef<Grant | null>(null);
@@ -40,7 +40,8 @@ export default function QaOwnerRecoveryWorkspace() {
       if (!response.ok || result.ok !== true) throw new Error("ยังตรวจสอบระบบสำรองไม่สำเร็จ");
       if (result.recovery === false) {
         // Do not abruptly unmount a working draft just because quota returned.
-        // No further private operations after the grant expires; save now.
+        // The server has just reverified the owner; preserve the already-open local draft until the user returns.
+        if (grantRef.current) { const next={...grantRef.current,expiresAt:Date.now()+TTL}; grantRef.current=next;setGrant(next); }
         setHealthy(true); setMessage("Firebase ตอบสนองแล้ว กรุณา Save Draft ก่อนกลับหน้าหลัก");
         return;
       }
