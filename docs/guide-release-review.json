@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-09T05:30:00.000Z",
-  "reason": "Reviewed owner-only emergency workspace, existing account-scoped dashboard snapshots, local draft workflow, and independent Supabase identity validation. Updated recovery instructions; no live writes or ordinary authorization bypass. Compatible direct-edit build patch preserves offline draft restrictions. Preserve the original Evaluate component signature for legacy V83/V85/V7 transforms; no user workflow change.",
+  "reason": "Reviewed owner-only emergency workspace, existing account-scoped dashboard snapshots, local draft workflow, and independent Supabase identity validation. Updated recovery instructions; no live writes or ordinary authorization bypass. Compatible direct-edit build patch preserves offline draft restrictions. Preserve the original Evaluate component signature for legacy V83/V85/V7 transforms; no user workflow change. Guard evaluation progress during offline recovery; existing online behavior unchanged.",
   "contentChanged": true,
   "reviewedChapters": [
     "getting-started"
@@ -101,7 +101,7 @@
     "build/qaAccessCheckQueueVisibilityFixPatch.js": "3e9df245ec70b4adc47b2d7e2fa741b5024dcdde86b7d26dd50eb2ea109fb075",
     "build/qaAccessCheckWriteFixPatch.js": "f45267e54c23557579ef41df69975ed920088274bf4e98acbbcea656691795f0",
     "build/qaAccessUxV3Patch.js": "bc9704c6f3da8153be4b156572a2109cea669ab56b392aa9a1e9c89e866355c6",
-    "build/qaEvaluationProgressPatch.js": "83394e6448142a335e44e8e8b6d72f4f15c2ea110624ac979a198f2f8a2e7533",
+    "build/qaEvaluationProgressPatch.js": "0efb960407c8299d4c20b1677a21b55967eb3c6fa715aea6c59a494e04ff0592",
     "build/qaTypingChallengeFeaturePatch.js": "e4961c9d11f13815fa343d3551e6884464fd61044b9bb537dd100b9f86ca34aa",
     "build/reportProfileLayoutPatch.js": "36647257fb233831c2f6207234ccbf15d01c34b97882e7c4d5838cf25710c301",
     "build/richTextToolbarReliabilityPatch.js": "f78bcf200e4a7505c58bab8ee4d4719d6530715dd45c1c2019e790f726016aeb",
