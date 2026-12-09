@@ -4125,6 +4125,8 @@ export default function App() {
   const [accessRulesReady, setAccessRulesReady] = useState(false);
   const [individualPermissionError, setIndividualPermissionError] = useState("");
   const [individualPermissionQuota, setIndividualPermissionQuota] = useState(false);
+  // Retain only permissions verified for this exact live session in this tab.
+  const verifiedAccessRef = useRef<{ identity: string; verifiedAt: number } | null>(null);
   const permissionActorRef = useRef("");
   permissionActorRef.current = currentUser ? currentUser.username + ":" + (currentUser.sessionId || "") : "";
   const [individualPermissionRefreshing, setIndividualPermissionRefreshing] = useState(false);
@@ -6278,6 +6280,14 @@ export default function App() {
     if (actor?.draftOnly) return;
     const identity = actor ? actor.username + ":" + (actor.sessionId || "") : "";
     const stillCurrent = () => permissionActorRef.current === identity;
+    const retainVerifiedAccess = () => {
+      const verified = verifiedAccessRef.current;
+      if (!actor?.sessionId || !stillCurrent() || !verified || verified.identity !== identity || Date.now() - verified.verifiedAt >= INACTIVITY_LIMIT_MS) return false;
+      setIndividualPermissionError("");
+      setIndividualPermissionQuota(true);
+      setAccessRulesReady(true);
+      return true;
+    };
     try {
       // Verify the inexpensive authoritative permission request before any broad role/profile/log reads.
       const individual = actor ? await fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "", quota: false })).catch(error => {
@@ -6287,6 +6297,8 @@ export default function App() {
       }) : { snapshot: null, error: "", quota: false };
       if (!stillCurrent()) return;
       if (individual.error) {
+        if (individual.quota && retainVerifiedAccess()) return;
+        verifiedAccessRef.current = null;
         if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
           if (await enterOwnerRecovery(actor.username)) return;
           ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
@@ -6341,6 +6353,7 @@ export default function App() {
       setIndividualPermissionError("");
       setIndividualPermissionQuota(false);
       freshAccessRequiredRef.current = false;
+      verifiedAccessRef.current = actor?.sessionId && individual.snapshot?.profileAvailable && individual.snapshot.status === "Active" && individual.snapshot.username.trim().toLowerCase() === actor.username.trim().toLowerCase() ? { identity, verifiedAt: Date.now() } : null;
       setAccessRulesReady(true);
 
       setCurrentUser((previousUser) => {
@@ -6372,6 +6385,8 @@ export default function App() {
       if (!stillCurrent()) return;
       const quota = isFirestoreQuotaError(error);
       if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
+      if (quota && retainVerifiedAccess()) return;
+      verifiedAccessRef.current = null;
       if (quota && actor?.username.trim().toLowerCase() === "songpon") {
         if(await enterOwnerRecovery(actor.username))return;
         ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
@@ -6453,6 +6468,7 @@ export default function App() {
     let cancelled = false;
 
     if (!currentUser) {
+      verifiedAccessRef.current = null;
       setRoleOverrides({});
       setProfileOverrides({});
       setIndividualPermissionError("");
@@ -6464,6 +6480,7 @@ export default function App() {
     }
 
     if (currentUser.draftOnly) { setAccessRulesReady(true); return; }
+    if (verifiedAccessRef.current?.identity !== permissionActorRef.current) verifiedAccessRef.current = null;
     setAccessRulesReady(false);
 
     void (async () => {
@@ -6474,6 +6491,31 @@ export default function App() {
       cancelled = true;
     };
   }, [currentUser?.username, currentUser?.sessionId, offlineQa]);
+
+  // Revalidate retained permissions on a bounded cadence and on return to the tab.
+  // Never extend a verified snapshot merely because Firestore is unavailable.
+  useEffect(() => {
+    if (!currentUser?.sessionId || offlineQa || !individualPermissionQuota || individualPermissionError) return;
+    let cancelled = false, checking = false, lastCheck = Date.now();
+    const check = async () => {
+      if (cancelled || checking || document.visibilityState !== "visible") return;
+      const verified = verifiedAccessRef.current;
+      if (!verified || verified.identity !== permissionActorRef.current || Date.now() - verified.verifiedAt >= INACTIVITY_LIMIT_MS) {
+        verifiedAccessRef.current = null;
+        setIndividualPermissionError("กรุณาตรวจสอบสิทธิ์ล่าสุดอีกครั้ง");
+        setAccessRulesReady(false);
+        return;
+      }
+      if (Date.now() - lastCheck < 60_000 || firestoreReadWaitMs() > 0) return;
+      checking = true; lastCheck = Date.now();
+      try { await loadRoleOverrides(); } finally { checking = false; }
+    };
+    const timer = window.setInterval(() => void check(), 30_000);
+    const onReturn = () => void check();
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
+  }, [currentUser?.username, currentUser?.sessionId, offlineQa, individualPermissionQuota, individualPermissionError]);
 
   useEffect(() => {
     if (!currentUser || offlineQa || !accessRulesReady || individualPermissionError) return;
@@ -8529,6 +8571,7 @@ export default function App() {
               }} />}
           </div>
         </div>
+        {!offlineQa && individualPermissionQuota && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Firestore quota · ใช้สิทธิ์ล่าสุดของ Session นี้ · ข้อมูลกลางบางรายการอาจยังไม่พร้อม <button type="button" disabled={individualPermissionRefreshing} onClick={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }} className="ml-3 rounded border border-amber-300 px-2 py-1">ตรวจสอบอีกครั้ง</button></div>}
         {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace()} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนการใช้งานปกติ (Save Draft ก่อน)"}</button>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
