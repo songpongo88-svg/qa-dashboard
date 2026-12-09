@@ -100,6 +100,7 @@ import { clearStoredProfilePhoto, fetchStoredProfilePhoto, upsertStoredProfilePh
 import { appendUserProfileHistory } from "./profileHistoryStore";
 import TermsWorkspace, { TermsAccessBoundary } from "./knowledge/Terms";
 import UserGuide, { GuideDrawer } from "./knowledge/UserGuide";
+import { bundledGuideRepository } from "./knowledge/guideStore";
 
 // data-password-history-v83
 import {
@@ -1377,7 +1378,7 @@ function buildRolePermissionOverrides(logs: UsageLogEvent[]) {
 
 function hasRolePermission(user: CurrentUser | null, permissions: RolePermissionMap, key: RolePermissionKey) {
   if (!user) return false;
-  if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary"].includes(key);
+  if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary","viewQaSparks"].includes(key);
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
 
@@ -4036,6 +4037,9 @@ export default function App() {
   const offlineQaRef = useRef(false);
   offlineQaRef.current = offlineQa;
   const ownerRecoveryGrantRef = useRef(0);
+  const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
+  const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
+  const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
   const [ownerRecoveryDirectory, setOwnerRecoveryDirectory] = useState<Array<{username:string;displayName:string;agentName:string;role:string}>>([]);
   const [ownerRecoveryNotice, setOwnerRecoveryNotice] = useState("");
   const ownerQuotaLoginRef = useRef(false);
@@ -4430,6 +4434,8 @@ export default function App() {
       }
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
+      setRecoverySparksActor(result.actor);
+      setRecoveryCentralReady(false);
       setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
       offlineQaRef.current=true;
       setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
@@ -5196,7 +5202,7 @@ export default function App() {
   }
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
-    if (currentUser?.draftOnly && tab !== "dashboard" && tab !== "create-evaluation" && tab !== "summary") return "Firebase quota: temporarily unavailable";
+    if (currentUser?.draftOnly && !["dashboard","create-evaluation","summary","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
     if (workspacePermission && !hasRolePermission(currentUser, rolePermissions, workspacePermission)) return `missing ${workspacePermission} permission`;
@@ -7000,7 +7006,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    if (offlineQa) { ownerRecoveryGrantRef.current=0;offlineQaRef.current=false;void fetch("/api/sparks-auth",{method:"DELETE",credentials:"same-origin"});clearLocalSession();return; }
+    if (offlineQa) { ownerRecoveryGrantRef.current=0;setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;void fetch("/api/sparks-auth",{method:"DELETE",credentials:"same-origin"});clearLocalSession();return; }
     endSessionEverywhere("manual");
   };
 
@@ -7259,7 +7265,8 @@ export default function App() {
         if(denied){handleLogout();return;}
         if(result?.ok===true && (result.recovery===false || (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active"))){
           ownerRecoveryGrantRef.current=Date.now()+120_000;
-          if(result.recovery===false)setOwnerRecoveryNotice("Firebase กลับมาแล้ว · กรุณา Save Draft ก่อน Sign Out แล้ว Login ปกติ");
+          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
+          else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
       }catch{/* do not extend failed grants */}finally{checking=false;}
     };
@@ -7267,6 +7274,27 @@ export default function App() {
     const expiry=window.setInterval(()=>{if(Date.now()>=ownerRecoveryGrantRef.current)handleLogout();},1000);
     return()=>{alive=false;window.clearInterval(refresh);window.clearInterval(expiry);};
   },[offlineQa]);
+
+  const resumeCentralWorkspace = async () => {
+    if (!offlineQa || !recoveryCentralReady || recoveryResumeBusy) return;
+    setRecoveryResumeBusy(true);
+    try {
+      const stored=readStoredUser();
+      if(!stored?.sessionId || stored.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase() || stored.sessionPolicyVersion!==SESSION_POLICY_VERSION) {
+        setOwnerRecoveryNotice("Firebase พร้อมแล้ว · Save Draft ก่อน Login ใหม่เพื่อคืนสิทธิ์ปกติ");return;
+      }
+      // The server independently checks the real existing session and its current permissions.
+      const permission=await fetchIndividualPermissions(stored);
+      if(!permission.profileAvailable || permission.status!== "Active" || permission.username.trim().toLowerCase()!==stored.username.trim().toLowerCase()) throw Error("Current session unavailable");
+      const validation=await validateStoredUserSession(stored.sessionId,stored.username);
+      if(!validation.valid)throw Error("Current session expired");
+      freshAccessRequiredRef.current=true;
+      setAccessRulesReady(false);setIndividualPermissionError("");setIndividualPermissionQuota(false);
+      setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
+      setCurrentUser({...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt});
+    }catch{setOwnerRecoveryNotice("ยังคืน Session ปกติไม่ได้ · Draft เดิมยังอยู่ กรุณา Save Draft ก่อน Login ใหม่เมื่อพร้อม");}
+    finally{setRecoveryResumeBusy(false);}
+  };
 
   const handleLogin = () => {
     void handleLoginAsync();
@@ -8247,7 +8275,8 @@ export default function App() {
 
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
-              const visibleItems = offlineQa ? group.items.map(item=>({...item,allowed:["dashboard","create-evaluation","logout"].includes(item.key)})) : group.items;
+              const visibleItems = group.items;
+              const quotaUnavailable = (key:string) => offlineQa && !["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"].includes(key);
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8255,10 +8284,10 @@ export default function App() {
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </button> : null}
                 {(globalSidebarCollapsed || isOpen) ? <div className="space-y-0.5">
-                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (!item.allowed) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={item.allowed ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={!item.allowed} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={item.allowed ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${!item.allowed ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
+                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (quotaUnavailable(item.key) || !item.allowed) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={quotaUnavailable(item.key) ? `${item.label}. ฐานข้อมูลยังไม่พร้อม` : item.allowed ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={quotaUnavailable(item.key) || !item.allowed} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={quotaUnavailable(item.key) ? `${item.label} - ฐานข้อมูลยังไม่พร้อม` : item.allowed ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${quotaUnavailable(item.key) ? "text-white/85 hover:bg-white/10" : !item.allowed ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
                     <SidebarGlyph name={item.icon} />
                     {!globalSidebarCollapsed ? <span className="qa-sidebar-label min-w-0 flex-1 truncate">{item.label}</span> : null}
-                    {!item.allowed ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
+                    {quotaUnavailable(item.key) ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 opacity-75" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> : !item.allowed ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
                     {item.allowed && item.badge ? <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-semibold text-white">{item.badge}</span> : null}
                   </button>)}
                 </div> : null}
@@ -8325,7 +8354,7 @@ export default function App() {
 
         {sidebarPermissionNotice ? <div className="qa-sidebar-permission-toast-v39 fixed right-6 top-24 z-[140] flex w-[min(360px,calc(100vw-2rem))] items-start gap-3 rounded-2xl border border-amber-200 bg-white p-4 text-slate-800 shadow-[0_18px_45px_rgba(30,41,59,0.22)]" role="status" aria-live="polite">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-          <div className="min-w-0 flex-1"><div className="font-black text-slate-900">ไม่มีสิทธิ์ใช้งาน {sidebarPermissionNotice}</div><div className="mt-1 text-sm text-slate-600">กรุณาติดต่อ Admin หากต้องการเปิดสิทธิ์เมนูนี้</div></div>
+          <div className="min-w-0 flex-1"><div className="font-black text-slate-900">{offlineQa ? "ฐานข้อมูลยังไม่พร้อม: " : "ไม่มีสิทธิ์ใช้งาน "}{sidebarPermissionNotice}</div><div className="mt-1 text-sm text-slate-600">{offlineQa ? "สิทธิ์ของบัญชีไม่ได้ถูกเปลี่ยน ระบบยังตรวจสอบข้อมูลกลางของเมนูนี้ไม่ได้" : "กรุณาติดต่อ Admin หากต้องการเปิดสิทธิ์เมนูนี้"}</div></div>
           <button type="button" onClick={() => setSidebarPermissionNotice("")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Close permission notice">×</button>
         </div> : null}
 
@@ -8442,7 +8471,7 @@ export default function App() {
               }} />}
           </div>
         </div>
-        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}</div>}
+        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace()} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนการใช้งานปกติ (Save Draft ก่อน)"}</button>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
@@ -8480,15 +8509,15 @@ export default function App() {
         </SparksEnabledOnly>}
         <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
           {getTabBlockedReason(activeTab) ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน</div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">{offlineQa ? "ฐานข้อมูลยังไม่พร้อมสำหรับเมนูนี้ สิทธิ์บัญชีไม่ได้ถูกเปลี่ยน" : "คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน"}</div>
           ) : activeTab === "user-guide" ? (
-            <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} />
+            <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} repository={offlineQa ? bundledGuideRepository : undefined} />
           ) : activeTab === "terms" ? (
             <TermsWorkspace user={currentUser} />
           ) : activeTab === "terms-management" && termsManageAllowed ? (
             <TermsWorkspace user={currentUser} management canManage={termsManageAllowed} />
           ) : activeTab === "qa-sparks" ? (
-            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} /></SparksAccessGate>
+            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} verifiedSparksActor={offlineQa ? recoverySparksActor : null} /></SparksAccessGate>
           ) : activeTab === "dashboard" ? (
             <>
               <DashboardMockup

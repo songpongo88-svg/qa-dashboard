@@ -176,7 +176,7 @@ assert.match(recoveryUi,/recoveryOnly=\{offlineQa\}/);
 assert.match(recoveryUi,/if \(sessionValidationPending \|\| offlineQa\) return/);
 assert.match(recoveryUi,/qa-global-sidebar-v39/);
 assert.match(recoveryUi,/data-login-flow-v4/);
-assert.match(recoveryUi,/currentUser\?\.draftOnly && tab !== "dashboard" && tab !== "create-evaluation"/);
+assert.match(recoveryUi,/currentUser\?\.draftOnly && !\["dashboard","create-evaluation","summary","qa-sparks","user-guide"\]\.includes\(tab\)/);
 assert.match(recoveryUi,/if \(user\.draftOnly\) return \["createEvaluation"/);
 assert.match(recoveryUi,/if \(typedPassword\) await signInSparksWithQaPassword/);
 assert.match(recoveryUi,/ownerRecoveryGrantRef\.current = Date\.now\(\)\+120_000/);
@@ -216,3 +216,13 @@ assert.deepEqual(await exerciseQuotaLogin({known:false,backoff:100,success:true}
 assert.deepEqual(await exerciseQuotaLogin({user:"other.qa"}),{outcome:"firebase",attempts:[],errors:[]});
 assert.deepEqual(await exerciseQuotaLogin({known:false}),{outcome:"firebase",attempts:[],errors:[]});
 console.log("PASS quota password login: direct independent verification, explicit error, healthy Firebase fallback, other roles unchanged");
+
+assert.match(recoveryUi,/const visibleItems = group\.items;/);
+assert.doesNotMatch(recoveryUi,/offlineQa \? group\.items\.map/);
+assert.match(recoveryUi,/verifiedSparksActor=\{offlineQa \? recoverySparksActor : null\}/);
+assert.match(recoveryUi,/repository=\{offlineQa \? bundledGuideRepository : undefined\}/);
+assert.match(recoveryUi,/const permission=await fetchIndividualPermissions\(stored\)/);
+assert.match(recoveryUi,/const validation=await validateStoredUserSession\(stored\.sessionId,stored\.username\)/);
+assert.match(recoveryUi,/if\(!validation\.valid\)throw Error/);
+assert.match(recoveryUi,/freshAccessRequiredRef\.current=true/);
+console.log("PASS quota availability is distinct from role denial; independent Sparks and local manual; current session verification required before restoring permissions");
