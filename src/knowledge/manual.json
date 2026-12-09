@@ -2600,7 +2600,7 @@
         },
         {
           "title": "Weekly Operations Review · Songpon",
-          "body": "ผู้มีสิทธิ์ Export และดู Agent/Team ทั้งหมดเปิด Report Center → Weekly Operations Review · Songpon เลือกวันพุธสิ้นสุดรอบ ระบบแสดง QA จากคะแนนล่าสุดและผลอุทธรณ์, Coaching และ SCH โดยไม่กรอก KPI เอง ค่า — หมายถึงยังไม่มีข้อมูลหรือยังไม่ยืนยันสูตร ตรวจช่วง LW/CW/MTD ก่อน Export Songpon Excel หากเลือกไฟล์ RBH_OPS Weekly Data Input รอบ 9 ธันวาคม 2026 ใน Report Center ระบบจะเติมเฉพาะแถว Songpon ที่คำนวณได้และคงข้อมูลเดิมในไฟล์ที่ดาวน์โหลด ไม่แก้ไขต้นฉบับออนไลน์"
+          "body": "ผู้มีสิทธิ์ Export และดู Agent/Team ทั้งหมดเปิด Operations → Weekly Operations Review เลือกวันพุธสิ้นสุดรอบ ระบบแสดง QA จากคะแนนล่าสุดและผลอุทธรณ์, Coaching และ SCH โดยไม่กรอก KPI เอง ค่า — หมายถึงยังไม่มีข้อมูลหรือยังไม่ยืนยันสูตร ตรวจช่วง LW/CW/MTD ก่อน Export Songpon Excel หากเลือกไฟล์ RBH_OPS Weekly Data Input รอบ 9 ธันวาคม 2026 ในแท็บ Report Center ภายใน Weekly Operations Review ระบบจะเติมเฉพาะแถว Songpon ที่คำนวณได้และคงข้อมูลเดิมในไฟล์ที่ดาวน์โหลด ไม่แก้ไขต้นฉบับออนไลน์"
         }
       ],
       "result": "ได้เอกสารตรงรอบและครบถ้วน",
