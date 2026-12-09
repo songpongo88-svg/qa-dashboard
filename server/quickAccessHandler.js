@@ -106,6 +106,17 @@ async function readDoc(path, token) {
   if (!response.ok) fail("QA session validation is unavailable", 503, "FIRESTORE_HTTP_" + response.status);
   return data(await response.json());
 }
+// Read only a small authoritative document to confirm a real quota outage.
+export async function qaFirestoreQuotaActive() {
+  try {
+    const token = await getGoogleToken();
+    await readDoc("qa_user_profiles/songpon", token);
+    return false;
+  } catch (error) {
+    if (error?.code === "FIRESTORE_HTTP_429") return true;
+    throw error;
+  }
+}
 // User overrides use one dedicated document per account. Reads and writes are
 // routed through authenticated server actions, not a client Firestore write.
 const INDIVIDUAL_COLLECTION = "qa_user_permission_overrides";
