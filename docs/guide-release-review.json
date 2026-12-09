@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-09T04:50:00.000Z",
-  "reason": "Reviewed quota-limited access flow and updated getting-started troubleshooting for rate-limited retries and independent QA Sparks sign-in; no access granted from stale browser permissions.",
+  "reason": "Reviewed quota-limited access flow and updated getting-started troubleshooting for rate-limited retries and independent QA Sparks sign-in; no access granted from stale browser permissions. Remove outdated build-time local-session fallback; no changes to documented user workflow.",
   "contentChanged": true,
   "reviewedChapters": [
     "getting-started"
@@ -82,7 +82,7 @@
     "build/evaluationAgentFocusPopupPatch.js": "75652fe9ecc003fbe87254a2c8146476ce8554b1b3666d0932686f341a5fdb9a",
     "build/evaluationWorkspaceV7Patch.js": "aa003307b416fdfd05af8bee40d63e3cacee4556cd97de850e144c3261a21e51",
     "build/finalSignedPdfDateFormatPatch.js": "69c7073d0c42d9f1d3f1bd7314c108b99d265245829c0c410d06810a26f9b535",
-    "build/firestoreQuotaProtectionPatch.js": "70440970f8c4b8088541e83aba4dddef7462497ca4b38153fdeb169fa96fdd4b",
+    "build/firestoreQuotaProtectionPatch.js": "366fbbcec032c82bf57b1b128afd95458aec03e5fa2b4292b2602628f06daf3d",
     "build/hideAppealReviewSummaryPatch.js": "9b577ce7b2797d67f44760d6b1bbf18961651f80344fc5ea7654687fe0c6680e",
     "build/investigationFindingsPatch.js": "c10da3f19b17bba45bd49bd011d0308bc00264e59524662516d9726f02e1c79e",
     "build/officialPdfStandardsPatch.js": "d1f3f38ea5981963928325919f58ae18cd62f561cccaed6e4079c4c81dc8ec23",
