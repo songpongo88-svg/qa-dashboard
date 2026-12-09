@@ -51,6 +51,7 @@ import AppealOverrideMockup, { buildAppealCaseOverrides } from "./AppealOverride
 import QARubricMockup from "./QARubricMockup";
 import SummaryMockup from "./SummaryMockup";
 import ReportCenterMockup from "./ReportCenterMockup";
+import { WeeklySongponWorkspace } from "./WeeklySongponReview";
 import SignatureCenterMockup from "./SignatureCenterMockup";
 import PresentationMockup from "./PresentationMockup";
 import CoachingMockup from "./CoachingMockup";
@@ -281,6 +282,7 @@ type AppTab =
   | "call-history"
   | "summary"
   | "report-center"
+  | "weekly-operations"
   | "signature-center"
   | "presentation-builder"
   | "coaching"
@@ -780,6 +782,7 @@ const VALID_APP_TABS = new Set<AppTab>([
   "call-history",
   "summary",
   "report-center",
+  "weekly-operations",
   "signature-center",
   "presentation-builder",
   "coaching",
@@ -824,6 +827,7 @@ const WORKSPACE_TAB_LABELS: Record<AppTab | "case-detail", string> = {
   "call-history": "Calls",
   summary: "Analytics",
   "report-center": "Report Center",
+  "weekly-operations": "Weekly Operations Review",
   "signature-center": "Signatures",
   "presentation-builder": "QA Slides",
   coaching: "Coaching",
@@ -5043,6 +5047,7 @@ export default function App() {
         "exportPdf"
       )
     : false;
+  const weeklyOperationsAllowed = reportCenterAllowed && analyticsAllowed && analyticsExportAllowed && analyticsAllAgentsAllowed && analyticsAllTeamsAllowed && roleScopedAgentNames.length === 0;
   // data-overview-agent-permission-v94-app
   // data-analytics-permission-scope-v95-app
   const qaEvaluationAgentOptions = useMemo(() => {
@@ -5219,6 +5224,7 @@ export default function App() {
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
     if (workspacePermission && !hasRolePermission(currentUser, rolePermissions, workspacePermission)) return `missing ${workspacePermission} permission`;
+    if (tab === "weekly-operations" && !weeklyOperationsAllowed) return "missing full-scope weekly operations permission";
     if (tab === "summary" && !analyticsAllowed) return "missing viewSummary permission";
     if (tab === "coaching" && !coachingAllowed) return "missing viewCoaching permission";
     if (tab === "usage-log" && !usageLogAllowed) return "missing viewUsageLog permission";
@@ -5235,6 +5241,7 @@ export default function App() {
     accessRulesReady,
     rolePermissions,
     analyticsAllowed,
+    weeklyOperationsAllowed,
     appealOverrideAllowed,
     appealRequestsAllowed,
     coachingAllowed,
@@ -8175,6 +8182,14 @@ export default function App() {
       ],
     },
     {
+      id: "operations",
+      title: "Operations",
+      description: "Weekly Business & Operations Review · Songpon",
+      items: [
+        { key: "weekly-operations", label: "Weekly Operations Review", description: "QA, Coaching, SCH และ Export Excel เฉพาะ Songpon", icon: "chart", allowed: weeklyOperationsAllowed, active: activeWorkspaceTab === "weekly-operations", onClick: () => activateWorkspaceTab("weekly-operations") },
+      ],
+    },
+    {
       id: "reports",
       title: "Reports",
       description: "ศูนย์กลางการสร้างและส่งออกรายงาน",
@@ -8803,6 +8818,8 @@ export default function App() {
           />
         ) : activeTab === "schedule" ? (
           <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
+        ) : activeTab === "weekly-operations" && weeklyOperationsAllowed ? (
+          <WeeklySongponWorkspace canExport={weeklyOperationsAllowed} />
         ) : activeTab === "report-center" ? (
           <ReportCenterMockup
             userDirectory={reportUserDirectory}
