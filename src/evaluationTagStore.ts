@@ -88,7 +88,7 @@ function normalizeStoredTags(value: unknown): EvaluationIssueTag[] {
     });
 }
 
-function readCachedIssueTags() {
+export function readCachedIssueTags() {
   if (typeof window === "undefined") return [] as EvaluationIssueTag[];
   try {
     return normalizeStoredTags(JSON.parse(window.localStorage.getItem(ISSUE_TAG_CACHE_KEY) || "[]"));

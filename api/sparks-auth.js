@@ -1,8 +1,9 @@
 import {
   withSparksRequest, getSparksRequestActor, exchangeSparksAuthTokens, clearSparksAuthCookies,
-  sparksProfileSyncStatus, sparksOwnerAuthStatus, getVerifiedSparksAccessToken,
+  sparksProfileSyncStatus, sparksOwnerAuthStatus, getVerifiedSparksAccessToken, sparksActiveDirectory,
 } from "../server/sparksSupabaseAuth.js";
 import { getSparksAccessState, invalidateSparksAccessState } from "../server/sparksAccessControl.js";
+import { qaFirestoreQuotaActive } from "../server/quickAccessHandler.js";
 
 // Maintenance compensation owner RPC accepts only an outage interval; never an
 // arbitrary number of Sparks, usernames or a free-form award request.
@@ -35,6 +36,20 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") {
       const action = String(req.query?.action || "");
+      if (action === "qa-owner-recovery") {
+        // Explicit owner-only emergency policy. This grants neither ordinary
+        // Dashboard sessions nor writes nor any role or individual override.
+        const result=await withSparksRequest(req,res,async()=>{
+          const actor=await getSparksRequestActor();
+          if(actor.username!=="songpon"||actor.role!=="Quality Assurance"||actor.status!=="Active")
+            throw Object.assign(new Error("Owner recovery only"),{status:403});
+          if(!await qaFirestoreQuotaActive())
+            return {ok:true,recovery:false};
+          const directory=await sparksActiveDirectory();
+          return {ok:true,recovery:true,actor,directory,verifiedAt:Date.now()};
+        });
+        return res.status(200).json(result);
+      }
       if (action === "access") return res.status(200).json(await getSparksAccessState());
       if (action === "maintenance-compensation") {
         const incidents=await withSparksRequest(req,res,async()=>{

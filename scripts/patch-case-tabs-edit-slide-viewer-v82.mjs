@@ -99,12 +99,12 @@ function replaceOnce(source, from, to, label) {
       "CreateEvaluation marker anchor",
     );
 
-    const permissionAnchor = '  const canOpenExportReport = currentUser?.role === "Quality Assurance";\n';
+    const permissionAnchor = '  const canOpenExportReport = !draftOnly && currentUser?.role === "Quality Assurance";\n';
     const permissionReplacement = `${permissionAnchor}  const directEditCaseIdV82 = useMemo(() => {\n    if (typeof window === "undefined") return "";\n    try {\n      return String(new URL(window.location.href).searchParams.get("editCaseId") || "").trim().toUpperCase();\n    } catch {\n      return "";\n    }\n  }, []);\n  const directEditHandledRefV82 = useRef("");\n`;
     source = replaceOnce(source, permissionAnchor, permissionReplacement, "CreateEvaluation QA permission anchor");
 
     const effectAnchor = `  useEffect(() => {
-    if (workspaceView === "report") {
+    if (!draftOnly && workspaceView === "report") {
       void loadSubmittedRecords();
     }
   }, [workspaceView]);

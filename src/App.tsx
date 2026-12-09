@@ -3966,8 +3966,8 @@ function ThemePickerModal({
 
 // No account details, cached cases or privileged workspace actions are mounted
 // while the authoritative permission/session read is unavailable.
-function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
-  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void;
+function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, ownerCandidate }: {
+  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void; ownerCandidate?: string;
 }) {
   const retryRef = useRef(onRetry);
   retryRef.current = onRetry;
@@ -3998,6 +3998,13 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
   };
   const cooldown = Math.max(0, Math.ceil((nextManualRetry.current - clock) / 1000));
   const sparksAvailable = ["supabase", "hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || ""));
+  useEffect(() => {
+    // Local identity selects the sign-in route only. The recovery API verifies
+    // the account and quota independently before any private component mounts.
+    if (!quota || !sparksAvailable || ownerCandidate?.trim().toLowerCase() !== "songpon") return;
+    const tab = new URLSearchParams(window.location.search).get("tab") === "create-evaluation" ? "create-evaluation" : "dashboard";
+    window.location.replace("/?qa-recovery=1&tab=" + tab);
+  }, [quota, sparksAvailable, ownerCandidate]);
   return (
     <main data-qa-access-recovery="true" className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900" style={{ fontFamily: "var(--qa-web-font)" }}>
       <div className="mx-auto max-w-3xl">
@@ -4016,6 +4023,11 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout }: {
             <button type="button" disabled={busy} onClick={onLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">ออกจากระบบ</button>
           </div>
         </section>
+        {quota && sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold">QA Dashboard · Emergency Workspace</h2>
+          <p className="mt-1 text-sm leading-6 text-slate-600">สำหรับบัญชีเจ้าของระบบที่ยืนยันตัวตนผ่าน Supabase: เปิด Dashboard จากข้อมูลสำรองเดิม และประเมินเคสแบบ Save Draft ได้โดยไม่ส่งข้อมูลเข้าฐานข้อมูลกลาง</p>
+          <a href="/?qa-recovery=1" className="mt-3 inline-flex rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white">เข้า QA Dashboard / Evaluate แบบสำรอง</a>
+        </section>}
         {sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="font-semibold">QA Sparks</h2><p className="mt-1 text-sm leading-6 text-slate-600">เปิดระบบแยกและยืนยันตัวตนผ่านอีเมล โดยไม่ใช้สิทธิ์ QA Dashboard ที่ยังตรวจสอบไม่ได้</p>
           <a href="/?sparks=1" className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium">เปิด QA Sparks</a>
@@ -7790,7 +7802,7 @@ export default function App() {
   };
 
   if (sessionRestoreQuota) {
-    return <QaAccessRecoveryScreen quota busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
+    return <QaAccessRecoveryScreen quota ownerCandidate={storedUserCandidate?.username} busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
   }
 
   if (sessionValidationPending) {
@@ -7911,6 +7923,7 @@ export default function App() {
                       </a>
                     </div>
                   ) : null}
+                  {["supabase","hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || "")) && <div className="mt-3"><a href="/?qa-recovery=1" className="text-sm font-semibold text-slate-700">Emergency Workspace · Dashboard / Save Draft</a></div>}
                   <div className="qa-login-session-footer mt-8 border-t border-slate-100 pt-5">
                     <VersionPill meta={buildMeta} className="qa-login-version w-full" />
                     <div className="mt-4 flex items-center justify-between gap-4 text-[11px] text-slate-400">
@@ -7928,7 +7941,7 @@ export default function App() {
   }
 
   if (individualPermissionError) {
-    return <QaAccessRecoveryScreen quota={individualPermissionQuota} busy={individualPermissionRefreshing} message={individualPermissionError}
+    return <QaAccessRecoveryScreen quota={individualPermissionQuota} ownerCandidate={currentUser?.username} busy={individualPermissionRefreshing} message={individualPermissionError}
       onRetry={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }}
       onLogout={handleLogout} />;
   }
