@@ -1825,11 +1825,15 @@ export default function CreateEvaluationMockup({
   };
 
   async function pasteAssessmentImage(file: File, topicCode: string) {
-    if (draftOnly) throw new Error("ยังอัปโหลดรูปไม่ได้ในโหมด Offline Draft กรุณาเก็บไฟล์ต้นฉบับไว้");
+    // Recovery is independently verified; Drive uploads do not use Firestore.
     const imageCaseId = normalizeCaseId(caseId).toUpperCase();
     if (!imageCaseId || !agentName) throw new Error("เลือก Agent และกรอก Case ID ก่อนวางรูป");
-    if (!monthlyResult.editable) throw new Error(monthlyResult.message || "กรุณารอการตรวจสอบผลประจำเดือน");
-    await prepareMonthlyResultReferences([{ agentName, monthKey: selectedMonthKey }]);
+    // Monthly locks remain mandatory for central submission. A local Draft may
+    // attach evidence without fetching or modifying the unavailable monthly result.
+    if (!draftOnly) {
+      if (!monthlyResult.editable) throw new Error(monthlyResult.message || "กรุณารอการตรวจสอบผลประจำเดือน");
+      await prepareMonthlyResultReferences([{ agentName, monthKey: selectedMonthKey }]);
+    }
     const image = await uploadAppealImage(file, imageCaseId, topicCode, "qa");
     return { ...image, caseId: imageCaseId };
   }
@@ -2466,7 +2470,6 @@ export default function CreateEvaluationMockup({
   }
 
   function startCallRecordingUpload(id: string, file: File, snapshot: EditableCallLog[] = callLogs): Promise<string> {
-    if (draftOnly) { updateRecordingUpload(id, file, { uploadStatus: "idle", uploadProgress: 0, uploadError: "" }); return Promise.resolve(""); }
     const existing = callRecordingUploads.current.get(id);
     if (existing?.file === file) return existing.promise;
     updateRecordingUpload(id, file, { uploadStatus: "uploading", uploadError: "", uploadProgress: 0 });
@@ -2477,6 +2480,7 @@ export default function CreateEvaluationMockup({
       try {
         let recordingUrl: string;
         try {
+          if (draftOnly) throw new Error("Firestore unavailable: use existing independent Drive fallback");
           recordingUrl = await uploadCallRecordingFile(uploadFile, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
         } catch (primaryError) {
           updateRecordingUpload(id, file, { uploadProgress: 0, uploadError: "กำลังลองอัปโหลดไฟล์เสียงผ่านช่องทางสำรอง..." });
@@ -2671,7 +2675,6 @@ export default function CreateEvaluationMockup({
   }
 
   async function handleEvidenceFiles(files: FileList | null) {
-    if (draftOnly) { setDraftMessage("กรุณาเก็บรูป/PDF ต้นฉบับไว้และแนบเมื่อระบบกลับมา"); return; }
     if (!files?.length) return;
 
     const acceptedFiles = Array.from(files).filter((file) => file.type.startsWith("image/") || file.type === "application/pdf");
@@ -3095,7 +3098,6 @@ export default function CreateEvaluationMockup({
   }
 
   async function createAndUploadEvidencePdfV2(sourceFiles: File[], existingId?: string, existingSourcePreviewUrls?: string[]) {
-    if (draftOnly) throw new Error("Offline Draft: กรุณาเก็บรูป/PDF ต้นฉบับไว้");
     const pdfFiles = sourceFiles.filter((file) => file.type === "application/pdf");
     const imageFiles = sourceFiles.filter((file) => file.type.startsWith("image/"));
     if (pdfFiles.length && sourceFiles.length > 1) {
@@ -3164,7 +3166,6 @@ export default function CreateEvaluationMockup({
   }
 
   async function handleEvidenceFilesV2(files: FileList | null) {
-    if (draftOnly) { setDraftMessage("กรุณาเก็บรูป/PDF ต้นฉบับไว้และแนบเมื่อระบบกลับมา"); return; }
     if (!files?.length) return;
     const acceptedFiles = Array.from(files).filter((file) => file.type.startsWith("image/") || file.type === "application/pdf");
     if (!acceptedFiles.length) {
@@ -3175,7 +3176,6 @@ export default function CreateEvaluationMockup({
   }
 
   async function handleEvidenceImagePaste(event: ReactClipboardEvent<HTMLTextAreaElement>) {
-    if (draftOnly) { setDraftMessage("ยังอัปโหลดรูปไม่ได้ในโหมด Offline Draft"); return; }
     const clipboardImages = Array.from(event.clipboardData.items)
       .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
       .map((item) => item.getAsFile())
@@ -3430,7 +3430,7 @@ export default function CreateEvaluationMockup({
             </div>
             <div className="p-5">
               <div role="note" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
-                Firestore quota emergency: Drafts are saved only in this browser, not submitted centrally. Use Backup Draft JSON to keep a full private copy and Export Draft Excel for an offline work summary. Keep original pending attachments separately.
+                Firestore quota emergency: Drafts are saved only in this browser, not submitted centrally. Use Backup Draft JSON to keep a full private copy and Export Draft Excel for an offline work summary. Images and PDF evidence can be uploaded through Google Drive while Firestore is unavailable. Keep original pending attachments separately until upload succeeds.
               </div>
               {draftQueueLoading ? (
                 <div className="rounded-[20px] border border-sky-200 bg-sky-50 px-5 py-8 text-center text-sm font-semibold text-slate-700">Loading Saved Drafts...</div>
