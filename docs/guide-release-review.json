@@ -1,11 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T08:00:00Z",
-  "reason": "Document the new read-only Songpon weekly review, date windows, source limitations and optional workbook export; existing report and login flows remain intact.",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "exports"
-  ],
+  "reviewedAt": "2026-12-09T08:05:00Z",
+  "reason": "Review Songpon worksheet cell allowlist, preserve existing workbook formulas, formatting and non-Songpon worksheet data; no new user actions.",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -671,7 +669,7 @@
     "src/UserRoleAdminMockup.tsx": "6425d6641ad93646e5977180d20ce338f05b3a9bd801b390b5d0c50ece52a74e",
     "src/VoiceRecordingPlayer.tsx": "a8a8189ce69706ae64dfa8440f717195ba942cead346930cd3410ea51593b630",
     "src/WeekdayScene.tsx": "34ef75f3e9ce9e51fb047bae274d6f4ad3418e9c1a03abfdc8144e605113fb38",
-    "src/WeeklySongponReview.tsx": "a51af330d3e05d9caf6941dee21a7972c0d63fb688f6e8452e528b0f338e85e3",
+    "src/WeeklySongponReview.tsx": "38e89695029b1fc9b57735e527b9d26859f311aa30f87e8101156d02f87f323e",
     "src/YearlyAgentMonthlyReport.tsx": "fb70d3a36e1a67860a60f815e03073ed4fe57d30e915bb52696e5665f3480f3d",
     "src/YearlyTeamSummary.tsx": "2b1618ecad55269dd22acf073524ba3471efa65cc626134f7b33ca7581a2bb7d",
     "src/activeCardBenefits.css": "2c8c4a2400caaa2b3bd42ec8a99ec64112ab7a830ddd19ffa08c2b356eb0d150",
@@ -942,6 +940,7 @@
     "src/weekdayThemes/runtime.ts": "4bc931a5da4aa47f2f24d134808ec7da91858ac59433ad10990e79f4a94620e3",
     "src/weeklyCaseSummaryPdf.ts": "5442044772de311cad8950429dd70425fc4c4eadd4e524ebca285bacd239883c",
     "src/weeklyCompareWorkbook.ts": "6ecf0a70b563c39175fbb935299c25d38c3b3c83c82e26fe960bffc2c2f34d25",
+    "src/weeklySongponWorkbook.ts": "b9eb349c88225aaf5c2a4437a07d37f6b284acd1892e586d01e459264643f80c",
     "src/workflowStatusLabels.ts": "4dc42c2d40eef69741efe959b032901416c0002d949e8c8d031294d154f9c529",
     "src/yearlyAgentMonthlyExport.ts": "f477f375726b80c8bd5dbd6ea8dbc68fa345a95098a63f35214f297def0a6e12",
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
