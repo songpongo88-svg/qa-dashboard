@@ -1,4 +1,3 @@
-import WeeklySongponReview from "./WeeklySongponReview";
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { exportCorporateReport } from "./corporateQaReportXlsx";
@@ -419,7 +418,6 @@ export default function ReportCenterMockup({
   canViewAllTeams?: boolean;
   canViewOwnTeam?: boolean;
 }) {
-  const [weeklySongponOpen, setWeeklySongponOpen] = useState(false);
   const [kind, setKind] = useState<Kind>("monthly");
   const [scope, setScope] = useState<Scope>("all");
   const [caseId, setCaseId] = useState("all");
@@ -551,8 +549,6 @@ export default function ReportCenterMockup({
       setMessage("สร้างไฟล์สำเร็จ");
     } catch (error) { fail(error); } finally { setBusy(false); setProgress(""); }
   };
-  const canOpenWeeklySongpon = canExport && canViewAllAgents && canViewAllTeams && roleScopedAgentNames.length === 0;
-  if (weeklySongponOpen && canOpenWeeklySongpon) return <WeeklySongponReview cases={authorized} qaReady={!loading && !message && cases.length > 0} qaLoading={loading} onRefresh={refresh} onBack={()=>setWeeklySongponOpen(false)} canExport={canExport}/>;
   const inputClass = "h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-violet-500";
   return (
     <main data-qa-report-center="export-only" className="min-h-screen bg-[#f7f8fc] px-4 py-6 text-slate-900 sm:px-7">
@@ -560,7 +556,6 @@ export default function ReportCenterMockup({
         <header className="mb-6">
           <p className="text-xs font-semibold uppercase tracking-[0.15em] text-violet-700">QA Dashboard / Reports</p>
           <h1 className="mt-1 text-3xl font-bold">Report Center</h1>
-          {canOpenWeeklySongpon && <button type="button" onClick={()=>setWeeklySongponOpen(true)} className="mt-3 rounded-xl bg-violet-700 px-4 py-2 text-sm text-white">Weekly Operations Review · Songpon</button>}
           <p className="mt-2 text-sm text-slate-500">เลือกชนิดรายงานและตัวกรอง แล้วดาวน์โหลดไฟล์ PDF หรือ Excel · Case Detail PDF อยู่ที่หน้า Dashboard ตามเดิม</p>
         </header>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">

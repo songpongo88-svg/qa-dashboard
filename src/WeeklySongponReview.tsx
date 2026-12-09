@@ -1,7 +1,8 @@
 import React, {useEffect,useMemo,useState} from "react";
 import * as XLSX from "xlsx";
 import {fillSongponWorkbook, type SongponCell} from "./weeklySongponWorkbook";
-import type {CanonicalReportCase} from "./DashboardMockup";
+import {loadCanonicalReportData, type CanonicalReportCase} from "./DashboardMockup";
+import {isTestCaseEvaluation} from "./lib/evaluationScope";
 import {fetchStoredCoachingRecords, type StoredCoachingRecord} from "./coachingStore";
 import {fetchScheduleMonths, type ShiftScheduleMonth} from "./scheduleStore";
 import {getAppealScoreHold} from "./pendingAppealScore";
@@ -46,7 +47,7 @@ const metrics=[
 ] as const;
 const dates=(p:Period)=>{const out:string[]=[];for(let d=p.start;d<=p.end;d=add(d,1))out.push(d);return out;};
 const allowedAgent=(c:CanonicalReportCase)=>!!agent(c);
-export default function WeeklySongponReview({cases,qaReady,qaLoading,onRefresh,onBack,canExport}:{cases:CanonicalReportCase[];qaReady:boolean;qaLoading:boolean;onRefresh:()=>Promise<void>;onBack:()=>void;canExport:boolean}) {
+export default function WeeklySongponReview({cases,qaReady,qaLoading,onRefresh,canExport}:{cases:CanonicalReportCase[];qaReady:boolean;qaLoading:boolean;onRefresh:()=>Promise<void>;canExport:boolean}) {
 const [end,setEnd]=useState(lastWed);
 const [tab,setTab]=useState("Weekly Overview");
 const [coaching,setCoaching]=useState<StoredCoachingRecord[]|null>(null);
@@ -99,7 +100,7 @@ const result=await fillSongponWorkbook(bytes,updates);const url=URL.createObject
 }catch(err){setNotice("Export ไม่สำเร็จ: "+(err instanceof Error?err.message:String(err)));return;}}
 const sheet=XLSX.utils.aoa_to_sheet(rows);const fmt=(r:number,c:number)=>{const x=sheet[XLSX.utils.encode_cell({r,c})];if(x&&typeof x.v==="number")x.z="0.00%";};
 metrics.forEach((m,i)=>{if(m[2].startsWith("%"))[6,7,9].forEach(c=>fmt(i+4,c));fmt(i+4,8);});for(let c=4;c<10;c++)fmt(27,c);individuals.forEach((a,i)=>fmt(firstIndividual+i,5));sheet["!cols"]=[{wch:16},{wch:32},{wch:32},{wch:20},{wch:13},{wch:18},{wch:23},{wch:23},{wch:16},{wch:23},{wch:18}];XLSX.utils.book_append_sheet(book,sheet,"Weekly Input");XLSX.writeFile(book,"RBH_OPS_Weekly_Data_Input_"+end+"_Songpon.xlsx");setNotice("Export Songpon สำเร็จ — เฉพาะข้อมูลที่คำนวณได้");};
-return <main className="min-h-screen bg-[#f7f8fc] p-5 text-slate-900" style={{fontFamily:"var(--qa-web-font)"}}><div className="mx-auto max-w-[1500px] space-y-4"><header className="flex flex-wrap items-start justify-between gap-3"><div><button type="button" onClick={onBack} className="text-xs text-violet-700">← Report Center</button><h1 className="mt-2 text-2xl font-semibold">Weekly Business &amp; Operations Review</h1><p className="text-sm text-slate-500">RBH_OPS Weekly Data Input · PIC: Songpon · Read-only</p></div><div className="flex gap-2"><button type="button" disabled={busy||qaLoading} onClick={()=>{void onRefresh();setAttempt(x=>x+1);}} className="rounded-lg border bg-white px-4 py-2 text-sm disabled:opacity-50">Refresh</button><button type="button" disabled={!canExport||!qaReady||qaLoading||busy} onClick={exportXlsx} className="rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">Export Songpon Excel</button></div></header>
+return <main className="min-h-screen bg-[#f7f8fc] p-5 text-slate-900" style={{fontFamily:"var(--qa-web-font)"}}><div className="mx-auto max-w-[1500px] space-y-4"><header className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-xs font-medium uppercase tracking-wider text-violet-700">Operations / Weekly Operations Review</div><h1 className="mt-2 text-2xl font-semibold">Weekly Business &amp; Operations Review</h1><p className="text-sm text-slate-500">RBH_OPS Weekly Data Input · PIC: Songpon · Read-only</p></div><div className="flex gap-2"><button type="button" disabled={busy||qaLoading} onClick={()=>{void onRefresh();setAttempt(x=>x+1);}} className="rounded-lg border bg-white px-4 py-2 text-sm disabled:opacity-50">Refresh</button><button type="button" disabled={!canExport||!qaReady||qaLoading||busy} onClick={exportXlsx} className="rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">Export Songpon Excel</button></div></header>
 <div className="grid gap-3 md:grid-cols-4"><div className={card}><label className="text-xs text-slate-500">Reporting week ends (Wed)<input type="date" value={end} max={today()} onChange={e=>{if(e.target.value&&e.target.value<=today()&&new Date(e.target.value+"T12:00:00Z").getUTCDay()===3)setEnd(e.target.value);else setNotice("กรุณาเลือกวันพุธที่ไม่เกินวันนี้");}} className="mt-2 block w-full rounded-md border p-2 text-sm"/></label></div>{periods.map((p,i)=><div key={i} className={card}><div className="text-xs text-slate-500">{["Last Week · LW","Current Week · CW","Month to Date · MTD"][i]}</div><div className="mt-2 text-sm font-semibold">{periodLabel(p)}</div></div>)}</div>
 <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-xs text-slate-700">ไม่ต้องกรอกตัวเลขเอง · QA ใช้ Case Date และคะแนนหลังอุทธรณ์จาก Report Center · SCH เฉลี่ยจำนวน Chat/Non Voice Agent และ Agent ที่มีประวัติ QA (ไม่รวม Senior/หัวหน้าทีม) ที่มีเวลาทำงานตามตาราง (ไม่ใช่ Actual HC) · ช่อง — คือไม่มีข้อมูลหรือยังไม่ยืนยันสูตร{end===today()?" · รอบวันนี้ยังไม่สิ้นสุด":""}{loaded?" · โหลดแหล่งข้อมูล "+loaded:""}</div>
 {notice&&<div className="rounded-lg bg-white p-3 text-sm">{notice}</div>}{(qaLoading||busy||!qaReady||errors.length>0)&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">{qaLoading||busy?"กำลังโหลดข้อมูล · ":""}{!qaReady&&!qaLoading?"QA: โหลดข้อมูลไม่ได้หรือไม่ครบ · ":""}{errors.join(" · ")}</div>}
@@ -111,4 +112,15 @@ return <main className="min-h-screen bg-[#f7f8fc] p-5 text-slate-900" style={{fo
 {tab==="Data Sources"&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Data Sources</h2>{[["Evaluation + Appeal",qaReady?"Loaded":"Unavailable"],["Coaching",coaching?"Loaded":"Unavailable"],["SCH",sch?"Loaded":"Unavailable"],["Oho / Empeo / Staffing Plan","Not connected"],["Coaching completion / repeat errors","Definition pending"]].map(([name,s])=><div className="flex justify-between border-b p-3 text-sm" key={name}><span>{name}</span><span className="text-slate-500">{s}</span></div>)}</section>}
 {tab==="Report Center"&&<section className={card}><h2 className="text-lg font-semibold">Export &amp; Review</h2><p className="my-3 text-sm text-slate-600">ไฟล์แยกเฉพาะ PIC Songpon: 20 KPI, Six-week Trend, Chart Breakdown และ Individual Agent Performance · ไม่แก้ไขข้อมูล PIC อื่น · ช่องข้อมูลภายนอกยังคงว่าง</p><p className="mb-3 text-sm">{data[1].filter(n=>n!==null).length} / 20 KPI มีข้อมูล CW</p><label className="mb-3 block text-sm">เลือกไฟล์ RBH_OPS Weekly Data Input ต้นฉบับ (ไม่บังคับ)<input type="file" accept=".xlsx" onChange={e=>setTemplate(e.target.files?.[0]||null)} className="mt-2 block w-full text-sm"/></label><p className="mb-3 text-xs text-slate-500">{template?"ระบบจะเติมเฉพาะ Songpon ในไฟล์ที่เลือก และคงค่าเดิมที่มีอยู่":"หากไม่เลือกไฟล์ ระบบจะ Export ไฟล์แยกเฉพาะ Songpon"}</p><button disabled={!canExport||!qaReady||qaLoading||busy} onClick={exportXlsx} type="button" className="rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">Export Songpon Excel</button></section>}
 </div></main>;
+}
+
+// Independent workspace: App checks identical full-report permissions for route, nav and render.
+export function WeeklySongponWorkspace({canExport}:{canExport:boolean}) {
+  const [cases,setCases]=useState<CanonicalReportCase[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [ready,setReady]=useState(false);
+  const refresh=async()=>{setLoading(true);setReady(false);try{const result=await loadCanonicalReportData();const valid=result.cases.filter(item=>!isTestCaseEvaluation(item)&&Number.isFinite(Number(item.finalScore)));setCases(valid);setReady(valid.length>0);}catch(error){console.warn("Weekly Operations: QA source unavailable",error);setCases([]);setReady(false);}finally{setLoading(false);}};
+  useEffect(()=>{if(canExport)void refresh();},[canExport]);
+  if(!canExport)return null;
+  return <WeeklySongponReview cases={cases} qaReady={ready&&!loading} qaLoading={loading} onRefresh={refresh} canExport={canExport}/>;
 }
