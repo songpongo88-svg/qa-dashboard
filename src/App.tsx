@@ -4038,6 +4038,8 @@ export default function App() {
   const ownerRecoveryGrantRef = useRef(0);
   const [ownerRecoveryDirectory, setOwnerRecoveryDirectory] = useState<Array<{username:string;displayName:string;agentName:string;role:string}>>([]);
   const [ownerRecoveryNotice, setOwnerRecoveryNotice] = useState("");
+  const ownerQuotaLoginRef = useRef(false);
+  const ownerRecoveryFailureRef = useRef("");
   const characterVersion = useCharacterCollectionAccount(currentUser?.username);
   const lineDrawingVersion = useLineDrawingCollectionAccount(currentUser?.username);
   const specialUsage = useSpecialThemeUsage(currentUser?.username);
@@ -4416,12 +4418,16 @@ export default function App() {
   };
   const enterOwnerRecovery = async (candidate: string, typedPassword?: string) => {
     if (candidate.trim().toLowerCase() !== "songpon") return false;
+    ownerRecoveryFailureRef.current = "";
     try {
       if (typedPassword) await signInSparksWithQaPassword(candidate, typedPassword);
       const verification = await verifyOwnerRecovery();
       const result = verification.result;
+      if (result?.ok === true && result.recovery === false) { ownerQuotaLoginRef.current=false; return false; }
       if (result?.ok !== true || result.recovery !== true || result.actor?.username !== "songpon" ||
-          result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) return false;
+          result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) {
+        ownerRecoveryFailureRef.current = "ตรวจสอบสิทธิ์สำรองไม่สำเร็จ กรุณายืนยันตัวตนอีกครั้ง";return false;
+      }
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
       setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
@@ -4436,7 +4442,10 @@ export default function App() {
       window.history.replaceState({}, "", url.toString());
       setActiveTab(tab);setActiveWorkspaceTab(tab);setOpenWorkspaceTabs(tab==="dashboard"?["dashboard"]:["dashboard","create-evaluation"]);
       return true;
-    } catch {return false;}
+    } catch (error) {
+      ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนสำรองได้";
+      return false;
+    }
   };
 
   const activateUserSession = async (user: CurrentUser) => {
@@ -4463,7 +4472,11 @@ export default function App() {
       return authenticatedUser;
     } catch (error) {
       console.error("Secure session creation failed", error);
-      if (isFirestoreQuotaError(error) && await enterOwnerRecovery(user.username,password.trim())) return null;
+      if (isFirestoreQuotaError(error) && user.username.trim().toLowerCase()==="songpon") {
+        ownerQuotaLoginRef.current=true;
+        if(await enterOwnerRecovery(user.username,password.trim())) return null;
+        setLoginError(ownerRecoveryFailureRef.current || "ไม่สามารถยืนยันสิทธิ์สำรองได้");return null;
+      }
       setLoginError("Unable to create a secure session. Please try signing in again.");
       return null;
     }
@@ -4550,7 +4563,7 @@ export default function App() {
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
           if (!cancelled && await enterOwnerRecovery(storedUser.username)) return;
           if (!cancelled) {
-            if(storedUser.username.trim().toLowerCase()==="songpon") {setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
+            if(storedUser.username.trim().toLowerCase()==="songpon") {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
             else setSessionRestoreQuota(true);
           }
           return;
@@ -6257,7 +6270,7 @@ export default function App() {
       if (individual.error) {
         if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
           if (await enterOwnerRecovery(actor.username)) return;
-          setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+          ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
         }
         setIndividualPermissionError(individual.error);
         setIndividualPermissionQuota(individual.quota);
@@ -6342,7 +6355,7 @@ export default function App() {
       if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
       if (quota && actor?.username.trim().toLowerCase() === "songpon") {
         if(await enterOwnerRecovery(actor.username))return;
-        setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+        ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
       }
       setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
@@ -7263,6 +7276,18 @@ export default function App() {
     const normalizedUsername = username.trim().toLowerCase();
     const normalizedPassword = password.trim();
 
+    // A known quota outage must not attempt a normal Firebase session first:
+    // cached profile reads can succeed while the authoritative permission read fails.
+    // Verify the entered password with the independent provider before clearing it.
+    if (normalizedUsername === "songpon" && (ownerQuotaLoginRef.current || firestoreReadWaitMs()>0)) {
+      ownerQuotaLoginRef.current=true;
+      if (await enterOwnerRecovery(normalizedUsername,normalizedPassword)) return;
+      if(ownerQuotaLoginRef.current) {
+        setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;
+      }
+      // The recovery API confirmed Firebase is healthy; use normal login below.
+    }
+
     // Direct Firebase profile login first.
     // This makes generated password from qa_user_profiles the source of truth.
     try {
@@ -7349,7 +7374,11 @@ export default function App() {
         return;
       }
     } catch (error) {
-      if (isFirestoreQuotaError(error) && await enterOwnerRecovery(normalizedUsername,normalizedPassword)) return;
+      if (isFirestoreQuotaError(error) && normalizedUsername==="songpon") {
+        ownerQuotaLoginRef.current=true;
+        if(await enterOwnerRecovery(normalizedUsername,normalizedPassword))return;
+        setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;
+      }
       setLoginError(`Login check failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
