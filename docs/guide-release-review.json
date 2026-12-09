@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T08:05:00Z",
-  "reason": "Review Songpon worksheet cell allowlist, preserve existing workbook formulas, formatting and non-Songpon worksheet data; no new user actions.",
+  "reviewedAt": "2026-12-09T08:20:00Z",
+  "reason": "Fix browser-only DOMParser initialization during Node-based dashboard regression tests. Workbook cell scope and user workflow unchanged.",
   "contentChanged": false,
   "reviewedChapters": [],
   "termsVersions": {
@@ -940,7 +940,7 @@
     "src/weekdayThemes/runtime.ts": "4bc931a5da4aa47f2f24d134808ec7da91858ac59433ad10990e79f4a94620e3",
     "src/weeklyCaseSummaryPdf.ts": "5442044772de311cad8950429dd70425fc4c4eadd4e524ebca285bacd239883c",
     "src/weeklyCompareWorkbook.ts": "6ecf0a70b563c39175fbb935299c25d38c3b3c83c82e26fe960bffc2c2f34d25",
-    "src/weeklySongponWorkbook.ts": "b9eb349c88225aaf5c2a4437a07d37f6b284acd1892e586d01e459264643f80c",
+    "src/weeklySongponWorkbook.ts": "d1356d73c5f6ed6a5eb07eb14c6b4459fd255706298bef6dd5de3925d18d2070",
     "src/workflowStatusLabels.ts": "4dc42c2d40eef69741efe959b032901416c0002d949e8c8d031294d154f9c529",
     "src/yearlyAgentMonthlyExport.ts": "f477f375726b80c8bd5dbd6ea8dbc68fa345a95098a63f35214f297def0a6e12",
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
