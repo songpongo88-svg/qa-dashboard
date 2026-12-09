@@ -26,3 +26,18 @@ export function splitCheckinHistory(history){
  }
  return result;
 }
+
+// Angel Number legacy combined receipts: presentation only, never credit again.
+export function splitAngelHistory(history){
+ const result=[];
+ for(const item of history){
+  const detail=String(item.detail||"").match(/^คืนค่าเปิด 5 Sparks \+ โบนัสสุ่ม (\d+) Sparks$/);
+  const bonus=detail?Number(detail[1]):0;
+  if(item.voided||item.source!=="mini-game-angel-number"||item.type!=="earn"||item.title!=="Angel Number · คืนค่าเล่นและรับโบนัส"||!/^(angel-.+-\d+-reward)$/.test(String(item.id||""))||!Number.isSafeInteger(bonus)||bonus<5||bonus>50||item.amount!==5+bonus){result.push(item);continue;}
+  const balance=Number.isSafeInteger(item.balanceAfter)&&item.balanceAfter>=5+bonus?item.balanceAfter:null;
+  // Input is newest first. These are virtual display rows, not extra payments.
+  result.push({...item,id:item.id+"::bonus",title:"Angel Number · โบนัสสุ่ม",detail:"โบนัสสุ่ม "+bonus+" Sparks",amount:bonus,balanceAfter:balance,derived:true});
+  result.push({...item,id:item.id+"::refund",title:"Angel Number · คืนค่าเปิดเลข",detail:"คืนค่าเปิด 5 Sparks",amount:5,balanceAfter:balance===null?null:balance-bonus,derived:true});
+ }
+ return result;
+}

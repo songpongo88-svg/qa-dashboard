@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { isItemHistoryEntry, itemHistoryLabel, itemHistoryDeltaText } from "./sparksItemHistory.mjs";
 import "./sparksAdminTimeline.css";
 import {transactionText} from "./sparksTransactionText.mjs";
-import {splitCheckinHistory} from "./sparksCheckinHistory.mjs";
+import {splitCheckinHistory,splitAngelHistory} from "./sparksCheckinHistory.mjs";
 
 type TimelineUser = { username: string; displayName: string; role: string; teamName?: string; status: string };
 type Entry = {
@@ -33,6 +33,7 @@ const dayLabel = (value: string) => new Date(value + "T12:00:00+07:00").toLocale
 const clock = (value: string) => new Date(value).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hour12: false });
 function typeLabel(entry: Entry) {
   if (entry.voided) return "ยกเลิกรายการ";
+  if(entry.source==="mini-game-angel-number"&&/^Angel Number · คืนค่าเปิดเลข(?: \d+)?$/.test(entry.title))return "คืน Sparks";
   if(entry.source==="reward-refund")return "คืน Sparks";
   const item = itemHistoryLabel(entry);
   if (item) return item.action;
@@ -72,7 +73,7 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
   }, [active, usernameKey, filters, page, revision, request]);
   // Keep server pagination and summary tied to original ledger receipts.
   // Split only for display and Excel; no extra database reads or writes.
-  const displayedRows: Entry[] = useMemo(() => splitCheckinHistory(result.rows), [result.rows]);
+  const displayedRows: Entry[] = useMemo(() => splitAngelHistory(splitCheckinHistory(result.rows)), [result.rows]);
   const groups = useMemo(() => {
     const items = new Map<string, Entry[]>();
     for (const entry of displayedRows) {
@@ -104,7 +105,7 @@ export default function SparksAdminTimeline({ active, users, revision, request, 
       }
       if (all.length !== result.total) throw new Error("ข้อมูล Timeline เปลี่ยนระหว่างส่งออก กรุณาลองใหม่");
       const XLSX = await import("xlsx");
-      const table = (splitCheckinHistory(all) as Entry[]).map(item => ({
+      const table = (splitAngelHistory(splitCheckinHistory(all)) as Entry[]).map(item => ({
         "วันที่ (เวลาไทย)": parts(item.createdAt)?.day || "—",
         "เวลา (ไทย)": parts(item.createdAt) ? clock(item.createdAt) : "—",
         "ผู้ใช้งาน": nameByUsername.get(item.username)?.displayName || item.username,

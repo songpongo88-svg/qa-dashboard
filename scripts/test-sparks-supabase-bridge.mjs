@@ -76,3 +76,34 @@ try{
     if(v===undefined)delete process.env[k];else process.env[k]=v;
   }
 }
+
+import {createAngelNumberService} from "../server/angelNumberService.js";
+import {splitAngelHistory} from "../src/sparksCheckinHistory.mjs";
+{
+ const docs=new Map([["qa_sparks_angel_rounds/current",{roundId:"fixture",startsAt:"2026-12-06T00:00:00+07:00",status:"open",angelNumber:100,picks:[],jackpot:0}],["wallet/test",{balance:3690,totalEarned:3690,totalSpent:0}]]);
+ const commits=[];
+ const db={firestoreRequest:async (endpoint,method,body)=>{if(endpoint===":beginTransaction")return {transaction:"test"};if(endpoint===":commit"){commits.push(body.writes);for(const w of body.writes){if(w.create&&docs.has(w.path))throw Error("duplicate ledger");docs.set(w.path,{...docs.get(w.path),...w.value});}}return {};},
+ readDoc:async path=>docs.get(path)||{},recordValue:x=>x,path:(...parts)=>parts.join("/"),
+ updateWrite:(path,value)=>({path,value}),createWrite:(path,value)=>({path,value,create:true}),walletDocumentPath:u=>"wallet/"+u,currentMemberYear:()=>2026,annualEarnedFromWallet:w=>w.memberYearEarned||0,spendableBalance:w=>w.balance||0};
+ const game=createAngelNumberService(db),actor={username:"test",displayName:"Test"},request={number:2,requestId:"fixture-request-0001"};
+ const result=await game.open(request,actor);
+ const receipts=commits[0].filter(w=>w.create).map(w=>w.value);
+ assert.deepEqual(receipts.map(r=>r.amount),[-5,5,result.bonus]);
+ assert.deepEqual(receipts.map(r=>r.balanceAfter),[3685,3690,3690+result.bonus]);
+ assert.equal(result.balance,3690+result.bonus);
+ assert.equal(docs.get("wallet/test").memberYearEarned,result.bonus);
+ assert.equal(docs.get("qa_sparks_angel_rounds/current").jackpot,result.bonus);
+ assert.ok((await game.open(request,actor)).alreadyApplied);
+ assert.equal(commits.length,1);
+ docs.set("wallet/test",{...docs.get("wallet/test"),angelLastOpenedAt:0});
+ const hit=await game.open({number:100,requestId:"fixture-request-0002"},actor);
+ assert.equal(hit.hit,true);
+ assert.deepEqual(commits[1].filter(w=>w.create).map(w=>w.value.amount),[-5]);
+ const legacy={"id":"angel-test-2-reward","source":"mini-game-angel-number","type":"earn","title":"Angel Number · คืนค่าเล่นและรับโบนัส","detail":"คืนค่าเปิด 5 Sparks + โบนัสสุ่ม 40 Sparks","amount":45,"balanceAfter":3730};
+ const projected=splitAngelHistory([legacy]);
+ assert.deepEqual(projected.map(x=>[x.amount,x.balanceAfter]),[[40,3730],[5,3690]]);
+ assert.equal(splitAngelHistory(projected).length,2);
+ assert.equal(splitAngelHistory([{...legacy,amount:46}]).length,1);
+ assert.equal(legacy.amount,45);
+ console.log("PASS Angel Number atomic refund/bonus, hit, replay and legacy projection");
+}
