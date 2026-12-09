@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T05:10:00.000Z",
-  "reason": "Reviewed owner-only emergency workspace, existing account-scoped dashboard snapshots, local draft workflow, and independent Supabase identity validation. Updated recovery instructions; no live writes or ordinary authorization bypass.",
+  "reviewedAt": "2026-12-09T05:30:00.000Z",
+  "reason": "Reviewed owner-only emergency workspace, existing account-scoped dashboard snapshots, local draft workflow, and independent Supabase identity validation. Updated recovery instructions; no live writes or ordinary authorization bypass. Compatible direct-edit build patch preserves offline draft restrictions.",
   "contentChanged": true,
   "reviewedChapters": [
     "getting-started"
@@ -296,7 +296,7 @@
     "scripts/patch-case-pdf-agent-team-spacing-v4.mjs": "0c354b63001f533e563707445b62a8a089068918e4847a27118e547b9d5f0fac",
     "scripts/patch-case-pdf-agent-team-tight-v5.mjs": "15cd4b65d8d33abfce907c779c2b25222475801e64655a52e9d99f2a9fbc95ed",
     "scripts/patch-case-pdf-page-numbers-v7.mjs": "035f0ab06385b264628527541b1ca917a005bc3d64069e8d3cb2e5bc5adacb2a",
-    "scripts/patch-case-tabs-edit-slide-viewer-v82.mjs": "f82a4a7a88a24336f44c367f3ec3ee568c239b3ba5a1b3eefd1dcb82965cc0dc",
+    "scripts/patch-case-tabs-edit-slide-viewer-v82.mjs": "de0f065dbbd89f5143182b4ff698107d307492bbccb13f785a7d3fc7dbc6c849",
     "scripts/patch-coaching-case-evidence-v28.mjs": "04369c0c58d1f5983a244282053b904bbc592417247a2dcb6b272f42f2931c14",
     "scripts/patch-coaching-checklist-schedule-v31.mjs": "390cc0b106b73165c4355e509c943a3db011f639eb89dbee3b90b32c444bda90",
     "scripts/patch-coaching-dashboard-parity-v27.mjs": "4b9744d8bb207ef79dc38fd1ecec4e4c8a3b431bbf5d3bbafa5dfdc1fcf73603",
