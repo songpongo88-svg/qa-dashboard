@@ -1,3 +1,4 @@
+import { namedRecordingCalls } from "./audioRecordingNames.js";
 import StickyNotePopup from "./StickyNotePopup";
 import "./evaluationFormLayout.css";
 import { useEffect, useRef, useMemo, useState, type ChangeEvent, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from "react";
@@ -6,6 +7,8 @@ import { jsPDF } from "jspdf";
 import PageHero from "./PageHero";
 import { evaluationStatusLabel, WORKFLOW_STATUS, workflowStatusTone } from "./workflowStatusLabels";
 import { beginEvaluationEdit, cancelEvaluationEdit } from "./evaluationEditingStore";
+import { fetchEvaluationActivity } from "./evaluationActivityStore";
+import type { EvaluationActivity } from "./evaluationActivity";
 import TestCaseBadge, { TestCaseNotice } from "./TestCaseBadge";
 import { useMonthlyResultLock } from "./useMonthlyResultLock";
 import { monthlyResultScope, MonthlyResultLockCheckError, prepareMonthlyResultReferences } from "./monthlyResultLockStore";
@@ -71,6 +74,11 @@ import { prepareVoiceRecordingForBrowser } from "./gsmMsWav";
 import { uploadEvidenceFileToDrive } from "./googleDriveUpload";
 import { callLogsForDraft, callLogsForSubmit, restoreDraftCallLogs, type DraftCallLog, type EditableCallLog } from "./callRecordingState";
 // process-library-v65
+
+export function requiresEvaluationIssueTag(score: number | null | undefined, max: number, issueTags?: string[]): boolean {
+  return typeof score === "number" && Number.isFinite(score) && score < max &&
+    !(issueTags || []).some((tag) => typeof tag === "string" && tag.trim().length > 0);
+}
 
 type TopicState = {
   score: number | null;
@@ -1074,6 +1082,10 @@ export default function CreateEvaluationMockup({
     () => readEvaluateTabMemory()?.activeSubmittedRecordId || ""
   );
   const [activeEditToken, setActiveEditToken] = useState(() => readEvaluateTabMemory()?.activeEditToken || "");
+  const openingEditRef = useRef(false);
+  const [editLockRows, setEditLockRows] = useState<EvaluationActivity[]>([]);
+  const [editLockBusy, setEditLockBusy] = useState(false);
+  const [editLockMessage, setEditLockMessage] = useState("");
   const [workspaceView, setWorkspaceView] = useState<EvaluationWorkspaceView>(
     () => readEvaluateTabMemory()?.workspaceView || "form"
   );
@@ -1370,6 +1382,10 @@ export default function CreateEvaluationMockup({
     [auditDate, noCaseForMonth, topicState, topics]
   );
   const missingScoreText = missingScoreTopics.map((topic) => topic.code).join(", ");
+  const missingIssueTagTopics = noCaseForMonth ? [] : topics.filter((topic) =>
+    requiresEvaluationIssueTag(scoreOf(topic), topic.max, topicState[topic.code]?.issueTags)
+  );
+  const missingIssueTagText = missingIssueTagTopics.map((topic) => topic.code).join(", ");
   const completedTopics = useMemo(
     () => noCaseForMonth
       ? 0
@@ -1608,7 +1624,7 @@ export default function CreateEvaluationMockup({
         sourceFileCount: file.sourceFileCount,
         pageCount: file.pageCount,
       })),
-      callLogs: await callLogsForDraft(callLogs),
+      callLogs: nameCaseRecordings(await callLogsForDraft(callLogs)),
       noCaseForMonth,
       isTestCase,
       criticalError,
@@ -1626,6 +1642,10 @@ export default function CreateEvaluationMockup({
 
   async function loadDraftIntoForm(draft: EvaluationDraft) {
     const normalizedDraft = normalizeDraft(draft);
+    if (openingEditRef.current || submitInProgress || (activeSubmittedRecordId && activeSubmittedRecordId !== normalizedDraft.activeSubmittedRecordId)) {
+      setDraftMessage("กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิด Draft อื่น");
+      return;
+    }
     let restoredCalls: EditableCallLog[];
     try {
       restoredCalls = restoreDraftCallLogs(normalizedDraft.callLogs || []);
@@ -1818,6 +1838,11 @@ export default function CreateEvaluationMockup({
       return;
     }
 
+    if (missingIssueTagTopics.length) {
+      setDraftMessage(`กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: ${missingIssueTagText}`);
+      return;
+    }
+
     const normalizedSubmitCaseId = normalizeCaseId(caseId);
     if (!noCaseForMonth && !normalizedSubmitCaseId) {
       setDraftMessage("Please enter Case ID before submitting the evaluation.");
@@ -1970,7 +1995,7 @@ export default function CreateEvaluationMockup({
       evidenceUrls: noCaseForMonth
         ? []
         : evidencePreviewValue.split(/\n+/).map((item) => item.trim()).filter(Boolean),
-      callLogs: savedCallLogs,
+      callLogs: nameCaseRecordings(savedCallLogs),
       finalScore: noCaseForMonth || criticalError ? 0 : finalScore,
       grade,
       criticalError: noCaseForMonth ? false : criticalError,
@@ -1994,6 +2019,14 @@ export default function CreateEvaluationMockup({
     if (!submitPreview || submitInProgress) return;
     if (!validateAssessmentImages()) return;
     const { record, draftId } = submitPreview;
+    const missingTags = record.evaluationType === "no_case_month" ? [] : record.topics.filter((topic) =>
+      requiresEvaluationIssueTag(topic.score, topic.max, topic.issueTags)
+    );
+    if (missingTags.length) {
+      setSubmitPreview(null);
+      setDraftMessage(`กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: ${missingTags.map((topic) => topic.code).join(", ")}`);
+      return;
+    }
     setSubmitInProgress(true);
     setDraftMessage("Submitting evaluation. Please wait...");
 
@@ -2065,6 +2098,8 @@ export default function CreateEvaluationMockup({
       setActiveSubmittedRecordId("");
       setSubmitPreview(null);
       resetEvaluationForm();
+      // Start each newly submitted evaluation at the first rubric group.
+      setExpandedGroups(Object.fromEntries(RUBRIC_GROUP_LABELS.map((group, index) => [group.key, index === 0])));
       setWorkspaceView("form");
       setDraftMessage(
         record.evaluationType === "no_case_month"
@@ -2413,20 +2448,27 @@ export default function CreateEvaluationMockup({
     setCallLogs((current) => current.map((item) => item.id === id && item.recordingFile === file ? { ...item, ...patch } : item));
   }
 
-  function startCallRecordingUpload(id: string, file: File): Promise<string> {
+  function nameCaseRecordings<T extends { recordingName?: string }>(calls: T[]): T[] {
+    return namedRecordingCalls({ caseId, auditDate, agentName: canonicalizeAgentName(agentName), inquiry, rawDataPreview: previewColumns }, calls);
+  }
+
+  function startCallRecordingUpload(id: string, file: File, snapshot: EditableCallLog[] = callLogs): Promise<string> {
     const existing = callRecordingUploads.current.get(id);
     if (existing?.file === file) return existing.promise;
     updateRecordingUpload(id, file, { uploadStatus: "uploading", uploadError: "", uploadProgress: 0 });
+    const uploadCalls = snapshot.map(call => call.id === id ? { ...call, recordingFile: file, recordingName: file.name, recordingType: file.type || call.recordingType } : call);
+    const uploadName = nameCaseRecordings(uploadCalls).find(call => call.id === id)?.recordingName || file.name;
+    const uploadFile = new File([file], uploadName, { type: file.type, lastModified: file.lastModified });
     const promise = (async () => {
       try {
         let recordingUrl: string;
         try {
-          recordingUrl = await uploadCallRecordingFile(file, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
+          recordingUrl = await uploadCallRecordingFile(uploadFile, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
         } catch (primaryError) {
           updateRecordingUpload(id, file, { uploadProgress: 0, uploadError: "กำลังลองอัปโหลดไฟล์เสียงผ่านช่องทางสำรอง..." });
           try {
-            const driveLink = await uploadEvidenceFileToDrive(file, caseId || "draft-case");
-            recordingUrl = googleDrivePlaybackUrl(driveLink, file.name);
+            const driveLink = await uploadEvidenceFileToDrive(uploadFile, caseId || "draft-case");
+            recordingUrl = googleDrivePlaybackUrl(driveLink, uploadName);
             if (!recordingUrl) throw new Error("อัปโหลดสำรองแล้วแต่ยังไม่ได้รับลิงก์ไฟล์เสียง");
           } catch (fallbackError) {
             const primaryMessage = primaryError instanceof Error ? primaryError.message : "ไม่ทราบสาเหตุ";
@@ -2435,7 +2477,7 @@ export default function CreateEvaluationMockup({
           }
         }
         if (callRecordingUploads.current.get(id)?.file !== file) throw new Error("รายการไฟล์เสียงถูกเปลี่ยน กรุณาตรวจสอบแล้ว Submit อีกครั้ง");
-        updateRecordingUpload(id, file, { recordingUrl, recordingFile: undefined, uploadStatus: "uploaded", uploadError: "", uploadProgress: 100 });
+        updateRecordingUpload(id, file, { recordingUrl, recordingName: uploadName, recordingFile: undefined, uploadStatus: "uploaded", uploadError: "", uploadProgress: 100 });
         return recordingUrl;
       } catch (error) {
         updateRecordingUpload(id, file, { uploadStatus: "failed", uploadProgress: 0, uploadError: error instanceof Error ? error.message : "อัปโหลดไฟล์เสียงไม่สำเร็จ" });
@@ -2452,6 +2494,7 @@ export default function CreateEvaluationMockup({
     const selectedFiles = Array.from(files || []);
     if (!selectedFiles.length) return;
 
+    const stagedCalls = [...callLogs];
     for (const file of selectedFiles) {
       const id = callLogId();
       const validAudio = file.type.startsWith("audio/") || /\.(wav|mp3|m4a|aac)$/i.test(file.name);
@@ -2492,9 +2535,7 @@ export default function CreateEvaluationMockup({
       const duration = convertedDuration || await readAudioDuration(playbackFile);
       const localPreviewUrl = URL.createObjectURL(playbackFile);
 
-      setCallLogs((current) => [
-        ...current,
-        {
+      const newCall: EditableCallLog = {
           id,
           phoneNumber: parsed.phoneNumber || "",
           direction: parsed.direction || "Outbound",
@@ -2513,10 +2554,11 @@ export default function CreateEvaluationMockup({
           uploadError: "",
           uploadProgress: 0,
           playbackError: "",
-        },
-      ]);
+      };
+      stagedCalls.push(newCall);
+      setCallLogs((current) => [...current, newCall]);
 
-      void startCallRecordingUpload(id, file).catch(() => {});
+      void startCallRecordingUpload(id, file, stagedCalls).catch(() => {});
     }
   }
 
@@ -2804,15 +2846,65 @@ export default function CreateEvaluationMockup({
   }
 
   async function startEditingWorkflow(id: string, name: string, editingCaseId: string, month: string, test: boolean, token?: string) {
-    const option = availableAgentOptions.find(item => canonicalizeAgentName(item.agentName || item.displayName) === canonicalizeAgentName(name));
-    return beginEvaluationEdit({ evaluationId: id, caseId: editingCaseId, username: option?.username || name, displayName: canonicalizeAgentName(name), monthKey: month, evaluatorUsername: currentUser?.username || "", evaluatorName, isTestCase: test, editToken: token });
+    if (openingEditRef.current || submitInProgress || (activeSubmittedRecordId && activeSubmittedRecordId !== id)) {
+      throw new Error("กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคสอื่น");
+    }
+    openingEditRef.current = true;
+    try {
+      const option = availableAgentOptions.find(item => canonicalizeAgentName(item.agentName || item.displayName) === canonicalizeAgentName(name));
+      return await beginEvaluationEdit({ evaluationId: id, caseId: editingCaseId, username: option?.username || name, displayName: canonicalizeAgentName(name), monthKey: month, evaluatorUsername: currentUser?.username || "", evaluatorName, isTestCase: test, editToken: token });
+    } finally {
+      openingEditRef.current = false;
+    }
+  }
+
+  async function inspectEditLocks() {
+    if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy) return;
+    setEditLockBusy(true);
+    setEditLockMessage("");
+    setEditLockRows([]);
+    try {
+      const snapshot = await fetchEvaluationActivity();
+      const owned = snapshot.records.filter(row => row.mode === "edit" && row.persistent && row.editToken && row.evaluationId &&
+        row.evaluatorUsername.toLowerCase() === currentUser.username.toLowerCase());
+      setEditLockRows(owned);
+      setEditLockMessage(owned.length ? `พบ ${owned.length} Edit Lock ของบัญชีนี้ ตรวจสอบ Case ID ก่อนยกเลิก` : "ไม่พบ Edit Lock ค้างของบัญชีนี้");
+    } catch (error) {
+      setEditLockMessage(error instanceof Error ? error.message : "ตรวจสอบ Edit Lock ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    } finally {
+      setEditLockBusy(false);
+    }
+  }
+
+  async function releaseOwnEditLock(row: EvaluationActivity) {
+    if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy || openingEditRef.current || submitInProgress ||
+      row.evaluationId === activeSubmittedRecordId || row.evaluatorUsername.toLowerCase() !== currentUser.username.toLowerCase()) return;
+    if (!window.confirm(`ยืนยันว่าไม่ได้แก้ไขเคส ${row.caseId || row.evaluationId} อยู่ในหน้าหรืออุปกรณ์อื่น?\nการยกเลิก Lock จะไม่เปลี่ยนคะแนนที่บันทึกแล้ว แต่ Draft แก้ไขเดิมอาจใช้ Submit ต่อไม่ได้`)) return;
+    setEditLockBusy(true);
+    try {
+      // The transaction checks the exact lock token and authenticated workflow owner again.
+      await cancelEvaluationEdit(row.evaluationId, row.editToken, currentUser.username);
+      setEditLockRows(current => current.filter(item => item.id !== row.id));
+      setEditLockMessage(`ยกเลิก Edit Lock ของ ${row.caseId || row.evaluationId} แล้ว โดยไม่แก้ไขผลประเมิน`);
+      window.dispatchEvent(new CustomEvent("qa-dashboard-data-refresh", { detail: Date.now() }));
+    } catch (error) {
+      setEditLockMessage(error instanceof Error ? error.message : "ยกเลิก Edit Lock ไม่สำเร็จ กรุณาตรวจสอบรายการใหม่");
+    } finally {
+      setEditLockBusy(false);
+    }
   }
 
   async function openSubmittedRecord(record: EvaluationRecord) {
+    if (openingEditRef.current || submitInProgress || activeSubmittedRecordId) {
+      const message = "กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคส";
+      setReportMessage(message);
+      setDraftMessage(message);
+      setWorkspaceView("form");
+      return;
+    }
     try {
       const scope = monthlyResultScope(record);
       if (!scope) throw new MonthlyResultLockCheckError();
-      await prepareMonthlyResultReferences([scope]);
       const token = await startEditingWorkflow(record.recordId, record.agentName || record.targetDisplayName, record.caseId, scope.monthKey, isTestCaseEvaluation(record));
       setActiveEditToken(token);
     } catch (error) {
@@ -2896,7 +2988,7 @@ export default function CreateEvaluationMockup({
     };
 
     try {
-      await deleteStoredEvaluation(record.recordId || record.evaluationKey || record.caseId, record.caseId);
+      await deleteStoredEvaluation(record.recordId || record.evaluationKey || record.caseId, record.caseId, currentUser);
 
       setSubmittedRecords((current) => current.filter(keepRecord));
       setEvaluationHistory((current) => {
@@ -3171,6 +3263,21 @@ export default function CreateEvaluationMockup({
       />
 
       <div className="mx-auto max-w-[1760px] space-y-6 px-4 py-6 sm:px-5 lg:px-6 2xl:px-8">
+        {currentUser?.role === "Quality Assurance" ? (
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><div className="font-black text-slate-800">Edit Lock Recovery</div><p className="text-xs text-slate-500">ตรวจสอบเคสที่ติด Editing in Progress ของบัญชีคุณ โดยไม่เปลี่ยนคะแนน</p></div>
+              <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void inspectEditLocks()} className="rounded-lg border border-sky-300 px-3 py-2 text-xs font-bold text-sky-800 disabled:opacity-50">ตรวจสอบ Edit Lock</button>
+            </div>
+            {editLockMessage ? <p role="status" className="mt-2 text-xs font-semibold text-slate-700">{editLockMessage}</p> : null}
+            {editLockRows.filter(row => row.evaluatorUsername.toLowerCase() === currentUser.username.toLowerCase()).map(row => (
+              <div key={row.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                <div><div className="font-bold">{row.caseId || row.evaluationId} · {row.displayName}</div><div className="text-xs text-slate-600">{row.monthKey} · {row.startedAt || "-"}</div></div>
+                {row.evaluationId === activeSubmittedRecordId ? <span className="text-xs font-bold">กำลังเปิดในฟอร์มนี้ — ใช้ Cancel Edit</span> : <button type="button" disabled={editLockBusy || submitInProgress} onClick={() => void releaseOwnEditLock(row)} className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-bold text-rose-800 disabled:opacity-50">ยกเลิก Lock</button>}
+              </div>
+            ))}
+          </section>
+        ) : null}
         <div className="grid gap-4 rounded-[26px] border border-emerald-200 bg-white p-4 shadow-[0_18px_48px_rgba(15,23,42,0.08)] lg:grid-cols-4">
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
             <div className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-700">Workbook</div>
@@ -3247,7 +3354,8 @@ export default function CreateEvaluationMockup({
                 <button
                   type="button"
                   onClick={submitEvaluation}
-                  disabled={Boolean(missingScoreTopics.length) || !monthlyResult.editable}
+                  disabled={Boolean(missingScoreTopics.length || missingIssueTagTopics.length) || !monthlyResult.editable}
+                  title={missingIssueTagTopics.length ? `กรุณาเลือก Tag ใน Topic: ${missingIssueTagText}` : undefined}
                   className="col-span-2 rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-black text-white shadow-[0_14px_28px_rgba(16,185,129,0.24)] transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:shadow-none"
                 >
                   Submit Evaluation
@@ -3255,6 +3363,7 @@ export default function CreateEvaluationMockup({
               </div>
             </div>
           </div>
+          {missingIssueTagTopics.length ? <p role="status" className="mx-5 my-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">กรุณาเลือก Tag อย่างน้อย 1 รายการใน Topic ที่คะแนนไม่เต็ม: {missingIssueTagText} · ยังสามารถบันทึก Draft ได้</p> : null}
           {monthlyResult.message ? <p role="status" className="mx-5 my-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">{monthlyResult.message}</p> : null}
           {activeSubmittedRecordId ? (
             <div className="mx-5 mb-5 mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950 sm:flex-row sm:items-center sm:justify-between">
@@ -3919,7 +4028,7 @@ export default function CreateEvaluationMockup({
 
                   {callLogs.length ? (
                     <div className="space-y-3">
-                      {callLogs.map((call, index) => {
+                      {nameCaseRecordings(callLogs).map((call, index) => {
                         const playableUrl = call.localPreviewUrl || call.recordingUrl || "";
                         return (
                           <div key={call.id} className="relative rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -4201,6 +4310,8 @@ export default function CreateEvaluationMockup({
                                 (tag) => tag.active && tag.topicCode === topic.code
                               );
                               const selectedIssueTags = topicState[topic.code]?.issueTags || [];
+                              const issueTagRequired = selectedScore !== null && selectedScore < topic.max;
+                              const issueTagMissing = requiresEvaluationIssueTag(selectedScore, topic.max, selectedIssueTags);
                               const removedIssueTags = issueTagCatalog.filter(
                                 (tag) => !tag.active && tag.topicCode === topic.code
                               );
@@ -4237,9 +4348,9 @@ export default function CreateEvaluationMockup({
                                       <div className="mt-1 inline-flex rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-black text-slate-700 lg:mt-0">{topic.max}</div>
                                     </div>
                                   </div>
-                                  <div className="qa-evaluation-tags mt-4 border-t border-slate-100 pt-4">
+                                  <div className={`qa-evaluation-tags mt-4 border-t pt-4 ${issueTagMissing ? "border-rose-300" : "border-slate-100"}`}>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-xs font-bold text-slate-600">Tag ประเด็นที่พบ</span>
+                                      <span className="text-xs font-bold text-slate-600">Tag ประเด็นที่พบ {issueTagRequired ? <span className="text-rose-700">* จำเป็น</span> : null}</span>
                                       <div className="flex flex-wrap items-center gap-2">
                                         {selectedIssueTags.length ? <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">เลือก {selectedIssueTags.length}</span> : null}
                                         <button type="button" aria-pressed={Boolean(issueTagManaging[tagKey])} aria-expanded={Boolean(issueTagManaging[tagKey])} aria-controls={`qa-evaluation-tag-tools-${topic.code}`} onClick={() => setIssueTagManaging((current) => ({ ...current, [tagKey]: !current[tagKey] }))} className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600">
@@ -4279,6 +4390,8 @@ export default function CreateEvaluationMockup({
                                         <span className="text-xs text-slate-500">ยังไม่มี Tag · กดจัดการ Tag เพื่อเพิ่ม</span>
                                       )}
                                     </div>
+
+                                    {issueTagMissing ? <p role="status" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">กรุณาเลือก Tag อย่างน้อย 1 รายการ เนื่องจาก Topic นี้ได้รับคะแนนไม่เต็ม</p> : null}
 
                                     {selectedIssueTags.some(
                                       (name) => !availableIssueTags.some((tag) => tag.normalizedName === normalizeEvaluationIssueTagName(name))
@@ -4413,6 +4526,10 @@ export default function CreateEvaluationMockup({
                 ) : missingScoreTopics.length ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold leading-5 text-amber-900">
                     Score required before Save Draft / Submit: {missingScoreText}
+                  </div>
+                ) : missingIssueTagTopics.length ? (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold leading-5 text-rose-800">
+                    Tag required before Submit: {missingIssueTagText}
                   </div>
                 ) : (
                   <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900">

@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {miningSeasonOpen,treasureSeasonOpen,closureNoticePhase} from "../src/sparksYearEndRules.mjs";
+const t=s=>Date.parse(s+"+07:00");
+assert.equal(miningSeasonOpen(t("2026-12-31T15:59:59")),true);
+assert.equal(miningSeasonOpen(t("2026-12-31T16:00:00")),false);
+assert.equal(treasureSeasonOpen(t("2026-12-31T23:59:59")),true);
+assert.equal(treasureSeasonOpen(t("2027-01-01T00:00:00")),false);
+assert.equal(closureNoticePhase(t("2026-12-23T23:59:59")),null);
+assert.equal(closureNoticePhase(t("2026-12-24T00:00:00")),"advance");
+assert.equal(closureNoticePhase(t("2026-12-30T23:59:59")),"advance");
+assert.equal(closureNoticePhase(t("2026-12-31T00:00:00")),"final-day");
+assert.equal(closureNoticePhase(t("2027-01-01T00:00:00")),null);
+console.log("PASS Bangkok closure boundaries and 24/31 December notice phases");

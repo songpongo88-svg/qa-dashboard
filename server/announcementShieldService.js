@@ -81,7 +81,7 @@ export function createAnnouncementShieldService({
    updateWrite(walletPath,{username:actor.username,balance:balance-SHIELD_PRICE,balanceYear:year,
      totalSpent:toNumber(wallet.totalSpent)+SHIELD_PRICE,rewardOrders:toNumber(wallet.rewardOrders)+1,updatedAt:current},walletDoc),
    updateWrite(subscriptionPath,{username:actor.username,itemId:id,status:"unused",purchasedAt:current,
-     activatedAt:"",nextBillingAt:"",graceEndsAt:"",cancelledAt:"",lastAttemptDay:"",lastRenewalAt:"",updatedAt:current},subDoc),
+     activatedAt:"",nextBillingAt:"",graceEndsAt:"",cancelledAt:"",lastAttemptDay:"",lastRenewalAt:"",enabled:true,updatedAt:current},subDoc),
    createWrite(historyFor(actor.username,historyId),{createdAt:current,type:"spend",source:"announcement-shield",
      rewardId:"announcement-shield",title:"Announcement Shield · แลก Item",detail:"แลก Item สมัครสมาชิก 50 Sparks (เริ่มนับอายุเมื่อกดใช้)",
      amount:-SHIELD_PRICE,balanceAfter:balance-SHIELD_PRICE,performedBy:actor.username,status:"Completed",itemId:id}),
@@ -95,6 +95,14 @@ export function createAnnouncementShieldService({
    graceEndsAt:"",cancelledAt:"",lastAttemptDay:"",updatedAt:now},snap),
    lifecycle(actor.username,sub,"activated",now,"เริ่มใช้ Announcement Shield · สิ้นสุดรอบแรก "+next,actor.username)],
    result:{ok:true,status:"active",nextBillingAt:next}};
+ });
+ const setEnabled=async(actor,enabled)=>transaction(async(txn)=>{
+  if(typeof enabled!=="boolean")err("สถานะเปิดปิดไม่ถูกต้อง");
+  const p=documentFor(actor.username),snap=await readDoc(p,txn),sub=recordValue(snap);
+  if(!shieldEntitled(sub))err("ไม่มีสิทธิ์ Announcement Shield ที่ยังใช้งานได้",409);
+  if((sub.enabled!==false)===enabled)return {writes:[],result:{ok:true,enabled,alreadyApplied:true}};
+  const now=nowIso();
+  return {writes:[updateWrite(p,{enabled,updatedAt:now},snap),createWrite(historyFor(actor.username,"announcement-shield-toggle-"+randomUUID()),{createdAt:now,type:"event",source:"announcement-shield",rewardId:"announcement-shield",itemId:sub.itemId,title:"Announcement Shield · "+(enabled?"เปิดใช้งาน":"ปิดใช้งานชั่วคราว"),detail:"ไม่เปลี่ยนแปลงรอบต่ออายุหรือวันหมดอายุ",amount:0,performedBy:actor.username,status:"Completed"})],result:{ok:true,enabled}};
  });
  const cancel=async(actor)=>transaction(async(txn)=>{
   const p=documentFor(actor.username),snap=await readDoc(p,txn),sub=recordValue(snap);
@@ -179,7 +187,7 @@ export function createAnnouncementShieldService({
   return {status:sub.status||"none",itemId:sub.itemId||"",purchasedAt:sub.purchasedAt||"",
    activatedAt:sub.activatedAt||"",nextBillingAt:sub.nextBillingAt||"",
    graceEndsAt:sub.graceEndsAt||"",cancelledAt:sub.cancelledAt||"",
-   lastRenewalAt:sub.lastRenewalAt||"",entitled:shieldEntitled(sub),price:SHIELD_PRICE};
+   lastRenewalAt:sub.lastRenewalAt||"",paidEntitled:shieldEntitled(sub),enabled:sub.enabled!==false,entitled:shieldEntitled(sub)&&sub.enabled!==false,price:SHIELD_PRICE};
  };
  const sweep=async()=>{
   // Bounded listing once per day on the existing cron. No browser polling.
@@ -200,5 +208,5 @@ export function createAnnouncementShieldService({
   }
   return {inspected:targets.length,renewed,grace,expired,errors,truncated:!!docs.truncated};
  };
- return {purchase,activate,cancel,state,sweep};
+ return {purchase,activate,cancel,state,sweep,setEnabled};
 }

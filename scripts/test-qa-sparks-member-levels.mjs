@@ -37,6 +37,10 @@ try {
   assert.equal(annualEarnedFromWallet({totalEarned:1900,firstLogin:{amount:200,claimedAt:"2026-11-05T10:00:00Z"}},2026),1900);
   assert.equal(spendableSparksFromWallet({balance:650000},2026),650000,"2026 legacy wallets remain valid in 2026");
   assert.equal(spendableSparksFromWallet({balance:650000},2027),0,"legacy Sparks expire Jan 1");
+  assert.equal(spendableSparksFromWallet({balance:650000,balanceYear:2026,finalCollection2026Crafted:true},2027),650000,"crafted entitlement carries current balance");
+  assert.equal(spendableSparksFromWallet({balance:650000,balanceYear:2026,finalCollection2026Crafted:false},2027),0);
+  assert.equal(spendableSparksFromWallet({balance:650000,balanceYear:2026,finalCollection2026Crafted:true},2028),0,"one-year-only entitlement");
+  assert.equal(spendableSparksFromWallet({balance:650001,balanceYear:2027,finalCollection2026Crafted:true},2027),650001,"no double carryover");
   assert.equal(spendableSparksFromWallet({balance:85000,balanceYear:2027},2027),85000);
   assert.equal(spendableSparksFromWallet({balance:85000,balanceYear:2027},2028),0);
   console.log("PASS 10 Member Levels, 500k+ highest tier, unlimited annual earned points and Bangkok Jan 1 wallet expiry");

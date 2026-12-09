@@ -62,7 +62,7 @@ export function qaTypingChallengeFeaturePatch() {
       }
       next = next.replace(
         renderAnchor,
-        `            onSubmitEvaluation={handleEvaluationSubmitted}\n          />\n        ) : activeTab === "qa-access-check" ? (\n          <QaTypingChallengeWorkspace\n            agentOptions={qaEvaluationAgentOptions}\n            currentUser={currentUser}\n            canManage={createEvaluationAllowed}\n          />\n        ) : activeTab === "pre-test" && preTestAllowed ? (`
+        `            onSubmitEvaluation={handleEvaluationSubmitted}\n          />\n        ) : activeTab === "qa-access-check" ? (\n          <QaTypingChallengeWorkspace\n            agentOptions={qaEvaluationAgentOptions.map(agent => ({ ...agent, teamName: effectiveUserAccounts.find(account => account.username === agent.username)?.teamName || "" }))}\n            currentUser={currentUser}\n            canManage={createEvaluationAllowed}\n          />\n        ) : activeTab === "pre-test" && preTestAllowed ? (`
       );
 
       const hasTermsBoundary = next.includes("      </TermsAccessBoundary>");

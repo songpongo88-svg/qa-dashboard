@@ -1,5 +1,6 @@
 // One purchase per wallet; balance, ownership and both ledger entries commit atomically.
 export const BUTTERBEAR_PRICE=1600, BUTTERBEAR_RETURN=3600, BUTTERBEAR_DAILY=20, BUTTERBEAR_BIRTHDAY=500, BUTTERBEAR_MONTHLY=300;
+export const BUTTERBEAR_SALE_END_EXCLUSIVE=Date.parse("2026-12-26T00:00:00+07:00");
 export function butterbearExpiresAt(w){
  const purchased=new Date(w.butterbearPurchasedAt||"");if(!Number.isFinite(purchased.getTime()))return "";
  const local=new Date(purchased.getTime()+7*3600000),m=local.getUTCMonth();local.setUTCFullYear(local.getUTCFullYear()+1);if(local.getUTCMonth()!==m)local.setUTCDate(0);
@@ -19,6 +20,7 @@ export function createButterbearService({readDoc,recordValue,firestoreRequest,up
     let updates={},extra=[];
     if(body.action==="butterbear-buy"){
      if(state.owned)return {...state,alreadyApplied:true};
+     if(Date.parse(now)>=BUTTERBEAR_SALE_END_EXCLUSIVE)fail("สิ้นสุดการจำหน่ายบัตร Butterbear วันที่ 25 ธันวาคม 2026 แล้ว",409);
      if(Number(body.expectedPrice)!==BUTTERBEAR_PRICE)fail("ราคาไม่ตรงกับรายการ กรุณาตรวจสอบใหม่",409);
      if(state.balance<BUTTERBEAR_PRICE)fail("Sparks ไม่เพียงพอ",400);
      const after=state.balance-BUTTERBEAR_PRICE;

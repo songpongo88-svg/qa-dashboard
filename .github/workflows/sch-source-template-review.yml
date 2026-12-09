@@ -1,0 +1,29 @@
+name: Verify SCH source styling and template export
+on:
+  pull_request:
+    paths:
+      - 'src/ScheduleMockup.tsx'
+      - 'src/schedule*.ts'
+      - 'scripts/test-schedule-export.mjs'
+      - '.github/workflows/sch-source-template-review.yml'
+  push:
+    branches: [fix/sch-office-source-order-colors]
+    paths-ignore:
+      - docs/guide-release-review.json
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/test-schedule-export.mjs
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm run guide:check
+      - run: VERCEL=1 npm run build

@@ -1,3 +1,4 @@
+import "./maintenanceV4.css";
 import SparksCloudStatus from "./SparksCloudStatus";
 import MaintenanceSparksCompensation,{recordDashboardMaintenance} from "./MaintenanceSparksCompensation";
 import DateTime24Input from './DateTime24Input';
@@ -27,6 +28,9 @@ import {
 } from "./userRoleStore";
 
 import { buildRolePermissionPatches } from "./lib/rolePermissionIsolation.mjs";
+import { defaultWorkspacePermissions, effectiveWorkspacePermission, workspacePermissionEligible, WORKSPACE_PERMISSION_KEYS } from "./lib/workspaceRolePermissions.mjs";
+import { canOverrideIndividualPermission, individualPermissionRoleMatches, normalizePermissionUsername } from "./lib/individualPermissions.mjs";
+import { fetchIndividualPermissions, saveIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
 
 type UserRole = string;
 type UserStatus = "Active" | "Suspended";
@@ -57,6 +61,13 @@ type RolePermissionKey =
   | "exportTrainingAttendance"
   | "viewUsageLog"
   | "exportPdf"
+  | "generateAllCasePdf"
+  | "viewReportCenter"
+  | "viewQaSlides"
+  | "viewSchedule"
+  | "manageSchedule"
+  | "viewQaSparks"
+  | "downloadCaseAudio"
   | "exportAppealRawdata"
   | "viewUserDirectory"
   | "viewAllTeams"
@@ -69,6 +80,8 @@ type RolePermissionKey =
   | "manageMaintenance"
   | "useTeamChat";
 
+// bulk-case-pdf-permission-v1
+// bulk-case-pdf-role-scopes-v2 — maintained directly in this permission catalog.
 type RolePermissions = Record<RolePermissionKey, boolean>;
 type RolePermissionMap = Record<string, RolePermissions>;
 
@@ -196,7 +209,14 @@ const PERMISSION_DEFINITIONS: Array<{
   { key: "manualUpdateTrainingAttendance", label: "Manual Training Attendance", category: "Review", description: "Manually adjust participant attendance with a reason." },
   { key: "exportTrainingAttendance", label: "Export Training Attendance", category: "Review", description: "Export attendance report including all roster members." },
   { key: "viewUsageLog", label: "View Usage Log", category: "Account", description: "Open system usage log and export logs." },
-  { key: "exportPdf", label: "Export PDF", category: "Account", description: "Generate PDF reports where available." },
+  { key: "exportPdf", label: "Export PDF / Excel", category: "Account", description: "Export reports where permitted; report data scope still applies." },
+  { key: "generateAllCasePdf", label: "Gen All Case PDF", category: "Account", description: "Generate the bulk Case Detail PDF from Dashboard." },
+  { key: "viewReportCenter", label: "View Report Center", category: "Performance", description: "Open Report Center; export requires a separate permission." },
+  { key: "viewQaSlides", label: "View QA Slides", category: "Performance", description: "Open QA Slides; export requires a separate permission." },
+  { key: "viewSchedule", label: "View SCH", category: "Performance", description: "Open the schedule workspace and sidebar summary." },
+  { key: "manageSchedule", label: "Manage SCH", category: "System", description: "Manage schedule for eligible existing manager roles." },
+  { key: "viewQaSparks", label: "Open QA Sparks", category: "Performance", description: "Open the QA Sparks page; wallet eligibility is separate." },
+  { key: "downloadCaseAudio", label: "Download Case Audio", category: "Account", description: "QA-only single and ZIP audio downloads; playback is unchanged." },
   { key: "exportAppealRawdata", label: "Export Appeal ROWDATA", category: "Account", description: "Export reviewed appeal data for RawData update." },
   { key: "viewUserDirectory", label: "View User Directory", category: "Account", description: "Open Corporate User Directory in read-only mode." },
   { key: "viewAllTeams", label: "View All Teams", category: "Account", description: "Use All Teams and open every Team Performance scope in Analytics and directory views." },
@@ -211,44 +231,114 @@ const PERMISSION_DEFINITIONS: Array<{
 
 const PERMISSION_KEYS = PERMISSION_DEFINITIONS.map((item) => item.key);
 
+// Display the existing policy for controls that are not driven by saved booleans.
+function fixedPermissionValue(roleName: string, key: RolePermissionKey): boolean | undefined {
+  const role = normalizeRoleName(roleName);
+  if (["viewDashboard", "viewAppeal", "viewUserDirectory", "submitAppeal"].includes(key)) return true;
+  if (["viewAgentsInOverview", "viewAllAgents"].includes(key)) return !["Admin Live Chat", "Admin", "damin", "Agent"].some(value => value.toLowerCase() === role.toLowerCase());
+  if (key === "reviewAppeals" && role !== "Quality Assurance") return false;
+  if (role === "Quality Assurance" && ["viewAllTeams", "viewOwnTeam", "manageUsers", "manageTeams", "manageRoles", "manageRubric", "manageMaintenance"].includes(key)) return true;
+  if (role === "Quality Assurance" && key === "qaEvaluationTarget") return false;
+  return undefined;
+}
+function displayedPermissionValue(roleName: string, key: RolePermissionKey, permissions: RolePermissions) {
+  const fixed = fixedPermissionValue(roleName, key);
+  if (typeof fixed === "boolean") return fixed;
+  return WORKSPACE_PERMISSION_KEYS.includes(key) ? effectiveWorkspacePermission(roleName, key, permissions) : Boolean(permissions[key]);
+}
+
 const PERMISSION_THAI_HELP: Record<RolePermissionKey, string> = {
-  viewDashboard: "อนุญาตให้เปิดหน้า Dashboard และดูภาพรวมคะแนน เกรด KPI และผลการทำงานของเคส",
-  viewAgentsInOverview: "อนุญาตให้แสดง All Agents และตัวเลือกรายชื่อ Agent ในหน้า Overview ของเดือนปัจจุบัน โดยรายชื่อที่เห็นยังอ้างอิง Scope ของ Role",
-  viewAllAgents: "อนุญาตให้เลือก All Agents และดู Agent รายบุคคลในหน้า Analytics ส่วนหน้า Overview ใช้สิทธิ์ View Agents in Overview แยกต่างหาก",
-  viewSummary: "อนุญาตให้เปิดหน้า Analytics เพื่อดูผลสรุป เปรียบเทียบ ทีม Agent และ Incentive รายสัปดาห์ รายเดือน และรายปี",
-  viewCoaching: "อนุญาตให้เปิดหน้า Coaching เพื่อดูและติดตามข้อมูลการโค้ชของพนักงาน",
-  viewAppeal: "อนุญาตให้เปิดหน้า Appeal Cases และดูข้อมูลการอุทธรณ์ของเคส",
-  submitAppeal: "อนุญาตให้ส่งคำขออุทธรณ์จากหน้า Case Detail",
-  reviewAppeals: "อนุญาตให้เปิด Appeal Review และอนุมัติหรือปฏิเสธคำขออุทธรณ์",
-  appealOverride: "อนุญาตให้เปิดสิทธิ์ยื่นอุทธรณ์ให้เคสที่หมดเวลายื่นตามปกติ",
-  viewRubric: "อนุญาตให้เปิดดูเกณฑ์และมาตรฐานการประเมิน QA",
-  manageRubric: "อนุญาตให้สร้าง แก้ไข จัดการเวอร์ชัน และสิ้นสุดการใช้งาน Rubric",
-  createEvaluation: "อนุญาตให้เปิดหน้า Evaluate และสร้างผลประเมิน QA ใหม่",
-  takePreTest: "อนุญาตให้เปิดและทำแบบทดสอบ Pre-Test ที่ได้รับมอบหมาย",
-  managePreTest: "อนุญาตให้สร้าง แก้ไข ปิดใช้งาน ลบ และแชร์ชุดข้อสอบ Pre-Test",
-  viewPreTestResults: "อนุญาตให้ดูประวัติและผลการทำแบบทดสอบ Pre-Test",
-  resetPreTestRetake: "อนุญาตให้เปิดรอบทำ Pre-Test ครั้งถัดไปโดยยังเก็บประวัติเดิมไว้",
-  exportPreTestResults: "อนุญาตให้ส่งออกผล Pre-Test เป็นไฟล์ PDF หรือ Excel",
-  viewTrainingCheckIn: "อนุญาตให้เปิดหน้า Training และดู Session ที่เปิดให้ Check-in",
-  viewTrainingAttendance: "อนุญาตให้ดูรายชื่อ สถานะเข้าอบรม และประวัติการเข้าอบรม",
-  checkInTrainingSelf: "อนุญาตให้ผู้ใช้ Check-in และ Check-out เฉพาะรายการของตนเอง",
-  manageTrainingSessions: "อนุญาตให้สร้าง แก้ไข เปิด และปิด Training Session",
-  manageTrainingRoster: "อนุญาตให้เพิ่มหรือลบรายชื่อผู้เข้าร่วม Training Session",
-  manualUpdateTrainingAttendance: "อนุญาตให้แก้ไขสถานะการเข้าอบรมด้วยตนเองพร้อมระบุเหตุผล",
-  exportTrainingAttendance: "อนุญาตให้ส่งออกรายงานการเข้าอบรมของผู้เข้าร่วมทั้งหมด",
-  viewUsageLog: "อนุญาตให้เปิด Login Log และดูประวัติการเข้าใช้งานระบบ",
-  exportPdf: "อนุญาตให้สร้างหรือดาวน์โหลดรายงาน PDF ในหน้าที่รองรับ",
-  exportAppealRawdata: "อนุญาตให้ส่งออกข้อมูล Appeal ที่ตรวจสอบแล้วสำหรับอัปเดต RawData",
-  viewUserDirectory: "อนุญาตให้ดูรายชื่อผู้ใช้และข้อมูลบัญชีในโหมดอ่านอย่างเดียว",
-  viewAllTeams: "อนุญาตให้เลือก All Teams และดู Team Performance ของทุกทีมใน Analytics รวมถึงหน้าที่มีตัวเลือก Team",
-  viewOwnTeam: "อนุญาตให้ดู Team Performance และสมาชิกเฉพาะทีมที่ผู้ใช้สังกัด เมื่อไม่ได้เปิดสิทธิ์ View All Teams",
-  qaEvaluationTarget: "อนุญาตให้ผู้ใช้ใน Role นี้ถูกเลือกเป็นผู้รับการประเมิน QA และรับแจ้งผลประเมิน",
-  resetPassword: "อนุญาตให้อนุมัติคำขอและรีเซ็ตรหัสผ่านให้ผู้ใช้งานอื่น",
-  manageUsers: "อนุญาตให้สร้างผู้ใช้ แก้ไขข้อมูลบัญชี ระงับ และเปิดใช้งานบัญชี",
-  manageTeams: "อนุญาตให้สร้างทีม กำหนดหัวหน้าทีม และย้ายผู้ใช้ระหว่างทีม",
-  manageRoles: "อนุญาตให้สร้าง แก้ไข เปิดหรือปิด Role และกำหนดสิทธิ์ของแต่ละ Role",
-  manageMaintenance: "อนุญาตให้เปิดหรือปิด Maintenance Mode และแก้ไขข้อความแจ้งผู้ใช้",
-  useTeamChat: "อนุญาตให้ใช้งาน Team Chat ข้อความส่วนตัว การส่งไฟล์ และ Call Invite",
+  viewDashboard: "หน้าเริ่มต้นสำหรับดูคะแนน เคส เกรด และ KPI ทุก Role เปิดได้ตามขอบเขตเดิม",
+  viewAgentsInOverview: "ตัวเลือก Agent ใน Overview ถูกกำหนดตาม Role เดิม ไม่สามารถขยายขอบเขตจากสวิตช์นี้",
+  viewAllAgents: "ระบบกำหนดขอบเขต Agent ใน Analytics ตาม Role เดิม",
+  viewSummary: "ดูผลสรุปและเปรียบเทียบคะแนนรายสัปดาห์ เดือน ปี ทีม และ Agent",
+  viewCoaching: "เปิดหน้าติดตามการโค้ช งานที่ได้รับมอบหมายยังเปิดได้ตามเงื่อนไขเดิม",
+  viewAppeal: "ทุก Role เปิดดูเคสและผลอุทธรณ์ที่ตนมีสิทธิ์เข้าถึง",
+  submitAppeal: "เจ้าของเคสยื่นอุทธรณ์ได้ตามเวลาและสถานะของเคส ระบบใช้เงื่อนไขเดิม",
+  reviewAppeals: "อนุมัติหรือปฏิเสธคำขออุทธรณ์ได้เฉพาะ Role QA; Role อื่นติดตามเคสได้ตามสิทธิ์",
+  appealOverride: "เปิดให้เคสที่หมดเวลายื่นอุทธรณ์กลับมายื่นได้",
+  viewRubric: "เปิดดูหัวข้อ เกณฑ์ และวิธีหักคะแนน QA",
+  manageRubric: "สร้าง แก้ไข และกำหนดช่วงเวลาที่ใช้เกณฑ์ประเมิน",
+  createEvaluation: "เปิด Evaluate สร้างและบันทึกผลประเมินตามเงื่อนไขของระบบ",
+  takePreTest: "ทำ Pre-Test ที่ได้รับมอบหมายและส่งคำตอบ",
+  managePreTest: "สร้าง แก้ไข แชร์ ปิดใช้งาน หรือลบชุดข้อสอบ",
+  viewPreTestResults: "ดูคะแนนและประวัติการทำ Pre-Test",
+  resetPreTestRetake: "เปิดรอบสอบครั้งถัดไปโดยไม่ลบประวัติเดิม",
+  exportPreTestResults: "ดาวน์โหลดผล Pre-Test เป็น PDF หรือ Excel",
+  viewTrainingCheckIn: "ดูรอบอบรมที่เปิดให้ลงเวลา",
+  viewTrainingAttendance: "ดูรายชื่อและสถานะเข้าอบรม",
+  checkInTrainingSelf: "เช็กอินและเช็กเอาต์เฉพาะชื่อของตนเอง",
+  manageTrainingSessions: "สร้าง แก้ไข เปิด หรือปิดรอบอบรม",
+  manageTrainingRoster: "เพิ่มหรือลบผู้เข้าร่วมในรอบอบรม",
+  manualUpdateTrainingAttendance: "แก้สถานะการเข้าอบรมพร้อมระบุเหตุผล",
+  exportTrainingAttendance: "ดาวน์โหลดรายงานการเข้าอบรมตามสิทธิ์",
+  viewUsageLog: "เปิด Login Log เพื่อดูประวัติเข้าและออกจากระบบ",
+  exportPdf: "สร้างไฟล์รายงาน PDF / Excel และสไลด์ในหน้าที่รองรับ โดยต้องมีสิทธิ์เปิดหน้านั้นด้วย",
+  generateAllCasePdf: "สร้าง PDF หลายเคสจาก Dashboard ตามเงื่อนไขและตัวกรองเดิม; Senior มี Gen My Case PDF เพิ่ม",
+  viewReportCenter: "เปิดหน้ารวมรายงาน QA; การส่งออกต้องมีสิทธิ์ Export PDF / Excel เพิ่ม",
+  viewQaSlides: "เปิดหน้าสร้างและดูตัวอย่างสไลด์; การส่งออกยังใช้สิทธิ์รายงานเดิม",
+  viewSchedule: "เปิดหน้าตารางกะและดูการ์ดกะวันนี้; ไม่รวมการแก้ไขหรืออัปโหลด",
+  manageSchedule: "อัปโหลด Excel แก้กะ/OT และส่งออกตารางกะ เฉพาะ Role ที่เป็นผู้จัดการตารางเดิม",
+  viewQaSparks: "เปิดหน้าแต้มและรางวัลใน Dashboard; ไม่เปลี่ยนสถานะบัญชีหรือสิทธิ์กระเป๋า Sparks",
+  downloadCaseAudio: "ดาวน์โหลดไฟล์เสียงทีละไฟล์ รายเคส หรือ ZIP ตามตัวกรอง เฉพาะ Role QA; การฟังเสียงไม่เปลี่ยน",
+  exportAppealRawdata: "ส่งออกผลอุทธรณ์สำหรับอัปเดต RawData ต้องมีสิทธิ์พิจารณาอุทธรณ์ด้วย",
+  viewUserDirectory: "ทุก Role เปิดรายชื่อผู้ใช้แบบอ่านอย่างเดียว ตามขอบเขตเดิม",
+  viewAllTeams: "เลือกทุกทีมและดูข้อมูลทีมตามขอบเขตที่ Role ได้รับ",
+  viewOwnTeam: "ดูข้อมูลทีมที่ตนเองสังกัด เมื่อไม่ได้เปิดดูทุกทีม",
+  qaEvaluationTarget: "ให้สมาชิก Role นี้ถูกเลือกเป็นผู้รับการประเมินและรับงานแจ้งผล",
+  resetPassword: "อนุมัติคำขอหรือรีเซ็ตรหัสผ่านตามสิทธิ์ผู้ดูแลเดิม",
+  manageUsers: "เข้าถึง T&C Management; การสร้าง แก้ไข หรือระงับบัญชีจริงยังจำกัดเจ้าของระบบ",
+  manageTeams: "สร้างทีม กำหนดหัวหน้า และย้ายสมาชิก; การจัดการทีมจริงยังจำกัดเจ้าของระบบ",
+  manageRoles: "สร้าง Role และกำหนดสิทธิ์การเข้าถึงของสมาชิกใน Role นั้น",
+  manageMaintenance: "เปิด ปิด หรือตั้งเวลาปิดปรับปรุงระบบ",
+  useTeamChat: "ใช้ Team Chat ข้อความ ไฟล์ และการโทร เมื่อระบบเปิดฟีเจอร์แชทไว้",
+};
+
+const PERMISSION_THAI_LABEL: Record<RolePermissionKey, string> = {
+  viewDashboard: "ดูแดชบอร์ด",
+  viewAgentsInOverview: "เลือกรายชื่อ Agent ใน Overview",
+  viewAllAgents: "ดู Agent ใน Analytics",
+  viewSummary: "ดู Analytics",
+  viewCoaching: "ดู Coaching",
+  viewAppeal: "ดูเคสอุทธรณ์",
+  submitAppeal: "ยื่นอุทธรณ์",
+  reviewAppeals: "พิจารณาอุทธรณ์",
+  appealOverride: "เปิดอุทธรณ์เกินเวลา",
+  viewRubric: "ดูเกณฑ์ QA",
+  manageRubric: "จัดการเกณฑ์ QA",
+  createEvaluation: "สร้างผลประเมิน QA",
+  takePreTest: "ทำแบบทดสอบ",
+  managePreTest: "จัดการชุดข้อสอบ",
+  viewPreTestResults: "ดูผลแบบทดสอบ",
+  resetPreTestRetake: "เปิดให้สอบใหม่",
+  exportPreTestResults: "ส่งออกผลแบบทดสอบ",
+  viewTrainingCheckIn: "ดูหน้าเช็กชื่ออบรม",
+  viewTrainingAttendance: "ดูประวัติอบรม",
+  checkInTrainingSelf: "ลงเวลาอบรมของตนเอง",
+  manageTrainingSessions: "จัดการรอบอบรม",
+  manageTrainingRoster: "จัดรายชื่อผู้เข้าอบรม",
+  manualUpdateTrainingAttendance: "แก้ไขการเข้าอบรม",
+  exportTrainingAttendance: "ส่งออกรายงานอบรม",
+  viewUsageLog: "ดูประวัติเข้าใช้งาน",
+  exportPdf: "ส่งออกรายงาน QA",
+  generateAllCasePdf: "รวม Case Detail เป็น PDF",
+  viewReportCenter: "เปิด Report Center",
+  viewQaSlides: "เปิด QA Slides",
+  viewSchedule: "ดูตารางกะ (SCH)",
+  manageSchedule: "จัดการตารางกะ (SCH)",
+  viewQaSparks: "เปิดหน้า QA Sparks",
+  downloadCaseAudio: "ดาวน์โหลดไฟล์เสียงเคส",
+  exportAppealRawdata: "ส่งออกข้อมูลอุทธรณ์",
+  viewUserDirectory: "ดูรายชื่อผู้ใช้",
+  viewAllTeams: "ดูทุกทีม",
+  viewOwnTeam: "ดูทีมของตนเอง",
+  qaEvaluationTarget: "เป็นผู้รับการประเมิน QA",
+  resetPassword: "รีเซ็ตรหัสผ่านผู้ใช้",
+  manageUsers: "จัดการบัญชีผู้ใช้",
+  manageTeams: "จัดการทีม",
+  manageRoles: "จัดการ Role และสิทธิ์",
+  manageMaintenance: "จัดการ Maintenance",
+  useTeamChat: "ใช้แชทและโทร",
 };
 
 const PERMISSION_CATEGORY_META: Record<string, { title: string; thai: string; description: string }> = {
@@ -276,6 +366,7 @@ const PERMISSION_CATEGORY_META: Record<string, { title: string; thai: string; de
 
 const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
   "Admin Live Chat": {
+    ...defaultWorkspacePermissions("Admin Live Chat"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -302,6 +393,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -315,6 +407,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   "Virtual Rider": {
+    ...defaultWorkspacePermissions("Virtual Rider"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -341,6 +434,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -354,6 +448,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Senior: {
+    ...defaultWorkspacePermissions("Senior"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -380,6 +475,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -393,6 +489,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Supervisor: {
+    ...defaultWorkspacePermissions("Supervisor"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -419,6 +516,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: true,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: true,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -442,6 +540,7 @@ function getDefaultRolePermissions(role: UserRole): RolePermissions {
   return {
     ...ROLE_PERMISSION_DEFAULTS["Admin Live Chat"],
     ...(ROLE_PERMISSION_DEFAULTS[normalizedRole] || {}),
+    ...defaultWorkspacePermissions(normalizedRole),
     // SKY CC is a separate head-office role, not a QA evaluation target.
     ...(normalizedRole === "SKY CC" ? { qaEvaluationTarget: false } : {}),
   };
@@ -1314,6 +1413,10 @@ export default function UserRoleAdminMockup({
 
   const updateRolePermission = (roleName: string, key: RolePermissionKey, value: boolean) => {
     const normalizedRoleName = normalizeRoleName(roleName);
+    if (typeof fixedPermissionValue(normalizedRoleName, key) === "boolean" || (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(normalizedRoleName, key))) {
+      setMessage("Role นี้ไม่มีสิทธิ์เปิดฟังก์ชันตามนโยบายเดิมของระบบ");
+      return;
+    }
     if (normalizedRoleName === "Quality Assurance" && (key === "viewUserDirectory" || key === "manageUsers" || key === "manageRoles" || key === "manageRubric" || key === "manageMaintenance")) {
       setMessage("Quality Assurance admin permissions are locked for system safety.");
       return;
@@ -1366,7 +1469,7 @@ export default function UserRoleAdminMockup({
     if (!permissionChanges.length) {
       setSaving(false);
       setMessage("ไม่มีรายการสิทธิ์ที่เปลี่ยนแปลง");
-      return;
+      return false;
     }
     const updatedAt = new Date().toISOString();
     const updatedBy = currentUser?.displayName || currentUser?.username || "";
@@ -1384,7 +1487,7 @@ export default function UserRoleAdminMockup({
     } catch {
       setSaving(false);
       setMessage("บันทึกสิทธิ์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
-      return;
+      return false;
     }
     // Audit only after the write succeeds, using the complete effective role
     // snapshot so existing log-based recovery remains backwards compatible.
@@ -1402,6 +1505,7 @@ export default function UserRoleAdminMockup({
     await onRolesChanged();
     setSaving(false);
     setMessage(`Saved changes for ${permissionChanges.map((item) => item.roleName).join(", ")}.`);
+    return true;
   };
 
   const saveMaintenanceMode = async (enabled: boolean, cancellation?: {startAt: string; endAt: string; cancelledAt: string}) => {
@@ -2459,6 +2563,10 @@ export default function UserRoleAdminMockup({
             </div>
             <RoleManagementPanel
               roles={roleDefinitions}
+              users={rows}
+              actor={currentUser}
+              onRefreshPermissions={onRolesChanged}
+              onCancelPermissions={() => setPermissionDrafts(rolePermissions)}
               roleUserCounts={rows.reduce((counts, row) => {
                 counts[row.effectiveRole] = (counts[row.effectiveRole] || 0) + 1;
                 return counts;
@@ -2475,32 +2583,18 @@ export default function UserRoleAdminMockup({
               permissionDrafts={permissionDrafts}
               savedPermissions={rolePermissions}
               onPermissionChange={updateRolePermission}
-              onSavePermissions={() => void saveRolePermissions()}
+              onSavePermissions={saveRolePermissions}
             />
           </div>
         ) : adminTab === "maintenance" && canManageMaintenance ? (
-          <>
-            <SparksCloudStatus adminAccess={true} />
-            <div className="mt-5 overflow-hidden rounded-[30px] border border-slate-200 bg-white shadow-[0_22px_70px_rgba(15,23,42,0.07)]">
-            <div className="flex flex-col gap-4 border-b border-slate-200 bg-white px-5 py-5 lg:flex-row lg:items-center lg:justify-between lg:px-6">
-              <div>
-                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">Maintenance</div>
-                <div className="mt-1 text-2xl font-bold tracking-tight text-slate-950">Maintenance Control Center</div>
-                <div className="mt-1 text-sm leading-6 text-slate-500">Temporarily restrict access while updating system configuration or QA data.</div>
-              </div>
-              <button type="button" title="ส่งออกข้อมูลของหน้าปัจจุบันเป็นไฟล์ PDF โดยไม่แสดงรหัสผ่าน" aria-label="ส่งออกข้อมูลเป็น PDF" onClick={() => void handleExportPdf()} className="rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-black text-white shadow-[0_12px_28px_rgba(14,165,233,0.26)] transition hover:bg-sky-600">
-                Export PDF
-              </button>
-            </div>
-            <MaintenancePanel
-              saving={saving}
-              maintenanceState={maintenanceState}
-              maintenanceMessage={maintenanceMessage}
-              onMessageChange={setMaintenanceMessage}
-              onSaveMaintenanceMode={saveMaintenanceMode}
-            />
-            </div>
-          </>
+          <MaintenancePanel
+            saving={saving}
+            maintenanceState={maintenanceState}
+            maintenanceMessage={maintenanceMessage}
+            onMessageChange={setMaintenanceMessage}
+            onSaveMaintenanceMode={saveMaintenanceMode}
+            onExportPdf={handleExportPdf}
+          />
         ) : null}
       </div>
 
@@ -2544,7 +2638,9 @@ function MaintenancePanel({
   maintenanceMessage,
   onMessageChange,
   onSaveMaintenanceMode,
+  onExportPdf,
 }: {
+  onExportPdf: () => void | Promise<void>;
   saving: boolean;
   maintenanceState: MaintenanceState;
   maintenanceMessage: string;
@@ -2635,6 +2731,10 @@ function MaintenancePanel({
   const [newTemplateSeverity, setNewTemplateSeverity] =
     useState<MaintenanceSeverity>("planned");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">("maintenance");
+  const [confirmAction, setConfirmAction] = useState<"restore"|"cancel"|null>(null);
+  const [deleteId, setDeleteId] = useState("");
+  const [ready, setReady] = useState(false);
   const [savingLocal, setSavingLocal] = useState(false);
   const [toast, setToast] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -2654,6 +2754,7 @@ function MaintenancePanel({
       if (cancelled) return;
 
       setControlState(storedState);
+      setReady(true);
       setTemplates(storedTemplates);
       setSelectedReasonId(storedState.reasonId || "");
       setTitle(
@@ -2819,7 +2920,7 @@ function MaintenancePanel({
 
     if (
       startMode === "scheduled" &&
-      Number.isNaN(startDate.getTime())
+      (Number.isNaN(startDate.getTime()) || startDate.getTime() <= Date.now())
     ) {
       setToast("กรุณาระบุวันและเวลาเริ่ม Maintenance");
       return false;
@@ -2838,7 +2939,7 @@ function MaintenancePanel({
   };
 
   const commitMaintenance = async () => {
-    if (!validateBeforeSave()) return;
+    if (saving || savingLocal || !ready || active || controlState.status === "scheduled" || !validateBeforeSave()) return;
 
     const template =
       templates.find((item) => item.id === selectedReasonId) ||
@@ -2912,7 +3013,6 @@ function MaintenancePanel({
 
   const cancelMaintenanceSchedule = async () => {
     if (saving || savingLocal || controlState.status !== "scheduled" || active) return;
-    if (!window.confirm("ยืนยันยกเลิกการตั้งเวลา Maintenance? ระบบจะยังเปิดใช้งานตามปกติ")) return;
     setSavingLocal(true);
     try {
       const {state, previous} = await cancelScheduledMaintenance(controlState.scheduledStartAt, currentUserName);
@@ -2946,6 +3046,7 @@ function MaintenancePanel({
   };
 
   const turnOffMaintenance = async () => {
+    if (saving || savingLocal || !active) return;
     const nextState: AdvancedMaintenanceState = {
       ...controlState,
       enabled: false,
@@ -2965,6 +3066,7 @@ function MaintenancePanel({
         compensationWarning=" · ช่วงชดเชย QA Sparks ยังปิดรายการไม่สำเร็จ โปรดตรวจสอบ";
       }
       setControlState(nextState);
+      window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", {detail: nextState}));
       setToast("เปิดระบบกลับมาใช้งานตามปกติแล้ว"+compensationWarning);
     } catch (error) {
       setToast(
@@ -2976,28 +3078,6 @@ function MaintenancePanel({
       setSavingLocal(false);
     }
   };
-
-  const severityStyles =
-    severity === "emergency"
-      ? {
-          border: "border-rose-300",
-          panel: "from-rose-50 via-white to-orange-50",
-          badge: "bg-rose-100 text-rose-700",
-          icon: "bg-rose-600",
-        }
-      : severity === "important"
-        ? {
-            border: "border-amber-300",
-            panel: "from-amber-50 via-white to-orange-50",
-            badge: "bg-amber-100 text-amber-700",
-            icon: "bg-amber-500",
-          }
-        : {
-            border: "border-violet-300",
-            panel: "from-violet-50 via-white to-fuchsia-50",
-            badge: "bg-violet-100 text-violet-700",
-            icon: "bg-violet-600",
-          };
 
   const previewTarget =
     autoOpenEnabled && scheduledEndAt
@@ -3019,646 +3099,83 @@ function MaintenancePanel({
 
   const busy = saving || savingLocal;
 
+  const scheduled = !active && controlState.status === "scheduled";
+  const locked = active || scheduled;
+  const status = active ? "active" : scheduled ? "scheduled" : "open";
+  const statusText = active ? "Maintenance Active" : scheduled ? "Maintenance Scheduled" : "Operational";
+  const startMs = Date.parse(controlState.scheduledStartAt);
+  const endMs = Date.parse(controlState.scheduledEndAt);
+  const windowTarget = scheduled ? startMs : controlState.autoOpenEnabled ? endMs : NaN;
+  const remaining = Number.isFinite(windowTarget) ? Math.max(0, Math.floor((windowTarget-now)/1000)) : null;
+  const progress = active && Number.isFinite(startMs) && Number.isFinite(endMs) && endMs>startMs ? Math.min(100,Math.max(0,(now-startMs)/(endMs-startMs)*100)) : 0;
+  const timeLabel = remaining === null ? "Manual restore" : [Math.floor(remaining/3600),Math.floor(remaining%3600/60),remaining%60].map(n=>String(n).padStart(2,"0")).join(":");
+  const severityText = {planned:"Planned",important:"Important",emergency:"Emergency"}[severity];
+  const help = (description: string) => <MaintenanceHelp description={description}/>;
+  const button = (label:string, description:string, action:()=>void, cls="", disabled=false) => <button type="button" className={cls} title={description} aria-description={description} disabled={disabled} onClick={action}>{label}</button>;
   return (
-    <div
-      data-unsaved-changes={
-        savingLocal ? "true" : "false"
-      }
-      className="min-h-full bg-gradient-to-br from-slate-50 via-white to-violet-50/40 p-5 lg:p-6"
-    >
-      {toast ? (
-        <div className="fixed right-5 top-5 z-[240] rounded-2xl border border-violet-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 shadow-[0_18px_50px_rgba(15,23,42,0.18)]">
-          {toast}
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.22em] text-violet-600">
-            System Operations
+    <div className="qa-mv4" data-unsaved-changes={savingLocal ? "true":"false"}>
+      <div className="mv4-head">
+        <div><div className="mv4-eyebrow">System Setup / Maintenance</div><h1>Maintenance Control Center</h1></div>
+        {button("Export PDF","ส่งออกรายงาน Maintenance โดยไม่แสดงรหัสผ่าน",()=>void onExportPdf(),"mv4-export",busy)}
+      </div>
+      <nav className="mv4-tabs" aria-label="Maintenance sections">
+        {([["maintenance","Maintenance","⚙","ตั้งเวลาปิดระบบและเปิดระบบกลับ"],["templates","Reason Templates","▤","จัดการสาเหตุและข้อความสำเร็จรูป"],["compensation","Sparks Compensation","✧","ตรวจสอบรายการชดเชย QA Sparks"],["cloud","Cloud Status","☁","ตรวจสอบฐานข้อมูลและการย้ายระบบ"]] as const).map(([id,label,icon,description])=>
+          <button key={id} type="button" title={description} aria-description={description} aria-current={view===id?"page":undefined} className={view===id?"selected":""} onClick={()=>setView(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}
+      </nav>
+      {toast && <div className="mv4-toast" role="status">{toast}</div>}
+      <div hidden={view!=="maintenance"}>
+        <section className="mv4-card mv4-system" data-state={status}>
+          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?statusText:"Checking status…"}</strong></div></div>
+          {ready && active ? button("Restore Access","เปิดระบบกลับให้ผู้ใช้งานทันทีหลังยืนยัน",()=>setConfirmAction("restore"),"mv4-good",busy) : ready && scheduled ? button("Cancel Schedule","ยกเลิกกำหนดการก่อนเริ่มปิดระบบและไม่จ่ายชดเชย",()=>setConfirmAction("cancel"),"mv4-danger",busy||startMs<=now) : null}</div>
+          {locked&&<div className="mv4-status-data"><div><span>Reason</span><strong>{controlState.reasonName||"—"}</strong></div><div><span>Start</span><strong>{formatThaiDateTime(controlState.scheduledStartAt)}</strong></div><div><span>Restore</span><strong>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</strong></div></div>}
+        </section>
+        {ready&&locked?<section className="mv4-card"><div className="mv4-card-head"><h2>Maintenance Window</h2><span className="mv4-tag">{statusText}</span></div><div className="mv4-window">
+          <div><div className="mv4-eyebrow">{scheduled?"Time until start":"Time until restore"}</div><div className="mv4-window-time">{timeLabel}</div>{active&&controlState.autoOpenEnabled&&Number.isFinite(endMs)&&<div className="mv4-track" role="progressbar" aria-label="Maintenance elapsed" aria-valuenow={Math.round(progress)}><div style={{width:progress+"%"}}/></div>}<div className="mv4-window-dates"><span>{formatThaiDateTime(controlState.scheduledStartAt)}</span><span>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</span></div></div>
+          <div className="mv4-notice"><div className="mv4-eyebrow">Login notice</div><h3>{controlState.title}</h3><p>{controlState.message}</p></div>
+        </div></section>:ready?<div className="mv4-layout">
+          <div className="mv4-card mv4-configuration">
+            <section className="mv4-section">
+              <div className="mv4-card-head"><h2><span className="mv4-step">01</span>Maintenance Details {help("กำหนดสาเหตุและข้อความที่ผู้ใช้งานจะเห็น")}</h2></div>
+              <div className="mv4-field-grid"><label>Reason * {help("เลือกสาเหตุ ระบบจะกรอกข้อความเริ่มต้นให้")}<select value={selectedReasonId} onChange={e=>applyTemplate(e.target.value)} disabled={busy}><option value="">Select a reason</option>{templates.filter(t=>t.active).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><label>Login Title *<input value={title} onChange={e=>setTitle(e.target.value)} disabled={busy}/></label></div>
+              <label>User Message *<textarea value={message} placeholder="Enter maintenance message" onChange={e=>{setMessage(e.target.value);onMessageChange(e.target.value)}} disabled={busy}/></label>
+              <div className="mv4-label">Severity</div><div className="mv4-choices">{([["planned","Planned","ปรับปรุงตามแผน"],["important","Important","งานสำคัญที่ต้องดำเนินการ"],["emergency","Emergency","ปิดระบบเร่งด่วน"]] as const).map(([value,label,description])=><button type="button" key={value} data-severity={value} className={severity===value?"selected":""} aria-pressed={severity===value} title={description} aria-description={description} disabled={busy} onClick={()=>setSeverity(value)}><span className="mv4-dot"/>{label}</button>)}</div>
+            </section>
+            <section className="mv4-section">
+              <div className="mv4-card-head"><h2><span className="mv4-step">02</span>Maintenance Schedule {help("กำหนดเวลาเริ่มและเวลาเปิดระบบกลับ · Asia/Bangkok (UTC+7)")}</h2></div>
+              <div className="mv4-choices two">{([["now","Start Now","ปิดระบบทันทีหลังยืนยัน"],["scheduled","Schedule","ปิดระบบตามเวลาที่กำหนด"]] as const).map(([value,label,description])=><button key={value} type="button" className={startMode===value?"selected":""} aria-pressed={startMode===value} title={description} aria-description={description} disabled={busy} onClick={()=>setStartMode(value)}>{label}</button>)}</div>
+              {startMode==="scheduled"&&<label>Start Date &amp; Time<DateTime24Input value={scheduledStartAt} onValueChange={setScheduledStartAt} className="mv4-date"/></label>}
+              <div className="mv4-switch"><div>Auto Restore {help("เปิดระบบกลับอัตโนมัติเมื่อถึงเวลาที่กำหนด")}</div><input type="checkbox" aria-label="Auto Restore" title="เปิดระบบกลับอัตโนมัติเมื่อถึงเวลาที่กำหนด" checked={autoOpenEnabled} onChange={e=>setAutoOpenEnabled(e.target.checked)} disabled={busy}/></div>
+              {autoOpenEnabled&&<><label>Restore Date &amp; Time<DateTime24Input value={scheduledEndAt} onValueChange={setScheduledEndAt} className="mv4-date"/></label><div className="mv4-label">Quick Duration {help("กำหนดระยะเวลานับจากเวลาเริ่ม Maintenance")}</div><div className="mv4-quick">{([[15,"15 min"],[30,"30 min"],[60,"1 hr"],[120,"2 hrs"],[240,"4 hrs"]] as const).map(([mins,label])=><button key={mins} type="button" title={"เปิดระบบกลับหลังเริ่ม "+mins+" นาที"} disabled={busy} onClick={()=>setQuickDuration(mins)}>{label}</button>)}</div></>}
+            </section>
           </div>
-          <div className="mt-1 text-[32px] font-semibold tracking-tight text-slate-950">
-            Maintenance Control Center
-          </div>
-          <div className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-            จัดการการปิดระบบ เลือกหรือสร้างสาเหตุ กำหนดเวลาเริ่ม และเปิดระบบกลับอัตโนมัติ
-          </div>
-        </div>
-
-        <div
-          className={`inline-flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-            active
-              ? "border-rose-200 bg-rose-50 text-rose-700"
-              : controlState.status === "scheduled"
-                ? "border-amber-200 bg-amber-50 text-amber-700"
-                : "border-emerald-200 bg-emerald-50 text-emerald-700"
-          }`}
-        >
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              active
-                ? "bg-rose-500"
-                : controlState.status === "scheduled"
-                  ? "bg-amber-500"
-                  : "bg-emerald-500"
-            }`}
-          />
           <div>
-            <div className="text-xs font-medium">
-              สถานะปัจจุบัน
-            </div>
-            <div className="mt-0.5 text-sm font-semibold">
-              {active
-                ? "Maintenance เปิดอยู่"
-                : controlState.status === "scheduled"
-                  ? "ตั้งเวลา Maintenance แล้ว"
-                  : "ระบบเปิดใช้งานปกติ"}
-            </div>
+            <section className="mv4-card mv4-preview-card"><div className="mv4-card-head"><h2>Login Preview {help("ตัวอย่างข้อความแจ้งผู้ใช้ · ผู้มีสิทธิ์ Manage Maintenance ยังใช้งานได้")}</h2><span className="mv4-tag">Live preview</span></div>
+              <div className="mv4-preview"><div className="mv4-preview-bar">● ● ● &nbsp; QA Dashboard · Login</div><div className="mv4-preview-body"><div className="mv4-preview-symbol">↻</div><span className="mv4-preview-tag">{severityText}</span><h3>{title||"ระบบอยู่ระหว่างการปรับปรุง"}</h3><p>{message||"ข้อความแจ้งผู้ใช้งานจะแสดงที่นี่"}</p>{autoOpenEnabled&&<><div className="mv4-preview-date">Access resumes at<strong>{formatThaiDateTime(scheduledEndAt)}</strong></div><div className="mv4-clock">{([["Days",previewDays],["Hours",previewHours],["Min",previewMinutes],["Sec",previewSecondsOnly]] as const).map(([label,n])=><div key={label}><strong>{String(n).padStart(2,"0")}</strong>{label}</div>)}</div></>}</div></div>
+            </section>
+            <section className="mv4-card mv4-review"><div className="mv4-card-head"><h2>Review &amp; Confirm {help("ตรวจสอบก่อนดำเนินการจริง")}</h2></div>
+              {[["Reason",selectedTemplate?.name||"—"],["Start",startMode==="now"?"Immediately":formatThaiDateTime(scheduledStartAt)],["Restore",autoOpenEnabled?formatThaiDateTime(scheduledEndAt):"Manual restore"],["Severity",severityText]].map(([label,value])=><div key={label} className="mv4-review-row"><span>{label}</span><strong>{value}</strong></div>)}
+              {button(startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance",startMode==="scheduled"?"ตรวจสอบและยืนยันกำหนดการปิดระบบ":"ตรวจสอบและยืนยันการปิดระบบทันที",()=>{if(validateBeforeSave())setConfirmOpen(true)},"mv4-primary mv4-full",busy)}
+            </section>
           </div>
-        </div>
+        </div>:null}
       </div>
-
-      {active || controlState.status === "scheduled" ? (
-        <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="grid gap-4 md:grid-cols-4">
-            <div>
-              <div className="text-xs text-slate-400">สาเหตุ</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {controlState.reasonName || "-"}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">เริ่ม</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {formatThaiDateTime(
-                  controlState.scheduledStartAt
-                )}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-slate-400">เปิดกลับ</div>
-              <div className="mt-1 text-sm font-semibold text-slate-900">
-                {controlState.autoOpenEnabled
-                  ? formatThaiDateTime(
-                      controlState.scheduledEndAt
-                    )
-                  : "เปิดด้วยตนเอง"}
-              </div>
-            </div>
-            <div className="flex items-end justify-start md:justify-end">
-              {active ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void turnOffMaintenance()}
-                  className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  เปิดระบบตอนนี้
-                </button>
-              ) : controlState.status === "scheduled" ? (
-                <button
-                  type="button"
-                  disabled={busy || Date.parse(controlState.scheduledStartAt) <= now}
-                  onClick={() => void cancelMaintenanceSchedule()}
-                  className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                >
-                  ยกเลิกการตั้งเวลา Maintenance
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <MaintenanceSparksCompensation username={currentUserUsername}
-        scheduledStartAt={controlState.scheduledStartAt}
-        scheduledEndAt={controlState.scheduledEndAt}
-        autoOpenEnabled={controlState.autoOpenEnabled}
-        active={active} cancelledStartAt={controlState.lastCancelledStartAt}/>
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
-        <div className="space-y-5">
-          <section className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="text-lg font-semibold text-slate-950">
-                  รายละเอียด Maintenance
-                </div>
-                <div className="mt-1 text-sm text-slate-500">
-                  เลือกสาเหตุเดิมหรือสร้าง Template ใหม่ไว้ใช้ครั้งต่อไป
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setTemplateDrawerOpen((current) => !current)
-                }
-                className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-2.5 text-sm font-medium text-violet-700"
-              >
-                จัดการสาเหตุ
-              </button>
-            </div>
-
-            <div className="mt-5 grid gap-4">
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  สาเหตุการปิดระบบ *
-                </span>
-                <select
-                  value={selectedReasonId}
-                  onChange={(event) =>
-                    applyTemplate(event.target.value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                >
-                  <option value="">เลือกสาเหตุการปิดระบบ</option>
-                  {templates
-                    .filter((item) => item.active)
-                    .map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  หัวข้อที่แสดงบนหน้า Login
-                </span>
-                <input
-                  value={title}
-                  onChange={(event) =>
-                    setTitle(event.target.value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  ข้อความแจ้งผู้ใช้งาน
-                </span>
-                <textarea
-                  value={message}
-                  onChange={(event) => {
-                    setMessage(event.target.value);
-                    onMessageChange(event.target.value);
-                  }}
-                  className="mt-2 min-h-[125px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-800 outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-
-              <div>
-                <div className="text-xs font-medium text-slate-600">
-                  ระดับการแจ้งเตือน
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    ["planned", "Planned"],
-                    ["important", "Important"],
-                    ["emergency", "Emergency"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() =>
-                        setSeverity(
-                          value as MaintenanceSeverity
-                        )
-                      }
-                      className={`rounded-xl border px-3 py-2.5 text-xs font-medium ${
-                        severity === value
-                          ? value === "emergency"
-                            ? "border-rose-300 bg-rose-50 text-rose-700"
-                            : value === "important"
-                              ? "border-amber-300 bg-amber-50 text-amber-700"
-                              : "border-violet-300 bg-violet-50 text-violet-700"
-                          : "border-slate-200 bg-white text-slate-500"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="text-lg font-semibold text-slate-950">
-              กำหนดวันและเวลา
-            </div>
-            <div className="mt-1 text-sm text-slate-500">
-              ตั้งให้เริ่มทันทีหรือเริ่มในอนาคต และกำหนดเวลาเปิดระบบกลับ
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setStartMode("now")}
-                className={`rounded-2xl border px-4 py-3 text-left ${
-                  startMode === "now"
-                    ? "border-violet-300 bg-violet-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  เปิด Maintenance ทันที
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  มีผลหลังยืนยัน
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStartMode("scheduled")}
-                className={`rounded-2xl border px-4 py-3 text-left ${
-                  startMode === "scheduled"
-                    ? "border-violet-300 bg-violet-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  กำหนดเวลาเริ่ม
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  ระบบเริ่มตามเวลาที่ตั้งไว้
-                </div>
-              </button>
-            </div>
-
-            {startMode === "scheduled" ? (
-              <label className="mt-4 block">
-                <span className="text-xs font-medium text-slate-600">
-                  วันและเวลาเริ่ม Maintenance
-                </span>
-                <DateTime24Input
-                  value={scheduledStartAt}
-                  onValueChange={(value) =>
-                    setScheduledStartAt(value)
-                  }
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                />
-              </label>
-            ) : null}
-
-            <label className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <div>
-                <div className="text-sm font-semibold text-slate-900">
-                  เปิดระบบกลับอัตโนมัติ
-                </div>
-                <div className="mt-1 text-xs text-slate-500">
-                  เมื่อถึงเวลาที่กำหนด ระบบจะเปลี่ยนสถานะเป็นเปิดใช้งาน
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={autoOpenEnabled}
-                onChange={(event) =>
-                  setAutoOpenEnabled(event.target.checked)
-                }
-                className="h-5 w-5 accent-violet-600"
-              />
-            </label>
-
-            {autoOpenEnabled ? (
-              <>
-                <label className="mt-4 block">
-                  <span className="text-xs font-medium text-slate-600">
-                    วันและเวลาเปิดระบบกลับ
-                  </span>
-                  <DateTime24Input
-                    value={scheduledEndAt}
-                    onValueChange={(value) =>
-                      setScheduledEndAt(value)
-                    }
-                    className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-100"
-                  />
-                </label>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {[
-                    [15, "15 นาที"],
-                    [30, "30 นาที"],
-                    [60, "1 ชั่วโมง"],
-                    [120, "2 ชั่วโมง"],
-                    [240, "4 ชั่วโมง"],
-                  ].map(([minutes, label]) => (
-                    <button
-                      key={String(minutes)}
-                      type="button"
-                      onClick={() =>
-                        setQuickDuration(Number(minutes))
-                      }
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:border-violet-300 hover:text-violet-700"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : null}
-
-            <div className="mt-5 rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm leading-6 text-violet-800">
-              {startMode === "scheduled"
-                ? `ระบบจะเริ่ม Maintenance วันที่ ${formatThaiDateTime(
-                    scheduledStartAt
-                  )}`
-                : "ระบบจะเริ่ม Maintenance ทันทีหลังยืนยัน"}
-              {autoOpenEnabled
-                ? ` และเปิดกลับอัตโนมัติวันที่ ${formatThaiDateTime(
-                    scheduledEndAt
-                  )}`
-                : " และต้องเปิดระบบกลับด้วยตนเอง"}
-            </div>
-          </section>
-        </div>
-
-        <div className="space-y-5">
-          <section
-            className={`overflow-hidden rounded-[28px] border bg-gradient-to-br ${severityStyles.border} ${severityStyles.panel} shadow-sm`}
-          >
-            <div className={`h-1.5 ${severityStyles.icon}`} />
-            <div className="p-5">
-              <div className="text-xs font-medium uppercase tracking-[0.16em] text-slate-500">
-                Login Preview
-              </div>
-
-              <div className="mt-4 flex items-start gap-4">
-                <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl text-white shadow-lg ${severityStyles.icon}`}>
-                  !
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${severityStyles.badge}`}>
-                    {selectedTemplate?.name || "Maintenance"}
-                  </div>
-                  <div className="mt-2 text-xl font-semibold text-slate-950">
-                    {title || "ระบบอยู่ระหว่างการปรับปรุง"}
-                  </div>
-                  <div className="mt-2 text-sm leading-6 text-slate-600">
-                    {message || "ข้อความแจ้งผู้ใช้งานจะแสดงตรงนี้"}
-                  </div>
-                </div>
-              </div>
-
-              {autoOpenEnabled ? (
-                <div className="mt-5 rounded-2xl border border-white/80 bg-white/80 p-4">
-                  <div className="text-xs text-slate-500">
-                    ระบบจะเปิดให้ใช้งานอีกครั้ง
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-slate-950">
-                    {formatThaiDateTime(scheduledEndAt)}
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-4 gap-2">
-                    {[
-                      ["วัน", previewDays],
-                      ["ชั่วโมง", previewHours],
-                      ["นาที", previewMinutes],
-                      ["วินาที", previewSecondsOnly],
-                    ].map(([label, value]) => (
-                      <div
-                        key={String(label)}
-                        className="rounded-xl border border-slate-200 bg-white px-2 py-3 text-center"
-                      >
-                        <div className="text-lg font-semibold text-slate-950">
-                          {String(value).padStart(2, "0")}
-                        </div>
-                        <div className="mt-1 text-[10px] text-slate-500">
-                          {label}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-4 rounded-xl bg-white/70 px-3 py-2 text-xs text-slate-500">
-                เจ้าของระบบและ Role ที่มีสิทธิ์ Manage Maintenance ยัง Login และใช้งานได้
-              </div>
-            </div>
-          </section>
-
-          <section className="sticky top-5 rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="text-lg font-semibold text-slate-950">
-              ตรวจสอบก่อนดำเนินการ
-            </div>
-            <div className="mt-3 space-y-3 text-sm text-slate-600">
-              <div className="flex justify-between gap-4">
-                <span>สาเหตุ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {selectedTemplate?.name || "-"}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span>เริ่ม</span>
-                <span className="text-right font-medium text-slate-900">
-                  {startMode === "now"
-                    ? "ทันที"
-                    : formatThaiDateTime(scheduledStartAt)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span>เปิดกลับ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {autoOpenEnabled
-                    ? formatThaiDateTime(scheduledEndAt)
-                    : "เปิดด้วยตนเอง"}
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                if (validateBeforeSave()) setConfirmOpen(true);
-              }}
-              className="mt-5 w-full rounded-2xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-5 py-3.5 text-sm font-medium text-white shadow-[0_14px_30px_rgba(109,40,217,0.22)] disabled:opacity-50"
-            >
-              {startMode === "scheduled"
-                ? "ตั้งเวลา Maintenance"
-                : "เปิด Maintenance"}
-            </button>
-          </section>
-        </div>
-      </div>
-
-      {templateDrawerOpen ? (
-        <div className="fixed inset-0 z-[230] flex justify-end bg-slate-950/35 backdrop-blur-sm">
-          <button
-            type="button"
-            aria-label="ปิด"
-            onClick={() => setTemplateDrawerOpen(false)}
-            className="absolute inset-0"
-          />
-          <div className="relative h-full w-full max-w-xl overflow-y-auto bg-white p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-2xl font-semibold text-slate-950">
-                  Maintenance Reasons
-                </div>
-                <div className="mt-1 text-sm text-slate-500">
-                  สร้างและจัดการสาเหตุไว้ใช้ในครั้งต่อไป
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTemplateDrawerOpen(false)}
-                className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-500"
-              >
-                ปิด
-              </button>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-violet-100 bg-violet-50/60 p-4">
-              <div className="text-sm font-semibold text-slate-900">
-                เพิ่มสาเหตุใหม่
-              </div>
-              <div className="mt-4 grid gap-3">
-                <input
-                  value={newTemplateName}
-                  onChange={(event) =>
-                    setNewTemplateName(event.target.value)
-                  }
-                  placeholder="ชื่อสาเหตุ"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <input
-                  value={newTemplateTitle}
-                  onChange={(event) =>
-                    setNewTemplateTitle(event.target.value)
-                  }
-                  placeholder="หัวข้อบนหน้า Login"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <textarea
-                  value={newTemplateMessage}
-                  onChange={(event) =>
-                    setNewTemplateMessage(event.target.value)
-                  }
-                  placeholder="ข้อความเริ่มต้น"
-                  className="min-h-[100px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                />
-                <select
-                  value={newTemplateSeverity}
-                  onChange={(event) =>
-                    setNewTemplateSeverity(
-                      event.target.value as MaintenanceSeverity
-                    )
-                  }
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none"
-                >
-                  <option value="planned">Planned</option>
-                  <option value="important">Important</option>
-                  <option value="emergency">Emergency</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void createTemplate()}
-                  className="rounded-xl bg-violet-700 px-4 py-3 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  บันทึกสาเหตุใหม่
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              {templates.map((template) => (
-                <div
-                  key={template.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4"
-                >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-slate-900">
-                        {template.name}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {template.title}
-                      </div>
-                      <div className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">
-                        {template.message}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void removeTemplate(template.id)
-                      }
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 disabled:opacity-50"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {confirmOpen ? (
-        <div className="fixed inset-0 z-[240] flex items-center justify-center bg-slate-950/45 p-5 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="text-xl font-semibold text-slate-950">
-              ยืนยันการตั้งค่า Maintenance
-            </div>
-            <div className="mt-2 text-sm leading-6 text-slate-500">
-              กรุณาตรวจสอบสาเหตุ วันและเวลาให้ถูกต้องก่อนดำเนินการ
-            </div>
-
-            <div className="mt-5 space-y-3 rounded-2xl bg-slate-50 p-4 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">สาเหตุ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {selectedTemplate?.name}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">เริ่ม</span>
-                <span className="text-right font-medium text-slate-900">
-                  {startMode === "now"
-                    ? "ทันที"
-                    : formatThaiDateTime(scheduledStartAt)}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">เปิดกลับ</span>
-                <span className="text-right font-medium text-slate-900">
-                  {autoOpenEnabled
-                    ? formatThaiDateTime(scheduledEndAt)
-                    : "เปิดด้วยตนเอง"}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmOpen(false)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void commitMaintenance()}
-                className="rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
-              >
-                ยืนยัน
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <div hidden={view!=="templates"}><section className="mv4-card"><div className="mv4-card-head"><h2>Reason Templates {help("สาเหตุและข้อความที่บันทึกไว้สำหรับการปิดระบบครั้งต่อไป")}</h2>{button("Add Template","เพิ่มสาเหตุและข้อความสำเร็จรูป",()=>setTemplateDrawerOpen(true),"mv4-primary",busy)}</div>
+        {templates.map(t=><div className="mv4-template" key={t.id}><div><h3>{t.name} <span className="mv4-tag">{t.severity}</span></h3><strong>{t.title}</strong><p>{t.message}</p></div><div className="mv4-actions">{button("Use Template","นำสาเหตุนี้ไปใช้ในการตั้งค่าปิดระบบ",()=>{applyTemplate(t.id);setView("maintenance")},"",busy||locked||!t.active)}{button("Delete Template","ลบสาเหตุที่บันทึกไว้",()=>setDeleteId(t.id),"mv4-danger",busy)}</div></div>)}
+        {!templates.length&&<p>No templates</p>}
+      </section></div>
+      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={controlState.lastCancelledStartAt}/></div>
+      <div hidden={view!=="cloud"} className="mv4-integrated"><SparksCloudStatus adminAccess={true}/></div>
+      {templateDrawerOpen&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy)setTemplateDrawerOpen(false)}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Add Template"><div className="mv4-card-head"><h2>Add Template</h2></div><label>Reason Name *<input autoFocus value={newTemplateName} onChange={e=>setNewTemplateName(e.target.value)}/></label><label>Login Title<input value={newTemplateTitle} onChange={e=>setNewTemplateTitle(e.target.value)}/></label><label>User Message *<textarea value={newTemplateMessage} onChange={e=>setNewTemplateMessage(e.target.value)}/></label><label>Severity<select value={newTemplateSeverity} onChange={e=>setNewTemplateSeverity(e.target.value as MaintenanceSeverity)}><option value="planned">Planned</option><option value="important">Important</option><option value="emergency">Emergency</option></select></label><div className="mv4-actions">{button("Cancel","ปิดโดยไม่บันทึก",()=>setTemplateDrawerOpen(false),"",busy)}{button("Save Template","บันทึกสาเหตุสำหรับใช้ครั้งต่อไป",()=>void createTemplate(),"mv4-primary",busy||!newTemplateName.trim()||!newTemplateMessage.trim())}</div></section></div>}
+      {(confirmOpen||confirmAction||deleteId)&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy){setConfirmOpen(false);setConfirmAction(null);setDeleteId("")}}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Confirm action"><h2>{deleteId?"Delete Template":confirmAction==="restore"?"Restore Access":confirmAction==="cancel"?"Cancel Schedule":startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance"}</h2><p>{deleteId?"ยืนยันลบสาเหตุที่เลือก":confirmAction==="restore"?"เปิดให้ผู้ใช้งานกลับเข้าใช้งานได้ทันที":confirmAction==="cancel"?"ยกเลิกกำหนดการที่ยังไม่เริ่ม ระบบจะยังเปิดใช้งานตามปกติ": "ตรวจสอบก่อนยืนยันการปิดระบบจริง"}</p>
+      {confirmOpen&&<div className="mv4-notice">{[["Reason",selectedTemplate?.name||"—"],["Start",startMode==="now"?"Immediately":formatThaiDateTime(scheduledStartAt)],["Restore",autoOpenEnabled?formatThaiDateTime(scheduledEndAt):"Manual restore"]].map(([label,value])=><div key={label} className="mv4-review-row"><span>{label}</span><strong>{value}</strong></div>)}</div>}
+      <div className="mv4-actions">{button("Cancel","กลับโดยไม่ดำเนินการ",()=>{setConfirmOpen(false);setConfirmAction(null);setDeleteId("")},"",busy)}{button("Confirm","ยืนยันการดำเนินการกับระบบจริง",()=>{if(deleteId){void removeTemplate(deleteId).then(()=>setDeleteId(""))}else if(confirmAction==="restore"){void turnOffMaintenance().then(()=>setConfirmAction(null))}else if(confirmAction==="cancel"){void cancelMaintenanceSchedule().then(()=>setConfirmAction(null))}else void commitMaintenance()},"mv4-primary",busy)}</div></section></div>}
     </div>
   );
+}
+
+function MaintenanceHelp({description}:{description:string}){
+  const [open,setOpen]=useState(false);
+  return <span className="mv4-help"><button type="button" className="mv4-info" aria-label={description} aria-expanded={open} title={description} onClick={e=>{e.preventDefault();e.stopPropagation();setOpen(v=>!v)}} onBlur={()=>setOpen(false)} onKeyDown={e=>{if(e.key==="Escape")setOpen(false)}}>i</button>{open&&<span role="tooltip" className="mv4-tip">{description}</span>}</span>;
 }
 function AdminPrimaryTabButton({
   active,
@@ -4916,6 +4433,10 @@ function PermissionThaiTooltip({
 
 function RoleManagementPanel({
   roles,
+  users,
+  actor,
+  onRefreshPermissions,
+  onCancelPermissions,
   roleUserCounts,
   newRoleName,
   newRoleDescription,
@@ -4932,6 +4453,10 @@ function RoleManagementPanel({
   onSavePermissions,
 }: {
   roles: RoleDefinition[];
+  users: UserAccount[];
+  actor: CurrentUser;
+  onRefreshPermissions: () => void | Promise<void>;
+  onCancelPermissions: () => void;
   roleUserCounts: Record<string, number>;
   newRoleName: string;
   newRoleDescription: string;
@@ -4945,7 +4470,7 @@ function RoleManagementPanel({
   onToggle: (role: RoleDefinition) => void;
   onDelete: (role: RoleDefinition) => void;
   onPermissionChange: (roleName: string, key: RolePermissionKey, value: boolean) => void;
-  onSavePermissions: () => void | Promise<void>;
+  onSavePermissions: () => Promise<boolean>;
 }) {
   const [selectedRoleName, setSelectedRoleName] = useState(roles[0]?.name || "");
   const [roleSearch, setRoleSearch] = useState("");
@@ -4954,11 +4479,30 @@ function RoleManagementPanel({
   const [editingRoleName, setEditingRoleName] = useState("");
   const [editingRoleDraft, setEditingRoleDraft] = useState({ name: "", description: "" });
   const [permissionToast, setPermissionToast] = useState("");
+  const [permissionMode, setPermissionMode] = useState<"role" | "user">("role");
+  const [editingPermissions, setEditingPermissions] = useState(false);
+  const [showRoleDetails, setShowRoleDetails] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [permissionStateFilter, setPermissionStateFilter] = useState("all");
+  const [selectedUsername, setSelectedUsername] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState("all");
+  const [userQuery, setUserQuery] = useState("");
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [userMenuIndex, setUserMenuIndex] = useState(0);
+  const [userSnapshot, setUserSnapshot] = useState<IndividualPermissionSnapshot | null>(null);
+  const [userDraft, setUserDraft] = useState<Record<string, boolean>>({});
+  const [userLoading, setUserLoading] = useState(false);
+  const [userSaving, setUserSaving] = useState(false);
+  const [userError, setUserError] = useState("");
+  const [userReload, setUserReload] = useState(0);
+  const canManageIndividual = actor?.role === "Quality Assurance" && normalizePermissionUsername(actor.username) === "songpon";
   const categoryOrder = [
     "Appeals",
     "Learning & Training",
     "Performance",
     "QA & Evaluation",
+    "Reports & Exports",
+    "Workspace & Rewards",
     "System",
     "User & Team",
   ] as const;
@@ -4971,6 +4515,8 @@ function RoleManagementPanel({
     "Learning & Training": { thai: "การเรียนรู้และการฝึกอบรม", icon: "✦" },
     Performance: { thai: "การจัดการผลงาน", icon: "▥" },
     "QA & Evaluation": { thai: "การประเมินคุณภาพ", icon: "★" },
+    "Reports & Exports": { thai: "รายงานและดาวน์โหลด", icon: "▤" },
+    "Workspace & Rewards": { thai: "พื้นที่ทำงานและรางวัล", icon: "◈" },
     System: { thai: "การตั้งค่าระบบ", icon: "⚙" },
     "User & Team": { thai: "ผู้ใช้และทีมงาน", icon: "◉" },
   };
@@ -5003,13 +4549,18 @@ function RoleManagementPanel({
         ].includes(permission.key)
       ) {
         category = "Learning & Training";
-      } else if (["viewDashboard", "viewAllAgents", "viewSummary", "viewCoaching"].includes(permission.key)) {
+      } else if (["viewReportCenter", "viewQaSlides", "exportPdf", "generateAllCasePdf", "downloadCaseAudio", "exportAppealRawdata"].includes(permission.key)) {
+        category = "Reports & Exports";
+      } else if (["viewSchedule", "manageSchedule", "viewQaSparks"].includes(permission.key)) {
+        category = "Workspace & Rewards";
+      } else if (["viewDashboard", "viewAgentsInOverview", "viewAllAgents", "viewSummary", "viewCoaching"].includes(permission.key)) {
         category = "Performance";
       } else if (
         [
           "viewRubric",
           "manageRubric",
           "createEvaluation",
+          "manageQaAccessCheck",
           "qaEvaluationTarget",
           "exportPdf",
           "exportAppealRawdata",
@@ -5036,7 +4587,7 @@ function RoleManagementPanel({
 
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() =>
     categoryOrder.reduce((acc, category, index) => {
-      acc[category] = index < 2;
+      acc[category] = true;
       return acc;
     }, {} as Record<string, boolean>)
   );
@@ -5048,6 +4599,24 @@ function RoleManagementPanel({
 
   const normalizedRoleSearch = roleSearch.trim().toLowerCase();
   const normalizedPermissionSearch = permissionSearch.trim().toLowerCase();
+  const selectedUser = users.find(user => normalizePermissionUsername(user.username) === normalizePermissionUsername(selectedUsername));
+  const availableUsers = users.filter(user => (userRoleFilter === "all" || user.role === userRoleFilter) && (!userQuery.trim() || [user.username, user.displayName, user.agentName, user.role].some(value => String(value || "").toLowerCase().includes(userQuery.trim().toLowerCase()))));
+  const userReady = Boolean(selectedUser && userSnapshot && normalizePermissionUsername(selectedUser.username) === userSnapshot.username && individualPermissionRoleMatches(selectedUser.role, userSnapshot.role));
+  const userEditable = Boolean(canManageIndividual && userReady && userSnapshot?.profileAvailable && String(userSnapshot.status).toLowerCase() === "active" && selectedUser?.status !== "Suspended");
+  const userDirtyCount = userReady ? Object.keys({ ...userSnapshot?.permissions, ...userDraft }).filter(key => userSnapshot?.permissions[key] !== userDraft[key]).length : 0;
+  const busyPermissions = saving || userSaving || userLoading;
+  const selectPermissionUser = (user: UserAccount) => { if (editingPermissions || busyPermissions) return; setSelectedUsername(user.username); setUserQuery(user.displayName); setUserMenuOpen(false); setUserMenuIndex(0); setUserSnapshot(null); setUserDraft({}); setUserError(""); };
+  useEffect(() => {
+    if (permissionMode !== "user" || !selectedUser || !actor || !canManageIndividual) return;
+    let cancelled = false;
+    setUserLoading(true); setUserError(""); setUserSnapshot(null); setUserDraft({});
+    void fetchIndividualPermissions(actor, selectedUser.username).then(snapshot => {
+      if (cancelled) return;
+      if (normalizePermissionUsername(selectedUser.username) !== snapshot.username || !individualPermissionRoleMatches(selectedUser.role, snapshot.role)) throw new Error("Role ของผู้ใช้เปลี่ยนแล้ว กรุณาโหลดข้อมูลใหม่");
+      setUserSnapshot(snapshot); setUserDraft({ ...snapshot.permissions });
+    }).catch(error => { if (!cancelled) setUserError(String(error?.message || "โหลดสิทธิ์รายบุคคลไม่สำเร็จ")); }).finally(() => { if (!cancelled) setUserLoading(false); });
+    return () => { cancelled = true; };
+  }, [permissionMode, selectedUser?.username, selectedUser?.role, actor?.sessionId, canManageIndividual, userReload]);
 
   const visibleRoles = sortedRoles.filter((role) => {
     if (!normalizedRoleSearch) return true;
@@ -5077,7 +4646,7 @@ function RoleManagementPanel({
 
   const activeRoleCount = sortedRoles.filter((role) => role.active).length;
   const selectedUserCount = selectedRole ? roleUserCounts[selectedRole.name] || 0 : 0;
-  const enabledPermissionCount = PERMISSION_KEYS.filter((key) => Boolean(selectedPermissions[key])).length;
+  const enabledPermissionCount = PERMISSION_KEYS.filter((key) => displayedPermissionValue(selectedRole?.name || "Admin Live Chat", key, selectedPermissions)).length;
 
   const totalDirtyCount = sortedRoles.reduce((total, role) => {
     const draft = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
@@ -5086,14 +4655,16 @@ function RoleManagementPanel({
   }, 0);
 
   const isPermissionLocked = (roleName: string, key: RolePermissionKey) =>
-    roleName === "Quality Assurance" &&
+    typeof fixedPermissionValue(roleName, key) === "boolean" ||
+    (WORKSPACE_PERMISSION_KEYS.includes(key) && !workspacePermissionEligible(roleName, key)) ||
+    (roleName === "Quality Assurance" &&
     (
       key === "viewUserDirectory" ||
       key === "manageUsers" ||
       key === "manageRoles" ||
       key === "manageRubric" ||
       key === "manageMaintenance"
-    );
+    ));
 
   useEffect(() => {
     if (!permissionToast) return;
@@ -5107,80 +4678,94 @@ function RoleManagementPanel({
     value: boolean
   ) => {
     onPermissionChange(roleName, permission.key, value);
-    setPermissionToast(`${value ? "เปิด" : "ปิด"}สิทธิ์ ${permission.label} แล้ว`);
+    setPermissionToast(`${value ? "เปิด" : "ปิด"} ${permission.label} — ยังไม่ได้บันทึก`);
   };
 
   const resetPermissionChanges = () => {
-    sortedRoles.forEach((role) => {
-      const draft = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
-      const saved = savedPermissions[role.name] || getDefaultRolePermissions(role.name);
-      PERMISSION_KEYS.forEach((key) => {
-        if (Boolean(draft[key]) !== Boolean(saved[key])) {
-          onPermissionChange(role.name, key, Boolean(saved[key]));
-        }
-      });
-    });
-    setPermissionToast("รีเซ็ตการเปลี่ยนแปลงสิทธิ์แล้ว");
+    onCancelPermissions();
+    setUserDraft({ ...userSnapshot?.permissions });
+    setEditingPermissions(false);
+    setUserError("");
+    setPermissionToast("ยกเลิกการแก้ไขแล้ว · ล็อกการแก้ไข");
   };
-
+  const dirtyCount = permissionMode === "role" ? totalDirtyCount : userDirtyCount;
+  const setMode = (mode: "role" | "user") => {
+    if (editingPermissions || busyPermissions || (mode === "user" && !canManageIndividual)) return;
+    setPermissionMode(mode); setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); setUserMenuOpen(false);
+  };
+  const saveChanges = async () => {
+    if (!editingPermissions || busyPermissions || !dirtyCount) return;
+    if (permissionMode === "role") {
+      try {
+        if (await onSavePermissions()) { setEditingPermissions(false); setPermissionToast("บันทึกสิทธิ์สำเร็จ · ล็อกการแก้ไข"); }
+      } catch { setPermissionToast("บันทึกไม่สำเร็จ กรุณาลองใหม่"); }
+      return;
+    }
+    if (!actor || !selectedUser || !userSnapshot || !userEditable) return;
+    setUserSaving(true); setUserError("");
+    try {
+      const updated = await saveIndividualPermissions(actor, selectedUser.username, userSnapshot, userDraft);
+      setUserSnapshot(updated); setUserDraft({ ...updated.permissions }); setEditingPermissions(false);
+      setPermissionToast("บันทึกสิทธิ์รายบุคคลสำเร็จ · ล็อกการแก้ไข");
+      if (normalizePermissionUsername(actor.username) === normalizePermissionUsername(selectedUser.username)) await onRefreshPermissions();
+    } catch (error) { setUserError(String((error as Error)?.message || "บันทึกสิทธิ์ไม่สำเร็จ")); }
+    finally { setUserSaving(false); }
+  };
+  const rolePermissionChanged = (roleName: string, key: RolePermissionKey) => {
+    const saved = savedPermissions[roleName] || getDefaultRolePermissions(roleName);
+    const draft = permissionDrafts[roleName] || getDefaultRolePermissions(roleName);
+    return Boolean(saved[key]) !== Boolean(draft[key]);
+  };
+  const userPermissionChanged = (key: RolePermissionKey) => userReady && userSnapshot?.permissions[key] !== userDraft[key];
   const filteredCategoryEntries = categoryOrder
-    .map((category) => {
-      const permissions = groupedPermissions[category].filter((permission) => {
-        if (!normalizedPermissionSearch) return true;
-        const thaiDescription = String(PERMISSION_THAI_HELP[permission.key] || "").toLowerCase();
-        return (
-          permission.label.toLowerCase().includes(normalizedPermissionSearch) ||
-          permission.description.toLowerCase().includes(normalizedPermissionSearch) ||
-          thaiDescription.includes(normalizedPermissionSearch)
-        );
+    .filter(category => categoryFilter === "all" || categoryFilter === category)
+    .map(category => {
+      const permissions = groupedPermissions[category].filter(permission => {
+        const key = permission.key;
+        const thaiDescription = String(PERMISSION_THAI_HELP[key] || "").toLowerCase();
+        const matchesSearch = !normalizedPermissionSearch || permission.label.toLowerCase().includes(normalizedPermissionSearch) || permission.description.toLowerCase().includes(normalizedPermissionSearch) || String(PERMISSION_THAI_LABEL[key] || "").toLowerCase().includes(normalizedPermissionSearch) || thaiDescription.includes(normalizedPermissionSearch);
+        if (!matchesSearch) return false;
+        if (permissionStateFilter === "changed") return permissionMode === "role" ? sortedRoles.some(role => rolePermissionChanged(role.name, key)) : userPermissionChanged(key);
+        if (permissionStateFilter === "editable") return permissionMode === "role" ? sortedRoles.some(role => role.active && !isPermissionLocked(role.name, key)) : Boolean(selectedUser && canOverrideIndividualPermission(selectedUser.role, key));
+        if (permissionStateFilter === "override") return permissionMode === "user" && typeof userDraft[key] === "boolean";
+        return true;
       });
-
-      return {
-        category,
-        permissions,
-        totalCount: groupedPermissions[category].length,
-        enabledCount: groupedPermissions[category].filter((permission) => Boolean(selectedPermissions[permission.key])).length,
-      };
-    })
-    .filter((entry) => !normalizedPermissionSearch || entry.permissions.length > 0);
+      return { category, permissions, totalCount: groupedPermissions[category].length };
+    }).filter(entry => entry.permissions.length > 0);
+  const pill = (enabled: boolean, label = enabled ? "เปิด" : "ปิด", locked = false) => (
+    <span className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${enabled ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}><span aria-hidden="true">{locked ? "🔒" : "●"}</span>{label}</span>
+  );
+  const userRoleBase = (key: RolePermissionKey) => selectedUser ? displayedPermissionValue(selectedUser.role, key, savedPermissions[selectedUser.role] || getDefaultRolePermissions(selectedUser.role)) : false;
+  const userEffectiveBase = (key: RolePermissionKey) => {
+    if (!selectedUser) return false;
+    const fixed = fixedPermissionValue(selectedUser.role, key);
+    if (typeof fixed === "boolean") return fixed;
+    if (selectedUser.role === "Quality Assurance" && normalizePermissionUsername(selectedUser.username) === "songpon" && !WORKSPACE_PERMISSION_KEYS.includes(key) && !["generateAllCasePdf", "exportAppealRawdata"].includes(key)) return true;
+    return userRoleBase(key);
+  };
+  const changeUserPermission = (key: RolePermissionKey, choice: string) => {
+    if (!editingPermissions || !userEditable || busyPermissions || !selectedUser || !canOverrideIndividualPermission(selectedUser.role, key)) return;
+    setUserDraft(old => { const next = { ...old }; if (choice === "inherit") delete next[key]; else next[key] = choice === "allow"; return next; });
+  };
 
   const canRename = selectedRole ? !selectedRole.locked && !isSystemRole(selectedRole.name) && selectedUserCount === 0 : false;
   const canToggle = selectedRole ? !selectedRole.locked && selectedUserCount === 0 : false;
   const canDelete = selectedRole ? !selectedRole.locked && selectedUserCount === 0 : false;
 
   return (
-    <div data-unsaved-changes={totalDirtyCount > 0 ? "true" : "false"} className="bg-gradient-to-br from-[#fbf7ff] via-white to-[#f3fbff] p-5">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div>
-          <div className="text-[11px] font-medium uppercase tracking-[0.22em] text-violet-600">Access</div>
-          <div className="mt-1 text-[34px] font-semibold tracking-tight text-slate-950">
-            Role & Permission Management
-          </div>
-          <div className="mt-2 text-sm font-normal leading-6 text-slate-500">
-            จัดการบทบาทและสิทธิ์การเข้าถึงระบบ
-          </div>
+    <div data-permission-matrix-v6="true" data-unsaved-changes={dirtyCount > 0 ? "true" : "false"} className="min-w-0 bg-slate-50/70 p-3 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Permission mode">
+          {(["role", "user"] as const).map(mode => <button key={mode} type="button" role="tab" aria-selected={permissionMode === mode} disabled={editingPermissions || busyPermissions || (mode === "user" && !canManageIndividual)} onClick={() => setMode(mode)} className={`rounded-xl px-5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${permissionMode === mode ? "bg-violet-700 text-white" : "bg-slate-50 text-slate-700 hover:bg-violet-50"}`}>{mode === "role" ? "By Role" : "By User"}</button>)}
+          <span className="ml-1 text-xs text-slate-500">{permissionMode === "role" ? "กำหนดสิทธิ์พื้นฐานทุก Role ในตารางเดียว" : "กำหนดสิทธิ์เฉพาะ User ไม่กระทบสมาชิกคนอื่น"}</span>
         </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex min-w-[260px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-            <span className="text-base text-slate-400">⌕</span>
-            <input
-              value={roleSearch}
-              onChange={(event) => setRoleSearch(event.target.value)}
-              placeholder="ค้นหาบทบาท..."
-              className="w-full border-0 bg-transparent text-sm font-normal text-slate-800 outline-none placeholder:text-slate-400"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateRole((current) => !current)}
-            className="rounded-2xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-6 py-3 text-sm font-medium text-white shadow-[0_14px_30px_rgba(109,40,217,0.20)] transition hover:opacity-95"
-          >
-            ＋ สร้างบทบาท
-          </button>
-        </div>
+        {permissionMode === "role" ? <div className="flex flex-wrap gap-2">
+          <input aria-label="ค้นหา Role" disabled={editingPermissions || saving} value={roleSearch} onChange={event => setRoleSearch(event.target.value)} placeholder="ค้นหา Role..." className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" />
+          <button type="button" disabled={editingPermissions || saving} onClick={() => setShowCreateRole(current => !current)} className="rounded-xl bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">＋ สร้าง Role</button>
+        </div> : null}
       </div>
 
+      {permissionMode === "role" ? <>
       {showCreateRole ? (
         <div className="mt-4 rounded-[24px] border border-violet-100 bg-white p-5 shadow-sm">
           <div className="mb-4 text-sm font-medium text-slate-700">เพิ่มบทบาทใหม่</div>
@@ -5217,19 +4802,20 @@ function RoleManagementPanel({
         </div>
       ) : null}
 
-      <div data-role-card-text-fit-v59-fix4="true" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div data-role-card-text-fit-v59-fix4="true" className="mt-3 grid gap-2 grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
         {visibleRoles.map((role) => {
           const selected = selectedRole?.name === role.name;
           const userCount = roleUserCounts[role.name] || 0;
           const rolePermissionMap = permissionDrafts[role.name] || getDefaultRolePermissions(role.name);
-          const enabledCount = PERMISSION_KEYS.filter((key) => Boolean(rolePermissionMap[key])).length;
+          const enabledCount = PERMISSION_KEYS.filter((key) => displayedPermissionValue(role.name, key, rolePermissionMap)).length;
 
           return (
             <button
               key={role.name}
               type="button"
-              onClick={() => setSelectedRoleName(role.name)}
-              className={`min-h-[178px] rounded-[22px] border px-4 py-4 text-left transition ${
+              disabled={editingPermissions || saving}
+              onClick={() => { setSelectedRoleName(role.name); setShowRoleDetails(true); }}
+              className={`min-h-[98px] rounded-xl border px-3 py-3 text-left transition disabled:cursor-not-allowed ${
                 selected
                   ? "border-violet-300 bg-white shadow-[0_16px_34px_rgba(109,40,217,0.14)]"
                   : "border-slate-200 bg-white hover:border-violet-200 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)]"
@@ -5237,11 +4823,11 @@ function RoleManagementPanel({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-sm font-medium text-white ${roleAvatarClass(role.name)}`}>
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xs font-medium text-white ${roleAvatarClass(role.name)}`}>
                     {userInitials(role.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div title={role.name} className="min-h-10 whitespace-normal break-words text-base font-semibold leading-5 text-slate-950">{role.name}</div>
+                    <div title={role.name} className="whitespace-normal break-words text-sm font-semibold leading-5 text-slate-950">{role.name}</div>
                     <div
                       className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
                         role.active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"
@@ -5258,10 +4844,10 @@ function RoleManagementPanel({
                 ) : null}
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">ผู้ใช้</div>
-                  <div className="mt-1 text-2xl font-semibold text-slate-950">{userCount}</div>
+                  <div className="text-base font-semibold text-slate-950">{userCount}</div>
                 </div>
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">สิทธิ์ที่เปิดใช้งาน</div>
@@ -5279,7 +4865,7 @@ function RoleManagementPanel({
         ) : null}
       </div>
 
-      {selectedRole ? (
+      {selectedRole && showRoleDetails && !editingPermissions ? (
         <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
           {editingRoleName === selectedRole.name ? (
             <div className="grid gap-4 lg:grid-cols-[1fr_1.5fr_auto] lg:items-end">
@@ -5350,6 +4936,7 @@ function RoleManagementPanel({
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setShowRoleDetails(false)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-600">ปิดรายละเอียด</button>
                 <button
                   type="button"
                   disabled={saving}
@@ -5386,183 +4973,98 @@ function RoleManagementPanel({
         </div>
       ) : null}
 
-      <div className="mt-5 rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="text-[11px] font-medium uppercase tracking-[0.18em] text-violet-700">Permissions</div>
-            <div className="mt-1 text-base font-semibold text-slate-950">
-              สิทธิ์ของ {selectedRole?.name || "-"}
+      </> : (
+        <section className="mt-3 rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-[170px]"><span className="block text-xs font-semibold text-slate-700">Role</span><select aria-label="กรอง Role ของ User" disabled={editingPermissions || busyPermissions} value={userRoleFilter} onChange={event => { setUserRoleFilter(event.target.value); setSelectedUsername(""); setUserSnapshot(null); setUserDraft({}); setUserQuery(""); setUserMenuOpen(true); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">All Roles</option>{sortedRoles.map(role => <option key={role.name} value={role.name}>{role.name}</option>)}</select></label>
+            <div className="relative min-w-[260px] flex-1">
+              <label htmlFor="individual-permission-user" className="block text-xs font-semibold text-slate-700">Select User</label>
+              <div className="mt-1 flex overflow-hidden rounded-xl border border-slate-200 bg-white focus-within:border-violet-500">
+                <input id="individual-permission-user" role="combobox" aria-expanded={userMenuOpen} aria-controls="individual-permission-user-options" disabled={editingPermissions || busyPermissions} value={userMenuOpen ? userQuery : selectedUser?.displayName || userQuery} onFocus={() => { setUserQuery(""); setUserMenuOpen(true); setUserMenuIndex(0); }} onChange={event => { setUserQuery(event.target.value); setUserMenuOpen(true); setUserMenuIndex(0); }} onBlur={() => setUserMenuOpen(false)} onKeyDown={event => { if (event.key === "Escape") setUserMenuOpen(false); else if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setUserMenuOpen(true); setUserMenuIndex(old => Math.max(0, Math.min(availableUsers.length - 1, old + (event.key === "ArrowDown" ? 1 : -1)))); } else if (event.key === "Enter" && userMenuOpen && availableUsers[userMenuIndex]) { event.preventDefault(); selectPermissionUser(availableUsers[userMenuIndex]); } }} placeholder="ค้นหาชื่อหรือ Username..." className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm outline-none disabled:bg-slate-50" />
+                <button type="button" aria-label="เปิดรายชื่อ User" disabled={editingPermissions || busyPermissions} onMouseDown={event => event.preventDefault()} onClick={() => { setUserQuery(""); setUserMenuOpen(value => !value); setUserMenuIndex(0); }} className="px-3 text-slate-600 disabled:opacity-40">⌄</button>
+              </div>
+              {userMenuOpen && !editingPermissions ? <div id="individual-permission-user-options" role="listbox" className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">{availableUsers.length ? availableUsers.map((user, index) => <button type="button" key={user.username} role="option" aria-selected={selectedUser?.username === user.username} onMouseDown={event => event.preventDefault()} onClick={() => selectPermissionUser(user)} className={`block w-full rounded-lg px-3 py-2 text-left text-sm ${index === userMenuIndex ? "bg-violet-50" : "hover:bg-slate-50"}`}><span className="block font-medium text-slate-900">{user.displayName}</span><span className="block text-xs text-slate-500">{user.username} · {user.role}{user.status === "Suspended" ? " · Suspended" : ""}</span></button>) : <p className="p-3 text-sm text-slate-500">ไม่พบ User</p>}</div> : null}
             </div>
+            {selectedUser ? <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2"><div className="text-sm font-semibold text-slate-900">{selectedUser.displayName}</div><div className="text-xs text-slate-600">{selectedUser.role} · {selectedUser.status || "Active"}</div></div> : null}
           </div>
-          <div className="flex min-w-[280px] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-            <span className="text-base text-slate-400">⌕</span>
-            <input
-              value={permissionSearch}
-              onChange={(event) => setPermissionSearch(event.target.value)}
-              placeholder="ค้นหาสิทธิ์..."
-              className="w-full border-0 bg-transparent text-sm font-normal text-slate-800 outline-none placeholder:text-slate-400"
-            />
+          <div className="mt-3 text-xs leading-5 text-slate-600">Inherit Role = ใช้สิทธิ์ตาม Role · Allow = อนุญาตเฉพาะ User · Deny = ไม่อนุญาตเฉพาะ User · สิทธิ์ที่ล็อกไม่สามารถขยายขอบเขตข้อมูลหรือเปลี่ยนสิทธิ์ผู้ดูแลได้</div>
+          {userLoading ? <div className="mt-2 text-sm text-violet-700">กำลังโหลดสิทธิ์จากระบบกลาง...</div> : null}
+          {userSnapshot?.staleRole ? <div className="mt-2 text-xs text-amber-800">Role เปลี่ยนแล้ว สิทธิ์รายบุคคลเดิมจะไม่ถูกใช้ กรุณาตรวจสอบและตั้งค่าใหม่</div> : null}
+          {userError ? <div role="alert" className="mt-2 flex items-center gap-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{userError}{!editingPermissions ? <button type="button" onClick={() => setUserReload(value => value + 1)} className="underline">โหลดใหม่</button> : null}</div> : null}
+        </section>
+      )}
+
+      <section className="mt-3 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+          <div><div className="font-semibold text-slate-900">รายการสิทธิ์การใช้งาน <span className="text-xs font-normal text-slate-500">· {PERMISSION_DEFINITIONS.length} รายการ</span></div><div className="mt-1 text-xs text-slate-500">{editingPermissions ? "Edit Mode · แก้ไขได้จนกว่าจะบันทึกหรือยกเลิก" : "View Mode · ล็อกการแก้ไข"}</div></div>
+          <div className="flex gap-2"><button type="button" onClick={() => setExpandedCategories(Object.fromEntries(categoryOrder.map(category => [category, true])))} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ขยายทั้งหมด</button><button type="button" onClick={() => { setExpandedCategories(Object.fromEntries(categoryOrder.map(category => [category, false]))); setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ยุบทั้งหมด</button></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-3">
+          <input aria-label="ค้นหา Permission" list="qa-permission-matrix-options" value={permissionSearch} onChange={event => setPermissionSearch(event.target.value)} placeholder="ค้นหาหรือเลือก Permission..." className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-violet-500" />
+          <datalist id="qa-permission-matrix-options">{PERMISSION_DEFINITIONS.map(permission => <option key={permission.key} value={permission.label}>{PERMISSION_THAI_HELP[permission.key]}</option>)}</datalist>
+          <select aria-label="หมวดหมู่สิทธิ์" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">ทุกหมวดหมู่</option>{categoryOrder.map(category => <option key={category} value={category}>{category}</option>)}</select>
+          <select aria-label="สถานะสิทธิ์" value={permissionStateFilter} onChange={event => setPermissionStateFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"><option value="all">ทุกสถานะ</option><option value="changed">เฉพาะที่แก้ไข</option><option value="editable">เฉพาะที่แก้ไขได้</option>{permissionMode === "user" ? <option value="override">เฉพาะสิทธิ์รายบุคคล</option> : null}</select>
+          <button type="button" onClick={() => { setPermissionSearch(""); setCategoryFilter("all"); setPermissionStateFilter("all"); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">ล้างตัวกรอง</button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-2 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">{pill(true)} {pill(false)} <span>🔒 ล็อกตามเงื่อนไขระบบ</span><span className="rounded-md bg-violet-100 px-2 py-1 text-violet-800">ยังไม่ได้บันทึก</span></div>
+          {permissionMode === "user" ? <button type="button" disabled={!editingPermissions || !userEditable || busyPermissions} onClick={() => { if (window.confirm("คืนสิทธิ์รายบุคคลทั้งหมดตาม Role หรือไม่?")) setUserDraft({}); }} className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">คืนค่าทั้งหมดตาม Role</button> : null}
+        </div>
+        {permissionMode === "user" && !userReady ? <div className="p-12 text-center text-sm text-slate-500">{userLoading ? "กำลังตรวจสอบสิทธิ์..." : "เลือก User จากรายการเพื่อดูสิทธิ์จริง"}</div> : (
+          <div className="max-h-[66vh] min-h-[220px] overflow-auto">
+            <table className="w-full border-separate border-spacing-0 text-sm" style={{ minWidth: permissionMode === "role" ? Math.max(1100, 525 + sortedRoles.length * 120) : 990 }}>
+              <thead className="sticky top-0 z-20"><tr className="bg-slate-200 text-slate-800">
+                <th scope="col" className="sticky left-0 z-30 w-[225px] min-w-[210px] border-b border-r border-slate-300 bg-slate-200 px-3 py-3 text-left text-xs font-semibold">Permission</th>
+                <th scope="col" className="w-[300px] min-w-[280px] border-b border-r border-slate-300 px-3 py-3 text-left text-xs font-semibold">คำอธิบาย</th>
+                {permissionMode === "role" ? sortedRoles.map(role => <th key={role.name} scope="col" title={role.name} className="min-w-[120px] border-b border-r border-slate-300 px-2 py-3 text-center text-xs font-semibold"><span className="block">{role.name}</span><span className="text-[10px] font-normal text-slate-500">{roleUserCounts[role.name] || 0} ผู้ใช้</span></th>) : ["Role Permission", "User Permission", "Effective Access"].map(label => <th key={label} scope="col" className="min-w-[145px] border-b border-r border-slate-300 px-3 py-3 text-center text-xs font-semibold">{label}</th>)}
+              </tr></thead>
+              <tbody>
+                {filteredCategoryEntries.map(({ category, permissions }) => {
+                  const expanded = Boolean(expandedCategories[category] || normalizedPermissionSearch || categoryFilter !== "all" || permissionStateFilter !== "all");
+                  return <React.Fragment key={category}>
+                    <tr><td colSpan={permissionMode === "role" ? sortedRoles.length + 2 : 5} className="border-b border-slate-200 bg-violet-50"><button type="button" aria-expanded={expanded} onClick={() => setExpandedCategories(old => ({ ...old, [category]: !expanded }))} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm font-semibold text-violet-900"><span>{expanded ? "⌄" : "›"}　{categoryMeta[category].thai} · {category}</span><span className="text-xs font-normal">{permissions.length} สิทธิ์</span></button></td></tr>
+                    {expanded ? permissions.map(permission => {
+                      const key = permission.key;
+                      const description = PERMISSION_THAI_HELP[key] || permission.description;
+                      const override = userDraft[key];
+                      const individualLocked = !selectedUser || !canOverrideIndividualPermission(selectedUser.role, key);
+                      const effective = !individualLocked && typeof override === "boolean" ? override : userEffectiveBase(key);
+                      const userChoice = override === true ? "allow" : override === false ? "deny" : "inherit";
+                      return <tr key={key} className="group bg-white hover:bg-slate-50">
+                        <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-3 py-3 text-left text-xs font-semibold text-slate-900 group-hover:bg-slate-50">{permission.label}</th>
+                        <td className="border-b border-r border-slate-200 px-3 py-3 text-xs leading-5 text-slate-600">{description}</td>
+                        {permissionMode === "role" ? sortedRoles.map(role => {
+                          const checked = displayedPermissionValue(role.name, key, permissionDrafts[role.name] || getDefaultRolePermissions(role.name));
+                          const locked = isPermissionLocked(role.name, key) || !role.active;
+                          return <td key={role.name} className={`border-b border-r border-slate-200 px-2 py-2 text-center ${rolePermissionChanged(role.name,key) ? "bg-violet-100" : ""}`}>
+                            {locked ? pill(checked, checked ? "ล็อกเปิด" : "ล็อกปิด", true) : <button type="button" role="switch" aria-label={role.name + " · " + permission.label} aria-checked={checked} disabled={!editingPermissions || busyPermissions} onClick={() => changePermission(role.name, permission, !checked)} className={`relative inline-flex h-6 w-11 items-center rounded-full transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-600 disabled:cursor-default ${checked ? "bg-emerald-600" : "bg-slate-400"}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} /></button>}
+                          </td>;
+                        }) : <>
+                          <td className="border-b border-r border-slate-200 p-2 text-center">{pill(userRoleBase(key))}</td>
+                          <td className={`border-b border-r border-slate-200 p-2 text-center ${userPermissionChanged(key) ? "bg-violet-100" : ""}`}>
+                            {individualLocked ? pill(userEffectiveBase(key), userEffectiveBase(key) ? "ล็อกเปิด" : "ล็อกปิด", true) : <span className={`relative inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${override === true ? "bg-emerald-50 text-emerald-800" : override === false ? "bg-rose-50 text-rose-800" : "bg-slate-100 text-slate-600"} ${editingPermissions && userEditable ? "ring-1 ring-violet-300" : ""}`}><span aria-hidden="true">●</span>{override === true ? "Allow" : override === false ? "Deny" : "Inherit Role"}{editingPermissions && userEditable ? <><span aria-hidden="true">⌄</span><select aria-label={permission.label + " · " + selectedUser?.displayName} disabled={busyPermissions} value={userChoice} onChange={event => changeUserPermission(key,event.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0"><option value="inherit">Inherit Role</option><option value="allow">Allow</option><option value="deny">Deny</option></select></> : null}</span>}
+                          </td>
+                          <td className="border-b border-r border-slate-200 p-2 text-center">{pill(effective)}<span className="mt-1 block text-[10px] text-slate-500">{individualLocked ? "ระบบกำหนด" : typeof override === "boolean" ? "เฉพาะ User" : "ตาม Role"}</span></td>
+                        </>}
+                      </tr>;
+                    }) : null}
+                  </React.Fragment>;
+                })}
+                {!filteredCategoryEntries.length ? <tr><td colSpan={permissionMode === "role" ? sortedRoles.length + 2 : 5} className="p-10 text-center text-sm text-slate-500">ไม่พบสิทธิ์ที่ตรงกับตัวกรอง</td></tr> : null}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-2 text-xs text-slate-500"><span>ตรงตัวกรอง {filteredCategoryEntries.reduce((sum, entry) => sum + entry.permissions.length, 0)} จาก {PERMISSION_DEFINITIONS.length} รายการ</span><span>สิทธิ์ที่ล็อกไม่สามารถแก้ไขได้ · สิทธิ์รายบุคคลมีผลเมื่อโหลดข้อมูลสิทธิ์ใหม่</span></div>
+      </section>
 
-        <div className="mt-4 space-y-4">
-          {filteredCategoryEntries.map(({ category, permissions, totalCount, enabledCount }) => {
-            const expanded = Boolean(expandedCategories[category]);
-            return (
-              <section key={category} className="overflow-hidden rounded-[22px] border border-slate-200 bg-white">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedCategories((current) => ({
-                      ...current,
-                      [category]: !expanded,
-                    }))
-                  }
-                  className="flex w-full items-center justify-between gap-4 bg-slate-50/70 px-5 py-4 text-left transition hover:bg-slate-50"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium text-slate-600">
-                      {expanded ? "⌄" : "›"}
-                    </span>
-                    <span className="text-xl font-semibold text-violet-700">{category}</span>
-                    <span className="text-sm font-normal text-slate-500">
-                      ({categoryMeta[category].thai})
-                    </span>
-                  </div>
-                  <div className="rounded-full border border-violet-100 bg-violet-50 px-3 py-1 text-xs font-medium text-violet-700">
-                    {totalCount} สิทธิ์
-                  </div>
-                </button>
-
-                {expanded ? (
-                  <div className="space-y-3 px-4 py-4">
-                    {permissions.map((permission) => {
-                      const checked = Boolean(selectedPermissions[permission.key]);
-                      const locked = selectedRole ? isPermissionLocked(selectedRole.name, permission.key) : false;
-                      const thaiDescription =
-                        PERMISSION_THAI_HELP[permission.key] || permission.description;
-                      const toggleTooltip = locked
-                        ? "สิทธิ์นี้ถูกล็อกเพื่อความปลอดภัยของผู้ดูแลระบบ"
-                        : checked
-                          ? `สิทธิ์นี้เปิดใช้งานอยู่ คลิกเพื่อปิดสิทธิ์ ${permission.label}`
-                          : `สิทธิ์นี้ยังไม่เปิด คลิกเพื่อเปิดสิทธิ์ ${permission.label}`;
-
-                      return (
-                        <div
-                          key={permission.key}
-                          className="grid gap-3 rounded-[18px] border border-slate-100 bg-white px-4 py-3 lg:grid-cols-[minmax(220px,1fr)_minmax(340px,1.6fr)_150px_84px] lg:items-center"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <div className="truncate text-base font-medium text-slate-900">
-                              {permission.label}
-                            </div>
-                            <PermissionThaiTooltip
-                              label={permission.label}
-                              description={thaiDescription}
-                            />
-                          </div>
-
-                          <div className="text-sm font-normal leading-6 text-slate-500">
-                            {thaiDescription}
-                          </div>
-
-                          <div className="flex justify-start lg:justify-center">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                                checked
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-rose-50 text-rose-600"
-                              }`}
-                            >
-                              {checked ? "เปิดใช้งาน" : "ยังไม่เปิดใช้งาน"}
-                            </span>
-                          </div>
-
-                          <label
-                            title={toggleTooltip}
-                            className={`group relative inline-flex items-center justify-end ${
-                              locked || saving ? "cursor-not-allowed" : "cursor-pointer"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={saving || locked}
-                              onChange={(event) => selectedRole && changePermission(selectedRole.name, permission, event.target.checked)}
-                              className="peer sr-only"
-                            />
-                            <span
-                              className={`relative h-7 w-12 rounded-full border transition ${
-                                checked
-                                  ? "border-violet-500 bg-violet-600"
-                                  : "border-slate-200 bg-slate-200"
-                              } ${saving || locked ? "opacity-60" : ""}`}
-                            >
-                              <span
-                                className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition ${
-                                  checked ? "left-6" : "left-1"
-                                }`}
-                              />
-                            </span>
-                            <span className="pointer-events-none absolute right-0 top-full z-[60] mt-2 hidden w-64 rounded-xl bg-slate-950 px-3 py-2.5 text-left text-xs font-normal leading-5 text-white shadow-[0_16px_38px_rgba(15,23,42,0.30)] group-hover:block">
-                              {toggleTooltip}
-                              <span className="absolute -top-1.5 right-5 h-3 w-3 rotate-45 bg-slate-950" />
-                            </span>
-                          </label>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </section>
-            );
-          })}
-
-          {!filteredCategoryEntries.length ? (
-            <div className="rounded-[20px] border border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center text-sm font-medium text-slate-500">
-              ไม่พบสิทธิ์ที่ค้นหา
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="sticky bottom-3 z-30 mt-4 flex flex-col gap-3 rounded-[20px] border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_18px_50px_rgba(15,23,42,0.16)] backdrop-blur md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-violet-50 text-lg text-violet-700">
-            ◌
-          </span>
-          <div>
-            <div className={`text-base font-medium ${totalDirtyCount ? "text-violet-700" : "text-emerald-700"}`}>
-              {totalDirtyCount
-                ? `มีการเปลี่ยนแปลงสิทธิ์ ${totalDirtyCount} รายการ`
-                : "บันทึกสิทธิ์เป็นข้อมูลล่าสุดแล้ว"}
-            </div>
-            <div className="mt-0.5 text-sm font-normal text-slate-500">
-              การเปิดหรือปิดสิทธิ์จะมีผลเมื่อกดบันทึกการเปลี่ยนแปลง
-            </div>
-          </div>
-        </div>
-
-        <div className="flex gap-3">
-          <button
-            type="button"
-            disabled={saving || totalDirtyCount === 0}
-            onClick={resetPermissionChanges}
-            className="rounded-xl border border-violet-200 bg-white px-5 py-2.5 text-sm font-medium text-violet-700 transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            รีเซ็ตการเปลี่ยนแปลง
-          </button>
-          <button
-            type="button"
-            disabled={saving || totalDirtyCount === 0}
-            onClick={() => {
-              setPermissionToast("กำลังบันทึกการเปลี่ยนแปลงสิทธิ์...");
-              void onSavePermissions();
-            }}
-            className="rounded-xl bg-gradient-to-r from-violet-700 to-fuchsia-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300"
-          >
-            {saving ? "Saving..." : "บันทึกการเปลี่ยนแปลง"}
-          </button>
+      <div className="sticky bottom-2 z-30 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+        <div><div className="text-sm font-semibold text-slate-900">{dirtyCount ? `มีการเปลี่ยนแปลง ${dirtyCount} รายการ` : editingPermissions ? "Edit Mode · ยังไม่มีการเปลี่ยนแปลง" : "View Mode · ล็อกการแก้ไข"}</div><div className="text-xs text-slate-500">การเปลี่ยนสิทธิ์มีผลเมื่อบันทึกสำเร็จ ไม่เปลี่ยน Role ของผู้ใช้</div></div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!editingPermissions ? <button type="button" disabled={busyPermissions || (permissionMode === "user" && !userEditable)} onClick={() => { setShowCreateRole(false); setEditingRoleName(""); setShowRoleDetails(false); setUserMenuOpen(false); setEditingPermissions(true); }} className="rounded-xl bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">Edit Permissions</button> : <>
+            <button type="button" disabled={busyPermissions} onClick={resetPermissionChanges} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium disabled:opacity-40">Cancel</button>
+            <button type="button" disabled={busyPermissions || !dirtyCount} onClick={() => void saveChanges()} className="rounded-xl bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{saving || userSaving ? "Saving..." : "Save Changes"}</button>
+          </>}
         </div>
       </div>
 

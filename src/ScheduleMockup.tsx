@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
-import { createDisplayedScheduleWorkbook, displayedScheduleExportFileName } from "./scheduleExport";
+import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
+import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
+import "./schWorkspaceV1.css";
+import { readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
 import {
   fetchScheduleMonths,
   findScheduleEntryForUser,
@@ -255,6 +258,7 @@ function extractCellAppearance(ws: any, address: string) {
   const cell = ws?.[address];
   const fill =
     normalizeExcelHex(cell?.s?.fill?.fgColor?.rgb) ||
+    normalizeExcelHex(cell?.s?.fgColor?.rgb) ||
     normalizeExcelHex(cell?.s?.fill?.bgColor?.rgb);
   const fontColor = normalizeExcelHex(cell?.s?.font?.color?.rgb);
   return { fill, fontColor };
@@ -520,7 +524,7 @@ function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
   return /^Nickname$/i.test(nick) || /^Name\s+Chat[- ]?Non\s*Voice$/i.test(name);
 }
 
-function parseSheetCandidate(workbook: any, sheetName: string, fileName: string): ParsedCandidate | null {
+function parseSheetCandidate(workbook: any, sheetName: string, fileName: string, sourceColors?: Map<string,ScheduleColors>): ParsedCandidate | null {
   const ws = workbook.Sheets[sheetName];
   if (!ws) return null;
   const rows = XLSX.utils.sheet_to_json<any[]>(ws, { header: 1, raw: true, defval: "" });
@@ -644,6 +648,9 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string)
       const parsed = parseShiftValueWithNote(row?.[col], note);
       const excelOtText = extractOtText(note);
       const appearance = extractCellAppearance(ws, address);
+      const xmlColors = sourceColors?.get(address);
+      if (xmlColors?.fill) appearance.fill = xmlColors.fill;
+      if (xmlColors?.font) appearance.fontColor = xmlColors.font;
       const forcedWfhDate =
         isScheduleWeekend(monthKey, day) ||
         holidayDays.has(day) ||
@@ -664,6 +671,7 @@ function parseSheetCandidate(workbook: any, sheetName: string, fileName: string)
         status: parsed.status,
         otText: excelOtText,
         note,
+        sourceAddress: address,
         sourceFill: appearance.fill,
         sourceFontColor: appearance.fontColor,
         workMode,
@@ -839,7 +847,7 @@ function isWorkingEntry(entry: ShiftScheduleEntry | null) {
 
 function workModeLabel(entry: ShiftScheduleEntry | null) {
   if (!isWorkingEntry(entry)) return "";
-  const mode = isWfhEntry(entry) ? "WFH" : "Workspace";
+  const mode = isWfhEntry(entry) ? "WFH" : "Office";
   if (isOtExtraEntry(entry)) return `${mode}, OT Extra`;
   return entry?.otText ? `${mode}, OT` : mode;
 }
@@ -857,12 +865,13 @@ function entryTone(entry: ShiftScheduleEntry | null) {
   return "border-slate-200 bg-white text-slate-800";
 }
 
+function liveColors(entry: ShiftScheduleEntry) {
+  return scheduleColors(entry,isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",isScheduleChangedEntry(entry),isOtExtraEntry(entry));
+}
 function entryStyle(entry: ShiftScheduleEntry | null): React.CSSProperties | undefined {
-  if (!entry || !isWorkingEntry(entry) || isOtExtraEntry(entry) || isWfhEntry(entry) || isScheduleChangedEntry(entry) || !entry.sourceFill) return undefined;
-  return {
-    backgroundColor: entry.sourceFill,
-    color: entry.sourceFontColor || undefined,
-  };
+  if (!entry) return undefined;
+  const color = liveColors(entry);
+  return {backgroundColor:color.fill,color:color.font};
 }
 
 function formatOtLabel(value: string) {
@@ -993,7 +1002,7 @@ export function ScheduleSidebarCard({
 
   const summary = entry
     ? isWorkingEntry(entry)
-      ? `วันนี้ · ${scheduleCellLabel(entry)}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""} · ${isWfhEntry(entry) ? "WFH" : "Workspace"}`
+      ? `วันนี้ · ${scheduleCellLabel(entry)}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""} · ${isWfhEntry(entry) ? "WFH" : "Office"}`
       : `วันนี้ · ${entry.status || entry.shiftCode || "—"}${scheduleOtLabel(entry) ? ` · ${scheduleOtLabel(entry)}` : ""}`
     : month
       ? "วันนี้ · ไม่พบชื่อใน SCH"
@@ -1020,9 +1029,12 @@ export function ScheduleSidebarCard({
   );
 }
 
-export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
+export function ScheduleMockup({ currentUser, canManagePermission = true }: { currentUser: ScheduleUser; canManagePermission?: boolean }) {
   const today = useMemo(() => bangkokToday(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const templateInputRef = useRef<HTMLInputElement>(null);
+  const sourceFileRef = useRef<{name:string;bytes:ArrayBuffer}|null>(null);
+  const [exporting,setExporting] = useState(false);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const scrollSyncRef = useRef<"top" | "table" | null>(null);
@@ -1030,6 +1042,10 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   const [selectedMonthKey, setSelectedMonthKey] = useState(today.monthKey);
   const [month, setMonth] = useState<ShiftScheduleMonth | null>(null);
   const [loading, setLoading] = useState(true);
+  const [scheduleSearch, setScheduleSearch] = useState("");
+  const [scheduleTeam, setScheduleTeam] = useState("");
+  const [scheduleCompact, setScheduleCompact] = useState(false);
+  const [jumpToday, setJumpToday] = useState(false);
   const [message, setMessage] = useState("");
   const [candidates, setCandidates] = useState<ParsedCandidate[]>([]);
   const [candidateMonthKey, setCandidateMonthKey] = useState("ALL");
@@ -1042,26 +1058,74 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   const [editNote, setEditNote] = useState("");
   const [editWfh, setEditWfh] = useState(false);
   const [editWfhTouched, setEditWfhTouched] = useState(false);
-  const canManage = canManageSchedule(currentUser.role);
+  const canManage = canManageSchedule(currentUser.role) && canManagePermission;
 
-  const exportCurrentSchedule = () => {
-    if (!canManage || !month?.entries.length) return;
+  const exportCurrentSchedule = async (template?: {name:string;bytes:ArrayBuffer}) => {
+    if (!canManage || !month?.entries.length || exporting) return;
+    setExporting(true);
     try {
-      // Use the exact live SCH display rules, not excel* upload baselines:
-      // derived weekend/holiday WFH, processed shift times, OT and saved edits.
-      const workbook = createDisplayedScheduleWorkbook(month, {
-        shift: (entry) => scheduleCellLabel(entry),
-        workMode: (entry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Workspace") : "",
-        ot: (entry) => scheduleOtLabel(entry),
-      });
-      XLSX.writeFile(workbook, displayedScheduleExportFileName(month), {
-        bookType: "xlsx", compression: true,
-      });
-      setMessage(`Export ตาราง SCH หลังนำเข้าและแก้ไขล่าสุดของ ${formatMonthLabel(month.monthKey)} แล้ว`);
+      const display = {
+        shift: (entry: ShiftScheduleEntry) => scheduleCellLabel(entry),
+        workMode: (entry: ShiftScheduleEntry) => isWorkingEntry(entry) ? (isWfhEntry(entry) ? "WFH" : "Office") : "",
+        ot: (entry: ShiftScheduleEntry) => scheduleOtLabel(entry),
+        colors: liveColors,
+      };
+      const source = template || (sourceFileRef.current?.name === month.sourceFileName ? sourceFileRef.current : null);
+      if (source) {
+        const workbook = XLSX.read(source.bytes,{type:"array",cellDates:false,cellStyles:true});
+        const sourceColors = await readScheduleSourceColors(source.bytes);
+        const candidate = parseSheetCandidate(workbook,month.sheetName,source.name,sourceColors.get(month.sheetName));
+        if (!candidate || candidate.month.monthKey !== month.monthKey) throw Error("ไฟล์หรือ Sheet ไม่ตรงกับเดือนที่เลือก");
+        const identity = (entry:ShiftScheduleEntry) => (entry.employeeId.trim().toLowerCase() || normalizeScheduleName(entry.agentName))+"|"+entry.date;
+        const original = new Map(candidate.month.entries.map(entry=>[identity(entry),entry]));
+        const ws = workbook.Sheets[month.sheetName];
+        if (original.size !== month.entries.length || month.entries.some(entry=>!original.has(identity(entry)))) throw Error("รายชื่อหรือวันที่ในไฟล์ไม่ตรงกับ SCH");
+        const exemplar = candidate.month.entries.find(e=>e.shiftStart && typeof ws[e.sourceAddress || ""]?.v === "number");
+        const sample = exemplar && ws[exemplar.sourceAddress || ""]?.v;
+        const updates:TemplateCellUpdate[] = [];
+        const rows = [["Employee ID","Full Name","Date","Current Shift","Work Mode","OT","Current Note"]];
+        for (const entry of month.entries) {
+          const before = original.get(identity(entry))!;
+          const address = before.sourceAddress!;
+          const label = display.shift(entry), prior = scheduleCellLabel(before);
+          const mode = display.workMode(entry);
+          const originalMode = isWorkingEntry(before) ? (isWfhEntry(before) ? "WFH" : "Office") : "";
+          const update:TemplateCellUpdate = {address};
+          if (label !== prior) {
+            const base = entryBaseShift(entry);
+            const raw = ws[address]?.v;
+            const matching = candidate.month.entries.find(e=>scheduleCellLabel(e)===label && ws[e.sourceAddress || ""]?.v != null);
+            if (matching) update.value=ws[matching.sourceAddress!].v;
+            else if (!base) update.value=label==="—" ? "" : label;
+            else if (addMinutes(base.shiftStart,9*60)===base.shiftEnd) {
+              const [h,m]=base.shiftStart.split(":").map(Number);
+              const format = typeof raw==="number" ? raw : sample;
+              update.value=typeof format==="number" ? (format<1 ? (h*60+m)/1440 : h+m/100) : h+":"+String(m).padStart(2,"0");
+            } else update.value=label;
+          }
+          if (label !== prior || mode !== originalMode || entry.manualOtEdited || entry.manualNoteText) update.colors=liveColors(entry);
+          if (update.value!==undefined || update.colors) updates.push(update);
+          rows.push([entry.employeeId,entry.agentName,entry.date,label,mode,display.ot(entry),entry.note || ""]);
+        }
+        const details=XLSX.utils.aoa_to_sheet(rows);
+        details["!cols"]=[{wch:15},{wch:30},{wch:14},{wch:18},{wch:13},{wch:24},{wch:65}];
+        const bytes=await templateScheduleBytes(source.bytes,month.sheetName,updates,details);
+        sourceFileRef.current=source;
+        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
+        setMessage("Export โดยใช้ตำแหน่งและรูปแบบไฟล์ต้นฉบับ พร้อมข้อมูลกะปัจจุบันแล้ว");
+      } else {
+        const workbook=createDisplayedScheduleWorkbook(month, {
+          shift: (entry) => scheduleCellLabel(entry),
+          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors,
+        });
+        const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
+        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
+        setMessage("Export ตารางล่าสุดพร้อมสีแล้ว · หากต้องการตำแหน่ง/สูตรตรงต้นฉบับ ให้เลือก Export ตามไฟล์ต้นฉบับ");
+      }
     } catch (error) {
-      console.error("Export current SCH schedule failed", error);
-      setMessage("Export ตารางกะไม่สำเร็จ กรุณาลองใหม่");
-    }
+      console.error("Export current SCH schedule failed",error);
+      setMessage("Export ไม่สำเร็จ: "+(error instanceof Error ? error.message : "กรุณาลองใหม่"));
+    } finally {setExporting(false);}
   };
 
   const candidateMonthKeys = useMemo(
@@ -1164,6 +1228,11 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
     return [...groups.entries()];
   }, [people]);
 
+  const visiblePeopleBySection = useMemo(() => {
+    const query = scheduleSearch.trim().toLowerCase();
+    return peopleBySection.filter(([section]) => !scheduleTeam || section === scheduleTeam).map(([section, list]) => [section, list.filter(person => !query || [person.employeeId, person.agentName, person.nickname].join(" ").toLowerCase().includes(query))] as const).filter(([,list]) => list.length);
+  }, [peopleBySection, scheduleSearch, scheduleTeam]);
+  const visiblePersonCount = visiblePeopleBySection.reduce((sum, [,list]) => sum + list.length, 0);
   const entriesByPersonDate = useMemo(() => {
     const map = new Map<string, ShiftScheduleEntry>();
     month?.entries.forEach((entry) => map.set(`${normalizeScheduleName(entry.agentName)}|${entry.date}`, entry));
@@ -1211,17 +1280,26 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
     });
   };
 
+  useEffect(() => {
+    if (!jumpToday || selectedMonthKey !== today.monthKey || loading || month?.monthKey !== today.monthKey) return;
+    tableScrollRef.current?.scrollTo({left: (today.day - 1) * 92, behavior: "smooth"});
+    setJumpToday(false);
+  }, [jumpToday, selectedMonthKey, today.monthKey, today.day, loading, month]);
+
   const handleFile = async (file: File) => {
+    if (!canManage) return;
     setMessage("");
     try {
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: "array", cellDates: false, cellStyles: true });
+      const sourceColors = await readScheduleSourceColors(buffer).catch(()=>new Map<string,Map<string,ScheduleColors>>());
+      sourceFileRef.current = /\.xlsx$/i.test(file.name) ? {name:file.name,bytes:buffer} : null;
       const sheetVisibility = new Map<string, number>(
         (workbook.Workbook?.Sheets || []).map((sheet: any) => [String(sheet?.name || ""), Number(sheet?.Hidden || 0)])
       );
       const next = workbook.SheetNames
         .map((name) => {
-          const candidate = parseSheetCandidate(workbook, name, file.name);
+          const candidate = parseSheetCandidate(workbook, name, file.name, sourceColors.get(name));
           if (!candidate) return null;
           return { ...candidate, isHidden: (sheetVisibility.get(name) || 0) > 0 };
         })
@@ -1282,7 +1360,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   const importSelected = async () => {
-    if (!selectedCandidates.length) return;
+    if (!canManage || !selectedCandidates.length) return;
     setImporting(true);
     setMessage("");
     try {
@@ -1334,7 +1412,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   const saveEdit = async () => {
-    if (!month || !editEntry) return;
+    if (!canManage || !month || !editEntry) return;
     const parsed = parseEditedShift(editShift);
     const excelBase = entryExcelBaseShift(editEntry);
     const baselineShiftCode = excelBase?.shiftCode || editEntry.excelShiftCode || editEntry.shiftCode;
@@ -1419,17 +1497,18 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f6f7fb] pb-10 font-['Kanit']">
+    <div className="sch-v1 min-h-screen bg-[#f6f7fb] pb-10" style={{fontFamily:"var(--qa-web-font)"}}>
       <PageHero
         eyebrow="SHIFT SCHEDULE"
         title="SCH"
         subtitle="อัปโหลดตารางกะรายเดือน ดูกะวันนี้ และแก้ไขกะ/OT ได้ใน QA Dashboard"
         workspaceTitle="Shift Schedule"
         workspaceSubtitle="Monthly schedule · Shift · OT"
+        className="sch-v1-hero"
       />
 
       <div className="mx-auto max-w-[1720px] space-y-5 px-5 py-6 lg:px-8">
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.35fr]">
+        <div className="sch-v1-overview grid gap-4">
           <section className="rounded-[22px] border border-violet-200 bg-white p-5 shadow-sm">
             <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-600">Today</div>
             <div className="mt-2 text-xl font-bold text-slate-950">{currentUser.agentName || currentUser.displayName}</div>
@@ -1444,14 +1523,16 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                 </span>
               ) : null}
               {isWorkingEntry(todayEntry) ? (
-                <span className="ml-2 text-xs font-semibold opacity-80">· {isWfhEntry(todayEntry) ? "WFH" : "Workspace"}</span>
+                <span className="ml-2 text-xs font-semibold opacity-80">· {isWfhEntry(todayEntry) ? "WFH" : "Office"}</span>
               ) : null}
             </div>
             {todayEntry?.note ? <div className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-500">{todayEntry.note}</div> : null}
             {selectedMonthKey !== today.monthKey ? <div className="mt-3 text-xs text-slate-400">การ์ด Today จะแสดงเมื่อเลือกเดือนปัจจุบัน</div> : null}
           </section>
 
-          <section className="rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
+          <section className="sch-v1-stat rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm"><div className="sch-v1-label">พนักงานในตาราง</div><div className="sch-v1-count">{month ? people.length : "—"}</div><div className="sch-v1-caption">{peopleBySection.map(([section]) => section).join(" · ") || "ยังไม่มีข้อมูล"}</div></section>
+          <section className="sch-v1-stat rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm"><div className="sch-v1-label">Headcount · วันนี้</div><div className="sch-v1-count">{month && selectedMonthKey === today.monthKey ? (workingEntriesByDate.get(today.date) || []).length : "—"}</div><div className="sch-v1-caption">{selectedMonthKey === today.monthKey ? peopleBySection.map(([section,list]) => `${section}: ${(workingEntriesByDate.get(today.date) || []).filter(entry => list.some(person => normalizeScheduleName(person.agentName) === normalizeScheduleName(entry.agentName))).length}`).join(" · ") : "เลือกเดือนปัจจุบันเพื่อดูจำนวนวันนี้"}</div></section>
+          <section className="sch-v1-upload rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="text-base font-bold text-slate-950">นำเข้าตารางกะจาก Excel</div>
@@ -1559,7 +1640,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
           </section>
         </div>
 
-        <section className="overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
+        <section className="sch-v1-panel overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <div className="text-base font-bold text-slate-950">Monthly Schedule</div>
@@ -1569,13 +1650,18 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
               {canManage && month?.entries.length ? (
                 <button
                   type="button"
-                  onClick={exportCurrentSchedule}
-                  title="ดาวน์โหลดตาราง SCH ที่แสดงหลังนำเข้า พร้อม WFH/Workspace, กะ, OT, วันลา และการแก้ไขล่าสุด โดยใช้รูปแบบ Excel เดิม"
+                  onClick={() => void exportCurrentSchedule()}
+                  disabled={exporting}
+                  title="Export ตารางล่าสุดพร้อมสี; เลือกไฟล์ต้นฉบับหากต้องการตำแหน่งและสูตรเดิม"
                   className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
                 >
-                  Export SCH Excel
+                  {exporting ? "กำลัง Export..." : "Export SCH Excel"}
                 </button>
               ) : null}
+            {canManage && month?.entries.length ? <>
+              <input ref={templateInputRef} type="file" accept=".xlsx" className="hidden" onChange={async event=>{const file=event.target.files?.[0];event.target.value="";if(file) {try {await exportCurrentSchedule({name:file.name,bytes:await file.arrayBuffer()});} catch {setMessage("อ่านไฟล์ต้นฉบับไม่สำเร็จ");}}}} />
+              <button type="button" disabled={exporting} onClick={()=>templateInputRef.current?.click()} className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700">Export ตามไฟล์ต้นฉบับ</button>
+            </> : null}
             <select value={selectedMonthKey} onChange={(event) => setSelectedMonthKey(event.target.value)} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
               {[...new Set([today.monthKey, ...months.map((item) => item.monthKey)])].sort((a, b) => b.localeCompare(a)).map((key) => (
                 <option key={key} value={key}>{formatMonthLabel(key)}</option>
@@ -1584,6 +1670,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
             </div>
           </div>
 
+          {month ? <><div className="sch-v1-toolbar"><div className="sch-v1-tools"><input aria-label="ค้นหาพนักงาน" placeholder="ค้นหาชื่อ, รหัส หรือชื่อเล่น" value={scheduleSearch} onChange={event => setScheduleSearch(event.target.value)} /><select aria-label="กลุ่มพนักงาน" value={scheduleTeam} onChange={event => setScheduleTeam(event.target.value)}><option value="">ทุกกลุ่ม</option>{peopleBySection.map(([section]) => <option key={section}>{section}</option>)}</select><button type="button" onClick={() => {setScheduleSearch("");setScheduleTeam("");}}>ล้างตัวกรอง</button></div><div className="sch-v1-tools"><button type="button" aria-label="สัปดาห์ก่อน" onClick={() => tableScrollRef.current?.scrollBy({left:-7*92,behavior:"smooth"})}>‹</button><button type="button" onClick={() => {setSelectedMonthKey(today.monthKey);setJumpToday(true);}}>วันนี้</button><button type="button" aria-label="สัปดาห์ถัดไป" onClick={() => tableScrollRef.current?.scrollBy({left:7*92,behavior:"smooth"})}>›</button><button type="button" aria-pressed={scheduleCompact} onClick={() => setScheduleCompact(value => !value)}>{scheduleCompact ? "มุมมองปกติ" : "มุมมองกระชับ"}</button></div></div><div className="sch-v1-legend">{[["Office","#FFFFFF"],["WFH","#FFC7CE"],["OFF","#C6EFCE"],["Leave","#FFFF00"],["AB","#FF0000"],["แก้ไขกะ","#FED7AA"],["OT Extra","#E0F2FE"]].map(([label,color]) => <span key={label}><i style={{backgroundColor:color}} />{label}</span>)}<small>สีรายช่องตามต้นฉบับ · Headcount รวมทุกกลุ่ม</small></div></> : null}
           {loading ? (
             <div className="p-10 text-center text-sm text-slate-500">กำลังโหลดตาราง...</div>
           ) : !month ? (
@@ -1604,9 +1691,9 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
               <div
                 ref={tableScrollRef}
                 onScroll={() => syncHorizontalScroll("table")}
-                className="max-h-[68vh] overflow-auto"
+                className={`sch-v1-tablewrap max-h-[68vh] overflow-auto ${scheduleCompact ? "sch-v1-compact" : ""}`}
               >
-                <table className="min-w-max border-collapse text-xs" style={{ minWidth: scheduleTableMinWidth }}>
+                <table className="sch-v1-table min-w-max border-collapse text-xs" style={{ minWidth: scheduleTableMinWidth }}>
                   <thead className="sticky top-0 z-20">
                     <tr>
                       <th
@@ -1623,8 +1710,8 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                       </th>
                       <th
                         colSpan={EMPLOYEE_SUMMARY_COLUMNS.length}
-                        className="border-b border-slate-700 bg-slate-950"
-                      />
+                        className="border-b border-slate-700 bg-slate-950 text-white text-[10px]"
+                      >MONTHLY SUMMARY</th>
                     </tr>
                     <tr>
                       {Array.from({ length: daysInMonth }, (_, index) => {
@@ -1693,14 +1780,14 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                       })}
                     </tr>
                   </thead>
-                  {peopleBySection.map(([section, sectionPeople]) => (
+                  {visiblePeopleBySection.map(([section, sectionPeople]) => (
                     <tbody key={section}>
                       <tr>
                         <td
                           colSpan={daysInMonth + 1 + EMPLOYEE_SUMMARY_COLUMNS.length}
                           className="border-b border-violet-300 bg-violet-100 px-3 py-2 text-left text-[11px] font-black uppercase tracking-[0.08em] text-violet-900"
                         >
-                          {section}
+                          {section} · {sectionPeople.length}
                         </td>
                       </tr>
                       {sectionPeople.map((person, personIndex) => (
@@ -1731,7 +1818,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                                   {isWorkingEntry(entry) ? (
                                     <span className="absolute right-1.5 top-1 whitespace-nowrap text-[8px] font-black tracking-wide">
                                       <span className={isWfhEntry(entry) ? "text-pink-700" : "text-slate-500"}>
-                                        {isWfhEntry(entry) ? "WFH" : "Workspace"}
+                                        {isWfhEntry(entry) ? "WFH" : "Office"}
                                       </span>
                                     </span>
                                   ) : null}
@@ -1828,6 +1915,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
 
           {month ? (
             <>
+              <div className="sch-v1-footer">แสดง {visiblePersonCount} / {people.length} คน · Headcount รวมทุกกลุ่ม ไม่เปลี่ยนตามตัวกรอง{visiblePersonCount === 0 ? " · ไม่พบพนักงานตามตัวกรอง" : ""}</div>
               <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
                 <div className="text-[11px] font-bold text-slate-700">Note · Summary Abbreviations</div>
                 <div className="mt-2 grid gap-x-5 gap-y-1.5 text-[10px] leading-5 text-slate-600 sm:grid-cols-2 xl:grid-cols-3">
@@ -1855,7 +1943,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-950/45 p-4" onMouseDown={(event) => {
           if (event.target === event.currentTarget) setEditEntry(null);
         }}>
-          <div className="w-full max-w-lg rounded-[24px] border border-white/60 bg-white p-5 shadow-2xl">
+          <div className="sch-v1-dialog w-full max-w-lg rounded-[24px] border border-white/60 bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-lg font-bold text-slate-950">แก้ไข SCH</div>
@@ -1890,7 +1978,7 @@ export function ScheduleMockup({ currentUser }: { currentUser: ScheduleUser }) {
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-pink-200 bg-pink-50 px-3 py-3">
                   <span>
                     <span className="block text-xs font-bold text-pink-900">WFH</span>
-                    <span className="block text-[10px] text-pink-700">ติ๊กเพื่อกำหนดกะนี้เป็น Work From Home และใช้พื้นหลังสีชมพู</span>
+                    <span className="block text-[10px] text-pink-700">ติ๊กเพื่อกำหนดเป็น Work From Home (WFH) · ไม่ติ๊กเป็น Office ในวันที่ไม่บังคับ WFH</span>
                   </span>
                   <input
                     type="checkbox"

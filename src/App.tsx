@@ -1,4 +1,7 @@
 import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
+import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
+import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
+import { fetchIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
 import { InkLoginArtwork } from './lineDrawing/InkLogin';
@@ -138,6 +141,13 @@ type RolePermissionKey =
   | "exportTrainingAttendance"
   | "viewUsageLog"
   | "exportPdf"
+  | "generateAllCasePdf"
+  | "viewReportCenter"
+  | "viewQaSlides"
+  | "viewSchedule"
+  | "manageSchedule"
+  | "viewQaSparks"
+  | "downloadCaseAudio"
   | "exportAppealRawdata"
   | "viewUserDirectory"
   | "viewAllTeams"
@@ -150,8 +160,12 @@ type RolePermissionKey =
   | "manageMaintenance"
   | "useTeamChat";
 
+// bulk-case-pdf-permission-v1 — declared in source to keep build/runtime keys aligned.
 type RolePermissions = Record<RolePermissionKey, boolean>;
-type RolePermissionMap = Record<string, RolePermissions>;
+// The current user override is not a Role, is never persisted in role settings,
+// and cannot collide with a custom role name.
+const INDIVIDUAL_PERMISSION_CONTEXT = Symbol("individualPermissionContext");
+type RolePermissionMap = Record<string, RolePermissions> & { [INDIVIDUAL_PERMISSION_CONTEXT]?: IndividualPermissionSnapshot };
 
 type UserAccount = {
   username: string;
@@ -1093,6 +1107,8 @@ const PERMISSION_KEYS: RolePermissionKey[] = [
   "exportTrainingAttendance",
   "viewUsageLog",
   "exportPdf",
+  "generateAllCasePdf",
+  ...WORKSPACE_PERMISSION_KEYS as RolePermissionKey[],
   "exportAppealRawdata",
   "viewUserDirectory",
   "viewAllTeams",
@@ -1111,6 +1127,7 @@ const DEFAULT_TEAM_ASSIGNMENTS: Record<string, { teamLead: string; teamName: str
 
 const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
   "Admin Live Chat": {
+    ...defaultWorkspacePermissions("Admin Live Chat"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -1137,6 +1154,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -1150,6 +1168,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   "Virtual Rider": {
+    ...defaultWorkspacePermissions("Virtual Rider"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: false,
@@ -1176,6 +1195,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: false,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: false,
@@ -1189,6 +1209,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Senior: {
+    ...defaultWorkspacePermissions("Senior"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -1215,6 +1236,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: false,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: false,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -1228,6 +1250,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     useTeamChat: true,
   },
   Supervisor: {
+    ...defaultWorkspacePermissions("Supervisor"),
     viewDashboard: true,
     viewAgentsInOverview: false,
     viewAllAgents: true,
@@ -1254,6 +1277,7 @@ const ROLE_PERMISSION_DEFAULTS: Record<string, RolePermissions> = {
     exportTrainingAttendance: true,
     viewUsageLog: false,
     exportPdf: true,
+    generateAllCasePdf: false,
     exportAppealRawdata: true,
     viewUserDirectory: false,
     viewAllTeams: true,
@@ -1277,6 +1301,7 @@ function getDefaultRolePermissions(role: UserRole): RolePermissions {
   return {
     ...ROLE_PERMISSION_DEFAULTS["Admin Live Chat"],
     ...(ROLE_PERMISSION_DEFAULTS[normalizedRole] || {}),
+    ...defaultWorkspacePermissions(normalizedRole),
     // SKY CC is a separate head-office role, not a QA evaluation target.
     ...(normalizedRole === "SKY CC" ? { qaEvaluationTarget: false } : {}),
   };
@@ -1354,12 +1379,16 @@ function hasRolePermission(user: CurrentUser | null, permissions: RolePermission
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
 
+  const withIndividual = (roleValue: boolean) => effectiveIndividualPermission(user, permissions[INDIVIDUAL_PERMISSION_CONTEXT], key, roleValue);
+  // Explicit workspace settings also apply to the system owner; role eligibility cannot be widened.
+  if (WORKSPACE_PERMISSION_KEYS.includes(key)) return withIndividual(effectiveWorkspacePermission(user.role, key, permissions[user.role]));
+  if (key === "generateAllCasePdf" || key === "exportAppealRawdata") return withIndividual(Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]));
   if (key === "viewAllAgents" || key === "viewAgentsInOverview") {
     return roleHasAllAgentScope(user.role);
   }
 
-  if (user.role === "Quality Assurance" && (displayName === "songpon phothong" || username === "songpon")) return true;
-  return Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]);
+  if (user.role === "Quality Assurance" && (displayName === "songpon phothong" || username === "songpon")) return withIndividual(true);
+  return withIndividual(Boolean((permissions[user.role] || getDefaultRolePermissions(user.role))[key]));
 }
 
 function isUserRole(value: unknown): value is UserRole {
@@ -4006,6 +4035,8 @@ export default function App() {
   const [profileOverrides, setProfileOverrides] = useState<Record<string, UserProfileSnapshot>>({});
   const [rolePermissions, setRolePermissions] = useState<RolePermissionMap>(() => buildRolePermissionOverrides([]));
   const [accessRulesReady, setAccessRulesReady] = useState(false);
+  const [individualPermissionError, setIndividualPermissionError] = useState("");
+  const [individualPermissionRefreshing, setIndividualPermissionRefreshing] = useState(false);
   const [buildMeta, setBuildMeta] = useState<BuildMeta>(() => ({
     ...DEFAULT_BUILD_META,
     commitHash: EMBEDDED_DEPLOY_COMMIT_SHA || DEFAULT_BUILD_META.commitHash,
@@ -4429,6 +4460,21 @@ export default function App() {
     [profileOverrides, roleOverrides]
   );
 
+  // Reports share the same effective directory as Administration. Project only
+  // display and scope fields; never pass account credentials to reports.
+  const reportUserDirectory = useMemo<StoredUserProfile[]>(() => effectiveUserAccounts.map(account => ({
+    username: account.username,
+    displayName: account.displayName,
+    agentName: account.agentName,
+    email: account.email || "",
+    role: account.role,
+    teamLead: account.teamLead || "",
+    teamName: account.teamName || "",
+    status: account.status || "Active",
+    suspendReason: account.suspendReason || "",
+    suspendEffectiveDate: account.suspendEffectiveDate || "",
+  })), [effectiveUserAccounts]);
+
   const caseAgentDirectory = useMemo(
     () => effectiveUserAccounts.map(({ username, displayName, agentName, teamLead, teamName }) => ({
       username, displayName, agentName, teamLead, teamName,
@@ -4796,6 +4842,12 @@ export default function App() {
         "viewAgentsInOverview"
       )
     : false;
+  const reportCenterAllowed = hasRolePermission(currentUser, rolePermissions, "viewReportCenter");
+  const qaSlidesAllowed = hasRolePermission(currentUser, rolePermissions, "viewQaSlides");
+  const scheduleAllowed = hasRolePermission(currentUser, rolePermissions, "viewSchedule");
+  const manageScheduleAllowed = scheduleAllowed && hasRolePermission(currentUser, rolePermissions, "manageSchedule");
+  const qaSparksPageAllowed = hasRolePermission(currentUser, rolePermissions, "viewQaSparks");
+  const downloadCaseAudioAllowed = hasRolePermission(currentUser, rolePermissions, "downloadCaseAudio");
   const analyticsAllowed = currentUser
     ? hasRolePermission(
         currentUser,
@@ -4874,6 +4926,7 @@ export default function App() {
   const exportTrainingAttendanceAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "exportTrainingAttendance") : false;
   const trainingAttendanceAllowed = Boolean(currentUser) && (viewTrainingCheckInAllowed || viewTrainingAttendanceAllowed);
   const appealReviewActionAllowed = currentUser?.role === "Quality Assurance" && hasRolePermission(currentUser, rolePermissions, "reviewAppeals");
+  const appealRawdataExportAllowed = appealReviewActionAllowed && hasRolePermission(currentUser, rolePermissions, "exportAppealRawdata");
   // Every signed-in role can track its scoped cases. Decisions remain QA-only.
   const appealRequestsAllowed = Boolean(currentUser);
   const appealSeniorAgentNames = useMemo(() => {
@@ -5002,6 +5055,8 @@ export default function App() {
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
+    const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
+    if (workspacePermission && !hasRolePermission(currentUser, rolePermissions, workspacePermission)) return `missing ${workspacePermission} permission`;
     if (tab === "summary" && !analyticsAllowed) return "missing viewSummary permission";
     if (tab === "coaching" && !coachingAllowed) return "missing viewCoaching permission";
     if (tab === "usage-log" && !usageLogAllowed) return "missing viewUsageLog permission";
@@ -5016,6 +5071,7 @@ export default function App() {
     return "";
   }, [
     accessRulesReady,
+    rolePermissions,
     analyticsAllowed,
     appealOverrideAllowed,
     appealRequestsAllowed,
@@ -6050,6 +6106,9 @@ export default function App() {
   }, [currentUser]);
 
   const loadRoleOverrides = async () => {
+    // Do not infer Inherit Role from a failed authoritative individual read.
+    const actor = currentUser;
+    const individualRequest = actor ? fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "" })).catch(error => ({ snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ") })) : Promise.resolve({ snapshot: null, error: "" });
     try {
       let nextOverrides: Record<string, UserRole> = {};
       let nextProfiles: Record<string, UserProfileSnapshot> = {};
@@ -6086,9 +6145,16 @@ export default function App() {
         nextPermissions = buildRolePermissionOverrides(logs);
       }
 
+      const individual = await individualRequest;
+      if (individual.error) {
+        setIndividualPermissionError(individual.error);
+        return;
+      }
+      if (individual.snapshot) nextPermissions[INDIVIDUAL_PERMISSION_CONTEXT] = individual.snapshot;
       setRoleOverrides(nextOverrides);
       setProfileOverrides(nextProfiles);
       setRolePermissions(nextPermissions);
+      setIndividualPermissionError("");
 
       setCurrentUser((previousUser) => {
         if (!previousUser) return previousUser;
@@ -6116,9 +6182,7 @@ export default function App() {
         };
       });
     } catch {
-      setRoleOverrides({});
-      setProfileOverrides({});
-      setRolePermissions(buildRolePermissionOverrides([]));
+      setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
     }
   };
 
@@ -6195,6 +6259,7 @@ export default function App() {
     if (!currentUser) {
       setRoleOverrides({});
       setProfileOverrides({});
+      setIndividualPermissionError("");
       setAccessRulesReady(false);
       return () => {
         cancelled = true;
@@ -7763,6 +7828,10 @@ export default function App() {
     );
   }
 
+  if (individualPermissionError) {
+    return <div className="flex min-h-screen items-center justify-center bg-slate-50 p-5"><section className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm"><h2 className="text-lg font-semibold text-slate-900">ตรวจสอบสิทธิ์ไม่สำเร็จ</h2><p className="mt-2 text-sm text-slate-600">{individualPermissionError}</p><p className="mt-1 text-xs text-slate-500">ระบบจะไม่ใช้สิทธิ์สำรองที่อาจไม่ตรงกับการตั้งค่าปัจจุบัน</p><div className="mt-5 flex justify-center gap-2"><button type="button" disabled={individualPermissionRefreshing} onClick={async () => { setIndividualPermissionRefreshing(true); try { await loadRoleOverrides(); } finally { setIndividualPermissionRefreshing(false); setAccessRulesReady(true); } }} className="rounded-xl bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">ลองใหม่</button><button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">ออกจากระบบ</button></div></section></div>;
+  }
+
   // access-rules-ready-gate-v1
   // Do not render Dashboard/navigation with fallback permissions while the
   // persistent role rules are still resolving. This prevents Admin menus and
@@ -7801,7 +7870,7 @@ export default function App() {
       title: "Reports",
       description: "ศูนย์กลางการสร้างและส่งออกรายงาน",
       items: [
-        { key: "report-center", label: "Report Center", description: "Monthly, Yearly, Weekly, Compare, Case Detail และ PDF / Excel", icon: "chart", allowed: true, active: activeWorkspaceTab === "report-center", onClick: () => activateWorkspaceTab("report-center") },
+        { key: "report-center", label: "Report Center", description: "Monthly, Yearly, Weekly, Compare, Case Detail และ PDF / Excel", icon: "chart", allowed: reportCenterAllowed, active: activeWorkspaceTab === "report-center", onClick: () => activateWorkspaceTab("report-center") },
       ],
     },
     {
@@ -7838,7 +7907,7 @@ export default function App() {
       title: "Documents",
       description: "สไลด์ รายงาน และเอกสารลงนาม",
       items: [
-        { key: "presentation-builder", label: "QA Slides", description: "สร้างสไลด์ QA รายสัปดาห์ รายเดือน รายปี และเปรียบเทียบ · PowerPoint", icon: "presentation", allowed: true, active: activeWorkspaceTab === "presentation-builder", onClick: () => activateWorkspaceTab("presentation-builder") },
+        { key: "presentation-builder", label: "QA Slides", description: "สร้างสไลด์ QA รายสัปดาห์ รายเดือน รายปี และเปรียบเทียบ · PowerPoint", icon: "presentation", allowed: qaSlidesAllowed, active: activeWorkspaceTab === "presentation-builder", onClick: () => activateWorkspaceTab("presentation-builder") },
         { key: "signature-center", label: "Signatures", description: "ติดตามการลงนาม เอกสาร Incentive และไฟล์ส่งออก", icon: "signature", allowed: true, active: activeWorkspaceTab === "signature-center", onClick: () => activateWorkspaceTab("signature-center") },
         { key: "user-guide", label: "คู่มือการใช้งาน", description: "คู่มือครบทุกหัวข้อ อ่าน ค้นหา และดาวน์โหลด PDF", icon: "list", allowed: true, active: activeWorkspaceTab === "user-guide", onClick: () => activateWorkspaceTab("user-guide") },
       ],
@@ -7848,7 +7917,7 @@ export default function App() {
       title: "Workspace",
       description: "พื้นที่ทำงานและการประสานงานของทีม",
       items: [
-        { key: "schedule", label: "SCH", description: "ดูตารางกะรายเดือน กะวันนี้ และ OT พร้อมอัปโหลด Excel", icon: "clock", allowed: true, active: activeWorkspaceTab === "schedule", onClick: () => activateWorkspaceTab("schedule") },
+        { key: "schedule", label: "SCH", description: "ดูตารางกะรายเดือน กะวันนี้ และ OT พร้อมอัปโหลด Excel", icon: "clock", allowed: scheduleAllowed, active: activeWorkspaceTab === "schedule", onClick: () => activateWorkspaceTab("schedule") },
         ...(CHAT_FEATURE_ENABLED ? [
           { key: "call-history", label: "Calls", description: "ดูประวัติสายเข้า สายออก สายพลาด และสายที่จบแล้ว", icon: "phone", allowed: teamChatAllowed, active: activeWorkspaceTab === "call-history", onClick: () => activateWorkspaceTab("call-history") },
           { key: "team-chat", label: "Chat", description: "สนทนาในห้องทีม ส่งข้อความส่วนตัว ไฟล์ และ Call Invite", icon: "chat", allowed: teamChatAllowed, active: activeWorkspaceTab === "team-chat", onClick: () => activateWorkspaceTab("team-chat"), badge: totalChatUnreadCount },
@@ -7873,7 +7942,7 @@ export default function App() {
       title: "Rewards",
       description: "QA Sparks และสิทธิประโยชน์สำหรับผู้ใช้งาน",
       items: [
-        { key: "qa-sparks", label: "QA Sparks", description: "ยอด Sparks รายการรางวัล และประวัติของคุณ", icon: "gift", allowed: true, active: activeWorkspaceTab === "qa-sparks", onClick: () => activateWorkspaceTab("qa-sparks") },
+        { key: "qa-sparks", label: "QA Sparks", description: "ยอด Sparks รายการรางวัล และประวัติของคุณ", icon: "gift", allowed: qaSparksPageAllowed, active: activeWorkspaceTab === "qa-sparks", onClick: () => activateWorkspaceTab("qa-sparks") },
       ],
     },
     {
@@ -7930,7 +7999,7 @@ export default function App() {
               <span className="rounded-lg bg-white px-2.5 py-1 text-[10px] font-semibold tracking-wider text-violet-800">{shortBuildHash || (buildMeta.commitHash ? buildMeta.commitHash.slice(0, 7) : "pending")}</span>
             </div> : null}
             {!globalSidebarCollapsed && <button type="button" onClick={() => activateWorkspaceTab("terms")} className="qa-sidebar-label mt-2 w-full rounded-lg border border-white/20 px-2 py-1.5 text-left text-[10px] font-medium text-white hover:bg-white/10">Profile · Terms & Acknowledgements</button>}
-            <ScheduleSidebarCard currentUser={currentUser} collapsed={globalSidebarCollapsed} onOpen={() => activateWorkspaceTab("schedule")} />
+            {scheduleAllowed ? <ScheduleSidebarCard currentUser={currentUser} collapsed={globalSidebarCollapsed} onOpen={() => activateWorkspaceTab("schedule")} /> : null}
             <button
               type="button"
               onClick={() => setThemePickerOpen(true)}
@@ -8185,8 +8254,10 @@ export default function App() {
           active={Boolean((activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))&&selectedDashboardCaseId)
             ||(activeTab==="rubric"&&rubricAllowed)||(activeTab==="coaching"&&coachingAllowed))}/>
         </SparksEnabledOnly>
-        <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs}>
-          {activeTab === "user-guide" ? (
+        <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
+          {getTabBlockedReason(activeTab) ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน</div>
+          ) : activeTab === "user-guide" ? (
             <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} />
           ) : activeTab === "terms" ? (
             <TermsWorkspace user={currentUser} />
@@ -8210,12 +8281,14 @@ export default function App() {
               caseFilterResetKey={caseFilterResetKey}
               roleScopedAgentNames={roleScopedAgentNames}
               canViewAgentsInOverview={overviewAgentSelectionAllowed}
+              canDownloadCaseAudio={downloadCaseAudioAllowed}
               canViewAnalytics={analyticsAllowed}
               onRefreshData={refreshQaDashboardData}
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
               analyticsContent={analyticsAllowed ? (
                 <SummaryMockup
+                  userDirectory={reportUserDirectory}
                   embedded
                   currentUser={currentUser}
                   externalSelectedAgent={dashboardSummarySelectedAgent}
@@ -8245,8 +8318,9 @@ export default function App() {
                   onSelectedYearChange={setCaseSelectedYear}
                 />
               ) : null}
-              reportGeneratorContent={(
+              reportGeneratorContent={reportCenterAllowed ? (
                 <ReportCenterMockup
+                            userDirectory={reportUserDirectory}
                             currentUser={currentUser}
                             roleScopedAgentNames={roleScopedAgentNames}
                             canExport={analyticsAllowed && analyticsExportAllowed}
@@ -8254,7 +8328,7 @@ export default function App() {
                             canViewAllTeams={analyticsAllTeamsAllowed}
                             canViewOwnTeam={analyticsOwnTeamAllowed}
                           />
-              )}
+              ) : null}
               onSelectedAgentChange={setCaseSelectedAgent}
               onSelectedMonthKeyChange={setCaseSelectedMonth}
               onSelectedWeekChange={setCaseSelectedWeek}
@@ -8369,6 +8443,7 @@ export default function App() {
           <AppealRequestsMockup
             currentUser={currentUser}
             allowReview={appealReviewActionAllowed}
+            allowRawdataExport={appealRawdataExportAllowed}
             allowedAgentNames={appealSeniorAgentNames}
             seniorOptions={appealSeniorOptions}
             additionalCaseTopics={dashboardEffectiveCases || []}
@@ -8414,9 +8489,10 @@ export default function App() {
             }}
           />
         ) : activeTab === "schedule" ? (
-          <ScheduleMockup currentUser={currentUser} />
+          <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
         ) : activeTab === "report-center" ? (
           <ReportCenterMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             roleScopedAgentNames={roleScopedAgentNames}
             canExport={analyticsAllowed && analyticsExportAllowed}
@@ -8426,6 +8502,7 @@ export default function App() {
           />
         ) : activeTab === "summary" && analyticsAllowed ? (
           <SummaryMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             externalSelectedAgent={analyticsSelectedAgent}
             externalSelectedMonth={analyticsSelectedMonth}
@@ -8446,6 +8523,7 @@ export default function App() {
           </SignatureCenterErrorBoundary>
         ) : activeTab === "presentation-builder" ? (
           <PresentationMockup
+            userDirectory={reportUserDirectory}
             currentUser={currentUser}
             roleScopedAgentNames={roleScopedAgentNames}
             dataRefreshKey={qaDataRefreshKey}

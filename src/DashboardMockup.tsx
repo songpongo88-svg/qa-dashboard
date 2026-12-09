@@ -1,3 +1,5 @@
+import CaseHistoryDrawer from "./CaseHistoryDrawer";
+import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
@@ -10,6 +12,7 @@ import { appealEvidenceStartIndex } from "./appealEvidenceNaming";
 import { WeekdayDashboardLayout } from "./WeekdayScene";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import VoiceRecordingPlayer from "./VoiceRecordingPlayer";
+import QaAudioDownload from "./QaAudioDownload";
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
@@ -132,6 +135,7 @@ type CaseItem = AppealScoreState & {
   casePdfUrl?: string;
   casePdfOriginalUrl?: string;
   casePdfRevisedUrl?: string;
+  audioEvaluationId?: string;
   callLogs?: StoredEvaluationCallLog[];
   finalScore: number;
   previousScore?: number;
@@ -1667,7 +1671,8 @@ function mapStoredEvaluationsToCaseItems(records: StoredEvaluation[]): CaseItem[
         casePdfUrl: record.evidenceUrls.find((url) => url.toLowerCase().endsWith(".pdf")) || "",
         casePdfOriginalUrl: "",
         casePdfRevisedUrl: "",
-        callLogs: record.callLogs || [],
+        audioEvaluationId: String(record.id || record.evaluationKey || "").replace(/[\\/#?\[\]]/g, "_"),
+        callLogs: namedRecordingCalls(record, record.callLogs || []),
         finalScore: finalScoreVal,
         previousScore: finalScoreVal,
         grade: scoreToGrade(finalScoreVal, monthKey),
@@ -3408,6 +3413,7 @@ function mergeRawAndStoredEvaluationCases(rawCases: CaseItem[], storedCases: Cas
               targetUsername: existing.targetUsername || item.targetUsername,
               evaluatorName: existing.evaluatorName || item.evaluatorName,
               processReference: existing.processReference || item.processReference,
+              audioEvaluationId: existing.callLogs?.length ? existing.audioEvaluationId : item.audioEvaluationId,
               callLogs: existing.callLogs?.length ? existing.callLogs : item.callLogs,
               qaScheme: item.qaScheme,
               topics: existing.topics?.map((rawTopic) => {
@@ -4048,6 +4054,7 @@ function CaseDetailContent({
   const [evidencePreviewBusy, setEvidencePreviewBusy] = useState(false);
 
   const [shareCopied, setShareCopied] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const appealDeadline = getAppealDeadline(caseItem.auditDateObj);
   const [appealClockNowV32, setAppealClockNowV32] = useState(() => Date.now());
@@ -5130,6 +5137,7 @@ function CaseDetailContent({
                 /> : null}
                 {String(caseItem.caseImageUrl || "").trim() ? <CaseHeaderAction label="Preview Image" tooltip={evidencePreviewBusy ? "กำลังเตรียมภาพหลักฐาน…" : "ดูภาพหลักฐานพร้อมลายน้ำ"} icon="image" tone="sky" disabled={evidencePreviewBusy} onClick={() => void openStandardEvidencePreview()} /> : null}
                 {availablePdfUrls.filter(item => !String(item.label || "").toLowerCase().includes("original pdf")).map(item => <CaseHeaderAction key={item.label} label={item.label} tooltip={`เปิด ${item.label}`} icon="pdf" tone="amber" onClick={() => setPreviewAsset({ type: "pdf", url: item.url, title: item.label, downloadUrl: item.url })} />)}
+                {isQualityAssuranceRole(currentUser?.role) ? <button type="button" className="inline-flex h-9 items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-bold text-violet-800" onClick={() => setHistoryOpen(true)}>Case History</button> : null}
                 <CaseHeaderAction label="Close Tab" tooltip="ปิดแท็บ Case Detail" icon="close" onClick={onClose} />
               </div>
             </div>
@@ -5149,6 +5157,7 @@ function CaseDetailContent({
           </div>
         </div>
 
+        {historyOpen && isQualityAssuranceRole(currentUser?.role) ? <CaseHistoryDrawer key={caseItem.caseId + ":" + (caseItem.audioEvaluationId || "")} caseItem={caseItem} onClose={() => setHistoryOpen(false)} /> : null}
         <div className={embedded ? "space-y-3 p-3 lg:p-4" : "flex-1 overflow-y-auto space-y-3 p-3 lg:p-4"}>
           {!appealRequestExists && !isAppealWindowOpenLive && appealOverrideExpiresAt ? (
             <section data-late-appeal-access="true" role="status" className="mx-auto flex w-full max-w-[1460px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -6163,6 +6172,7 @@ export default function DashboardMockup({
   caseFilterResetKey = 0,
   roleScopedAgentNames,
   canViewAgentsInOverview = false,
+  canDownloadCaseAudio = false,
   canViewAnalytics = false,
   reportCenter = false,
   dataRefreshKey,
@@ -6194,6 +6204,7 @@ export default function DashboardMockup({
   caseFilterResetKey?: number;
   roleScopedAgentNames?: string[];
   canViewAgentsInOverview?: boolean;
+  canDownloadCaseAudio?: boolean;
   canViewAnalytics?: boolean;
   reportCenter?: boolean;
   dataRefreshKey?: number;
@@ -9243,6 +9254,7 @@ export default function DashboardMockup({
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {canDownloadCaseAudio ? <QaAudioDownload user={currentUser} cases={caseExplorerCases} filter={caseRecordingFilter} /> : null}
                         {qaCanGenerateAllCasePdf && (isWeeklyCasePdfView || (isMonthlyView && selectedMonthKey !== "all")) ? (
                           <>
                             <button
@@ -9354,7 +9366,7 @@ export default function DashboardMockup({
                                     <span className={`block truncate font-semibold ${hasAppealChange ? "text-sky-900" : scorePassed ? "text-slate-900" : "text-rose-700"}`} title={intent.thai}>{intent.thai}</span>
                                     {intent.english ? <span className={`mt-1 block truncate text-[10px] font-medium ${hasAppealChange ? "text-sky-600" : scorePassed ? "text-slate-500" : "text-rose-500"}`} title={intent.english}>{intent.english}</span> : null}
                                   </span>
-                                  {caseRecordingFilter !== "none" ? <span data-case-record-column="recordings" className="min-w-0"><CaseRecordingIndicators callLogs={item.callLogs} /></span> : null}
+                                  {caseRecordingFilter !== "none" ? <span data-case-record-column="recordings" className="min-w-0"><CaseRecordingIndicators callLogs={item.callLogs} />{canDownloadCaseAudio ? <QaAudioDownload user={currentUser} cases={[item]} filter={caseRecordingFilter} mode="case" /> : null}</span> : null}
                                   <span data-case-record-column="score" className={`w-fit cursor-text select-text rounded-full px-2.5 py-2 font-bold tabular-nums ${scorePassed ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{formatCaseScore(item.finalScore)}</span>
                                   <span data-case-record-column="grade" className={`inline-flex h-8 w-8 cursor-text select-text items-center justify-center rounded-lg border font-bold ${gradeTone(item.grade)}`}>{item.grade}</span>
                                   <span data-case-record-column="kpi-status" className={`w-fit cursor-text select-text rounded-full border px-2.5 py-1 text-[10px] font-bold ${scorePassed ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700"}`}>{scorePassed ? "KPI Passed" : "KPI Not Passed"}</span>

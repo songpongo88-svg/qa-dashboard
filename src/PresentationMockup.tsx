@@ -13,7 +13,7 @@ import { getAppealScoreHold } from "./pendingAppealScore";
 import PageHero from "./PageHero";
 
 type CurrentUser = { username: string; displayName: string; role: string; agentName: string; teamName?: string; team?: string };
-type PresentationMockupProps = { currentUser: CurrentUser; roleScopedAgentNames?: string[]; dataRefreshKey?: number; canViewAllAgents?: boolean; canViewAllTeams?: boolean; canViewOwnTeam?: boolean; canExport?: boolean };
+type PresentationMockupProps = { currentUser: CurrentUser; userDirectory?: StoredUserProfile[]; roleScopedAgentNames?: string[]; dataRefreshKey?: number; canViewAllAgents?: boolean; canViewAllTeams?: boolean; canViewOwnTeam?: boolean; canExport?: boolean };
 type TimeView = "weekly" | "monthly" | "yearly";
 type SlideCase = CanonicalReportCase & { yearKey: string };
 type PeriodBucket = { key: string; label: string; shortLabel: string; fileKey: string; cases: SlideCase[]; months: string[] };
@@ -31,10 +31,8 @@ const TOPIC_COLORS = [
   { background: "EEFAF6", accent: "009D80" },
   { background: "FFF8E9", accent: "DE920C" },
 ];
-const TAG_ROW_HEIGHT = 20;
-const TAG_FONT_SIZE = 13;
-const TOPIC_BASE_HEIGHT = 110;
-const TOPIC_CONTINUED_HEIGHT = 16;
+const TAG_FONT_SIZE = 12;
+const TOPIC_BASE_HEIGHT = 66;
 const errorTagFootnote = (total: number, compare: boolean) => `สัดส่วนข้อผิดพลาด (%) = จำนวนเคสที่พบ QA Tag แต่ละประเภท ÷ เคสที่ประเมินทั้งหมด (${total} เคส) × 100 | 1 เคสพบได้หลายประเภท${compare ? " | % การเปลี่ยนแปลงเทียบช่วงที่เลือก" : ""}`;
 const KPI_TARGET = 85;
 const clean = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -99,11 +97,12 @@ function slideSnapshot(cases: SlideCase[]) {
 // Report-only horizontal Robinhood mark, from the existing approved November report.
 const QA_REPORT_LOGO = "data:image/png;base64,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";
 
-export default function PresentationMockup({currentUser,roleScopedAgentNames=[],dataRefreshKey=0,canViewAllAgents=false,canViewAllTeams=false,canViewOwnTeam=false,canExport=false}:PresentationMockupProps) {
+export default function PresentationMockup({currentUser,userDirectory,roleScopedAgentNames=[],dataRefreshKey=0,canViewAllAgents=false,canViewAllTeams=false,canViewOwnTeam=false,canExport=false}:PresentationMockupProps) {
   const evaluationActivity=useEvaluationActivity();
   const [source,setSource]=useState<SlideCase[]>([]);
   const [noCases,setNoCases]=useState<StoredEvaluation[]>([]);
-  const [profiles,setProfiles]=useState<StoredUserProfile[]>([]);
+  const [fallbackProfiles,setProfiles]=useState<StoredUserProfile[]>([]);
+  const profiles=userDirectory ?? fallbackProfiles;
   const [loading,setLoading]=useState(true);
   const [exporting,setExporting]=useState(false);
   const [errorMessage,setErrorMessage]=useState("");
@@ -116,15 +115,15 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
   const [selectedAgent,setSelectedAgent]=useState("all");
   useEffect(()=>{
     let alive=true;setLoading(true);setErrorMessage("");
-    Promise.all([loadCanonicalReportData(),fetchStoredUserProfiles()]).then(([result,accounts])=>{
+    Promise.all([loadCanonicalReportData(),userDirectory === undefined ? fetchStoredUserProfiles() : Promise.resolve([] as StoredUserProfile[])]).then(([result,accounts])=>{
       if(alive){setSource(canonicalRows(result.cases));setNoCases(result.noCaseEvaluations);setProfiles(accounts);}
     }).catch(error=>{if(alive){setSource([]);setNoCases([]);setErrorMessage(error instanceof Error?error.message:"โหลดข้อมูล QA ไม่สำเร็จ");}}).finally(()=>{if(alive)setLoading(false);});
     return()=>{alive=false;};
   },[dataRefreshKey]);
   const ownAgent=currentUser.agentName||currentUser.displayName||currentUser.username;
   const allowedKeys=new Set(roleScopedAgentNames.map(canonicalAgentIdentityKey).filter(Boolean));
-  const currentTeam=getDashboardSlideTeam(getDashboardSlideAccount(ownAgent,profiles))||currentUser.teamName||currentUser.team||"";
-  const teamOf=(item:SlideCase)=>getDashboardSlideTeam(getDashboardSlideAccount(item.agent,profiles));
+  const currentTeam=getDashboardSlideTeam(getDashboardSlideAccount(ownAgent,profiles,currentUser.username))||currentUser.teamName||currentUser.team||"";
+  const teamOf=(item:SlideCase)=>getDashboardSlideTeam(getDashboardSlideAccount(item.agent,profiles,item.targetUsername));
   const allowedAgent=(name:string,team:string)=>{
     if(allowedKeys.size)return allowedKeys.has(canonicalAgentIdentityKey(name));
     if(canViewAllAgents||canViewAllTeams)return true;
@@ -132,7 +131,7 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
     return canonicalAgentIdentityKey(name)===canonicalAgentIdentityKey(ownAgent);
   };
   const authorized=withEvaluationActivity(source,evaluationActivity).filter(item=>allowedAgent(item.agent,teamOf(item)));
-  const authorizedNoCases=noCases.filter(item=>{const name=item.agentName||item.targetDisplayName||"";return allowedAgent(name,getDashboardSlideTeam(getDashboardSlideAccount(name,profiles)));});
+  const authorizedNoCases=noCases.filter(item=>{const name=item.agentName||item.targetDisplayName||"";return allowedAgent(name,getDashboardSlideTeam(getDashboardSlideAccount(name,profiles,item.targetUsername)));});
   const groups=buildDashboardWeeklyPeriodGroups(authorized,authorizedNoCases);
   const months=monthKeys(authorized,authorizedNoCases);
   const years=[...new Set(months.map(key=>key.slice(0,4)))];
@@ -186,8 +185,9 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
       pptx.title = title+" "+(comparison?comparison.label+" vs ":"")+main.label;
       pptx.theme = { headFontFace: "Kanit", bodyFontFace: "Kanit" };
 
-      // Preview and native editable PPTX share every page of the balanced layout.
-      for (const elements of buildWeeklySlides(model)) {
+      // One shared native, editable 16:9 layout for Preview and PPTX.
+      const elements = buildWeeklySlide(model);
+      {
         const slide = pptx.addSlide();
         slide.background = { color: COLORS.white };
         for (const e of elements) {
@@ -222,25 +222,20 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
     <div className="flex flex-wrap items-end gap-3"><label className="flex h-12 items-center gap-2 rounded-xl border border-violet-200 px-4 text-sm font-bold"><input type="checkbox" checked={isCompare} disabled={!alternateOptions.length} onChange={e=>setCompare(e.target.checked)}/>Compare Periods</label>{isCompare?<label className="min-w-[260px] flex-1"><div className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-600">Compare Period</div><select className={inputClass} value={activeCompare} onChange={e=>{setCompareKey(e.target.value);setStatusMessage("");}}>{periodOptions(activeKey)}</select></label>:null}</div>
     {isCompare&&!comparisonCases.length&&!loading?<p className="text-sm text-amber-700">ไม่พบเคสในช่วงเปรียบเทียบ กรุณาเลือกช่วงอื่นหรือปิด Compare</p>:null}
   </div>;
-  const [previewPage,setPreviewPage]=useState(0);
-  useEffect(()=>{setPreviewPage(0);},[mode,activeKey,activeCompare,isCompare,team,agent]);
-  const pages=ready&&model?buildWeeklySlides(model):[];
-  const pageIndex=Math.min(previewPage,Math.max(0,pages.length-1));
-  const preview=pages.length?<WeeklyComparisonPreview elements={pages[pageIndex]}/>:null;
+  const preview=ready&&model?<WeeklyComparisonPreview elements={buildWeeklySlide(model)}/>:null;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#f7f2ff] via-white to-[#fbf7ff]">
       <PageHero eyebrow="Documents" title={title} subtitle="สร้างสไลด์ PowerPoint 16:9 · Weekly / Monthly / Yearly" />
       <div className="mx-auto max-w-[1500px] space-y-5 px-5 py-6 lg:px-8">
         <section className="rounded-[28px] border border-violet-100 bg-white p-5 shadow-[0_18px_50px_rgba(88,28,135,0.10)]">
-          <div className="mb-5 flex items-start justify-between gap-4"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">PowerPoint Builder</div><h2 className="mt-1 text-2xl font-black text-slate-950">กำหนดช่วงรายงาน</h2><p className="mt-1 text-sm font-medium text-slate-500">รูปแบบตามต้นแบบ ปรับพื้นที่ Topic ตามจำนวน QA Tag และเพิ่มหน้ารายละเอียดอัตโนมัติเมื่อจำเป็น</p></div><div className="rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm text-violet-900"><div className="font-bold">ผู้ใช้งาน</div><div>{currentUser.displayName || currentUser.username}</div></div></div>
+          <div className="mb-5 flex items-start justify-between gap-4"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">PowerPoint Builder</div><h2 className="mt-1 text-2xl font-black text-slate-950">กำหนดช่วงรายงาน</h2><p className="mt-1 text-sm font-medium text-slate-500">รูปแบบตามต้นแบบ HTML · 1 สไลด์ 16:9 · ปรับพื้นที่ Topic ตามจำนวน QA Tag อัตโนมัติ</p></div><div className="rounded-2xl border border-violet-100 bg-violet-50 px-4 py-3 text-sm text-violet-900"><div className="font-bold">ผู้ใช้งาน</div><div>{currentUser.displayName || currentUser.username}</div></div></div>
           {controls}
         </section>
         {errorMessage ? <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-bold text-rose-700">{errorMessage}</div> : null}
         {evaluationHold ? <div className="mt-4"><EvaluationActivityUnavailable label={evaluationHold.label} /></div> : null}
         <section className="rounded-[28px] border border-violet-100 bg-white p-5 shadow-[0_18px_50px_rgba(88,28,135,0.10)]">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">4. Preview PowerPoint</div><div className="mt-1 text-sm font-medium text-slate-500">สัดส่วน 16:9 · {pages.length || 1} สไลด์ · แสดง QA Tag ครบทุกประเภท</div></div><button type="button" onClick={() => void handleExportPptx()} disabled={!ready || !canExport || exporting} className="rounded-2xl bg-violet-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300">{exporting ? "กำลังสร้าง PowerPoint..." : "5. Generate PowerPoint (.pptx)"}</button></div>
-          {pages.length>1?<div className="mb-3 flex items-center justify-center gap-4"><button type="button" className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-bold disabled:opacity-40" disabled={pageIndex===0} onClick={()=>setPreviewPage(pageIndex-1)}>ก่อนหน้า</button><span className="text-sm font-semibold text-slate-700">สไลด์ {pageIndex+1} / {pages.length}</span><button type="button" className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-bold disabled:opacity-40" disabled={pageIndex===pages.length-1} onClick={()=>setPreviewPage(pageIndex+1)}>ถัดไป</button></div>:null}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><div className="text-[11px] font-black uppercase tracking-[0.2em] text-violet-700">4. Preview PowerPoint</div><div className="mt-1 text-sm font-medium text-slate-500">สัดส่วน 16:9 · 1 สไลด์ · แสดง QA Tag ครบทุกประเภท</div></div><button type="button" onClick={() => void handleExportPptx()} disabled={!ready || !canExport || exporting} className="rounded-2xl bg-violet-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300">{exporting ? "กำลังสร้าง PowerPoint..." : "5. Generate PowerPoint (.pptx)"}</button></div>
           <div className="overflow-x-auto rounded-[24px] border border-violet-100 bg-slate-100 p-3"><div className="h-[648px] w-[1152px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_50px_rgba(15,23,42,0.14)]"><div style={{ transform: "scale(0.72)", transformOrigin: "top left", width: 1600, height: 900 }}>{preview || <div className="flex h-full items-center justify-center text-xl text-slate-500">{loading?"กำลังโหลดข้อมูล...":evaluationHold?evaluationHold.label:"เลือกช่วงเวลาที่มีข้อมูลเพื่อดู Preview"}</div>}</div></div></div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div className="text-sm font-medium text-slate-600">{loading ? "กำลังโหลดข้อมูล..." : currentCases.length ? `${currentCases.length} เคส · ${agentCount} Agents · ${topics.length} Topics` : "ไม่พบเคสในขอบเขตที่เลือก"}</div>{!canExport?<span className="text-sm text-amber-700">บัญชีนี้ไม่มีสิทธิ์ Export รายงาน</span>:null}{statusMessage ? <div role="status" className={`rounded-xl px-3 py-2 text-sm font-bold ${statusMessage.includes("ไม่สำเร็จ") ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{statusMessage}</div> : null}</div>
         </section>
@@ -252,27 +247,26 @@ export default function PresentationMockup({currentUser,roleScopedAgentNames=[],
 type WeeklySlideModel = { mode: TimeView; compare: boolean; selectedWeek: PeriodBucket; comparisonWeek?: PeriodBucket; scopeLabel: string; currentCases: SlideCase[]; currentAverage: number; comparisonAverage: number; weekChange: number | null; overallGrade: string; agentCount: number; incentive: number; reviewCounts: { original: number; revised: number }; grades: Record<string, number>; topics: TopicComparison[]; selectedAgent: string };
 type SlideElement = { kind: "rect" | "text" | "logo"; x: number; y: number; w: number; h: number; fill?: string; stroke?: string; radius?: number; value?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right" };
 
-// Single presentation layout for both Preview and native editable PPTX.
-// Size each row from the larger Topic; keep each left/right pair aligned.
-function balancedTopicRows(remaining: number[], budget: number) {
-  const demand=[Math.max(1,remaining[0],remaining[1]),Math.max(1,remaining[2],remaining[3])];
-  const height=(row: number,cap: number)=>TOPIC_BASE_HEIGHT+cap*TAG_ROW_HEIGHT+(cap<demand[row]?TOPIC_CONTINUED_HEIGHT:0);
-  let best={caps:[1,1],heights:[height(0,1),height(1,1)],score:-1,imbalance:Infinity};
-  const maxCap=Math.max(1,Math.floor((budget-TOPIC_BASE_HEIGHT*2)/TAG_ROW_HEIGHT));
-  for(let a=1;a<=Math.min(demand[0],maxCap);a++)for(let b=1;b<=Math.min(demand[1],maxCap);b++){
-    const heights=[height(0,a),height(1,b)];
-    if(heights[0]+heights[1]>budget)continue;
-    const score=Math.min(remaining[0],a)+Math.min(remaining[1],a)+Math.min(remaining[2],b)+Math.min(remaining[3],b);
-    const imbalance=Math.abs(heights[0]-heights[1]);
-    if(score>best.score||(score===best.score&&imbalance<best.imbalance))best={caps:[a,b],heights,score,imbalance};
-  }
-  const spare=budget-best.heights[0]-best.heights[1];
-  best.heights[0]+=Math.floor(spare/2);
-  best.heights[1]+=Math.ceil(spare/2);
-  return best;
+// Allocate the entire available body to the two aligned Topic pairs.
+// Every tag stays on the single slide; only row spacing/type size scales with density.
+function balancedTopicRows(counts: number[], budget: number) {
+  const demand=[Math.max(1,counts[0],counts[1]),Math.max(1,counts[2],counts[3])];
+  const available=budget-2*TOPIC_BASE_HEIGHT;
+  const pitch=Math.min(24,available/(demand[0]+demand[1]));
+  const heights=demand.map(n=>TOPIC_BASE_HEIGHT+n*pitch);
+  const spare=budget-heights[0]-heights[1];
+  heights[0]+=spare/2;heights[1]+=spare/2;
+  return {heights,pitch};
 }
 
-function buildWeeklySlide(model: WeeklySlideModel, offsets: number[], continuation: boolean) {
+// Conservative width estimate used by both renderers, including Thai vowel/tone marks.
+// Keep the full text, reducing its size rather than truncating labels.
+function fittedSlideSize(value: string, width: number, preferred: number) {
+  const units=Array.from(value.normalize("NFC")).reduce((n,ch)=>n+(/\p{Mark}/u.test(ch)?0:/\s/u.test(ch)?0.34:/[\u0E00-\u0E7F]/u.test(ch)?0.85:/[A-Z0-9]/.test(ch)?0.72:0.64),0);
+  return Math.min(preferred,(width-4)/Math.max(1,units));
+}
+
+export function buildWeeklySlide(model: WeeklySlideModel): SlideElement[] {
   const { mode, compare, selectedWeek, comparisonWeek, scopeLabel, currentCases, currentAverage, comparisonAverage, weekChange, overallGrade, agentCount, incentive, reviewCounts, grades, topics, selectedAgent } = model;
   const elements: SlideElement[] = [];
   const rect = (x: number,y: number,w: number,h: number,fill: string,stroke = "",radius = 0) => elements.push({kind:"rect",x,y,w,h,fill,stroke,radius});
@@ -300,123 +294,89 @@ function buildWeeklySlide(model: WeeklySlideModel, offsets: number[], continuati
   const cardW=(1194-4*11)/5;
   kpis.forEach((k,index)=>{
     const x=43+index*(cardW+11);
-    panel(x,89,cardW,68);
+    panel(x,89,cardW,58);
     rect(x+2,89,cardW-4,3,k.accent);
-    text(k.label,x+14,100,cardW-28,14,10,true,COLORS.muted);
-    text(k.value,x+14,119,cardW*0.51,26,20,true,k.valueColor);
-    text(k.note,x+cardW*(index===0?0.33:0.49),120,cardW*(index===0?0.62:0.47)-5,24,index===0&&k.note.length>24?8:9,false,COLORS.muted,"right");
+    text(k.label,x+12,96,cardW-24,13,10,true,COLORS.muted);
+    text(k.value,x+12,112,cardW*0.49,26,fittedSlideSize(k.value,cardW*0.49,21),true,k.valueColor);
+    const noteWidth=cardW*0.43;
+    text(k.note,x+cardW-noteWidth-10,113,noteWidth,24,fittedSlideSize(k.note,noteWidth,9),false,COLORS.muted,"right");
   });
-  panel(43,171,725,104);
-  text(compare?mode==="weekly"?"WEEK-OVER-WEEK SCORE":mode==="monthly"?"MONTH-OVER-MONTH SCORE":"YEAR-OVER-YEAR SCORE":"PERIOD PERFORMANCE SCORE",60,181,420,20,15,true);
-  (compare?[{label:previousWeekLabel,value:comparisonAverage,color:COLORS.purpleLight,y:211},{label:currentWeekLabel,value:currentAverage,color:COLORS.purple,y:244}]:[{label:currentWeekLabel,value:currentAverage,color:COLORS.purple,y:229}]).forEach(row=>{
-    text(row.label,60,row.y-7,158,20,row.label.length>24?9:11,false,COLORS.muted);
-    rect(225,row.y,275,11,"E6E8F0","",6);
-    rect(225,row.y,Math.max(0,Math.min(100,row.value))*275/100,11,row.color,"",6);
-    text(percent(row.value),518,row.y-7,73,23,14,true,COLORS.navy,"right");
+  panel(43,155,725,77);
+  const summaryTitle=compare?mode==="weekly"?"WEEK-OVER-WEEK SCORE":mode==="monthly"?"MONTH-OVER-MONTH SCORE":"YEAR-OVER-YEAR SCORE":"PERIOD PERFORMANCE SCORE";
+  text(summaryTitle,58,162,425,17,14,true);
+  if(compare)text(change(weekChange),490,162,257,17,12,true,changeColor(weekChange),"right");
+  (compare?[{label:previousWeekLabel,value:comparisonAverage,color:COLORS.purpleLight,y:190},{label:currentWeekLabel,value:currentAverage,color:COLORS.purple,y:212}]:[{label:currentWeekLabel,value:currentAverage,color:COLORS.purple,y:202}]).forEach(row=>{
+    text(row.label,58,row.y-5,160,18,fittedSlideSize(row.label,160,11),false,COLORS.muted);
+    rect(225,row.y,400,9,"E6E8F0","",5);
+    rect(225,row.y,Math.max(0,Math.min(100,row.value))*400/100,9,row.color,"",5);
+    text(percent(row.value),640,row.y-5,108,19,14,true,COLORS.navy,"right");
   });
-  if(compare){rect(609,207,140,47,weekChange===null?"F2F3F6":weekChange>=0?"E6F5EE":"FCEEF0","",8);text(change(weekChange),618,212,122,37,13,true,changeColor(weekChange),"center");}
-  panel(779,171,458,104);
-  text("REVIEW STATUS & GRADE MIX",795,181,426,20,15,true);
-  text("Original "+reviewCounts.original+" เคส ("+percent(total?100*reviewCounts.original/total:0)+")",795,207,210,22,11,true);
-  text("Revised "+reviewCounts.revised+" เคส ("+percent(total?100*reviewCounts.revised/total:0)+")",1005,207,215,22,11,true,COLORS.muted,"right");
-  rect(795,232,425,1,COLORS.border);
-  text("Grade Mix",795,239,110,22,11,true,COLORS.muted);
-  text(["A","B","C","D","F","G"].map(g=>g+" "+(grades[g]||0)).join("    "),904,239,316,22,12,true,COLORS.navy,"right");
-  text("TOPIC PERFORMANCE & ERROR ANALYSIS",43,289,780,25,17,true);
-  text("QA Error Analysis | "+total+(total===1?" Evaluated Case":" Evaluated Cases"),825,291,412,21,11,false,COLORS.muted,"right");
+  panel(779,155,458,77);
+  text("REVIEW STATUS & GRADE MIX",795,162,426,18,14,true);
+  text("Original "+reviewCounts.original+" เคส ("+percent(total?100*reviewCounts.original/total:0)+")",795,183,210,20,11,true);
+  text("Revised "+reviewCounts.revised+" เคส ("+percent(total?100*reviewCounts.revised/total:0)+")",1005,183,215,20,11,true,COLORS.muted,"right");
+  rect(795,204,425,1,COLORS.border);
+  text("Grade Mix",795,208,110,17,11,true,COLORS.muted);
+  text(["A","B","C","D","F","G"].map(g=>g+" "+(grades[g]||0)).join("    "),904,208,316,17,12,true,COLORS.navy,"right");
+  text("TOPIC PERFORMANCE & ERROR ANALYSIS",43,240,780,22,16,true);
+  text("QA Error Analysis | "+total+(total===1?" Evaluated Case":" Evaluated Cases"),825,242,412,19,11,false,COLORS.muted,"right");
 
-  const remaining=Array.from({length:4},(_,i)=>Math.max(0,(topics[i]?.tags.length||0)-offsets[i]));
-  const dense=Math.max(3,remaining[0],remaining[1])+Math.max(3,remaining[2],remaining[3])>6;
-  const top=continuation?100:dense?270:318;
-  const bottom=dense||continuation?681:673;
-  const gap=9;
-  const plan=balancedTopicRows(remaining,bottom-top-gap);
-  // Preserve the original top section for ordinary reports. In a dense report,
-  // reclaim only vertical space from the KPI/score section, not from the Tags.
-  if(continuation){
-    const keep=elements.filter(e=>e.y<82 || e.y===289 || e.y===291);
-    elements.splice(0,elements.length,...keep);
-    for(const e of elements){
-      if(e.value===reportTitle(mode,compare))e.value=reportTitle(mode,compare)+" · Error Analysis (ต่อ)";
-      if(e.y===289)e.y=77;
-      if(e.y===291)e.y=79;
-    }
-  }else if(dense){
-    for(const e of elements){
-      if(e.y>=89&&e.y<318){
-        const factor=181/229;
-        if(e.kind==="text")e.y=89+(e.y+e.h/2-89)*factor-e.h/2;
-        else{e.y=89+(e.y-89)*factor;e.h*=factor;}
-      }
-    }
-  }
-  const nextOffsets=[...offsets];
+  const counts=Array.from({length:4},(_,i)=>topics[i]?.tags.length||0);
+  const top=267,bottom=680,gap=10;
+  const plan=balancedTopicRows(counts,bottom-top-gap);
   Array.from({length:4}).forEach((_,index)=>{
     const topic=topics[index];
     const row=index<2?0:1;
     const x=index%2===0?43:648,y=row===0?top:top+plan.heights[0]+gap,w=589,h=plan.heights[row];
     const palette=TOPIC_COLORS[index];
     panel(x,y,w,h,palette.background);
-    if(!topic){text("NO TOPIC DATA",x+12,y+65,w-24,40,13,true,COLORS.muted,"center");return;}
-    rect(x+13,y+10,32,31,COLORS.white,"",5);
-    text(String(index+1).padStart(2,"0"),x+13,y+10,32,31,13,true,palette.accent,"center");
+    if(!topic){text("NO TOPIC DATA",x+12,y+30,w-24,25,13,true,COLORS.muted,"center");return;}
+    rect(x+12,y+9,30,30,COLORS.white,"",5);
+    text(String(index+1).padStart(2,"0"),x+12,y+9,30,30,13,true,palette.accent,"center");
     const match=topic.title.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
     const thai=match?match[1]:topic.title;
     const english=match?match[2]:"";
-    text(thai,x+54,y+8,w-68,english?22:32,15,true);
-    if(english)text(english,x+54,y+29,w-68,14,11,false,COLORS.muted);
+    const titleWidth=compare?300:408;
+    text(thai,x+50,y+7,titleWidth,english?20:32,fittedSlideSize(thai,titleWidth,15),true);
+    if(english)text(english,x+50,y+26,titleWidth,14,fittedSlideSize(english,titleWidth,10.5),false,COLORS.muted);
     if(compare){
-      text(previousWeekLabel,x+20,y+49,139,20,previousWeekLabel.length>24?9:11,false,COLORS.muted);
-      text(topic.previousPercent===null?"–":percent(topic.previousPercent),x+162,y+49,62,20,12,true);
-      text(currentWeekLabel,x+229,y+49,139,20,currentWeekLabel.length>24?9:11,false,COLORS.muted);
-      text(percent(topic.currentPercent),x+371,y+49,65,20,13,true);
-      text(change(topic.changePercent),x+439,y+49,136,20,12,true,changeColor(topic.changePercent),"right");
+      text(previousWeekLabel,x+354,y+8,64,13,fittedSlideSize(previousWeekLabel,64,9),false,COLORS.muted,"center");
+      text(topic.previousPercent===null?"–":percent(topic.previousPercent),x+354,y+22,64,17,12,true,COLORS.muted,"center");
+      text(currentWeekLabel,x+424,y+8,70,13,fittedSlideSize(currentWeekLabel,70,9),false,COLORS.muted,"center");
+      text(percent(topic.currentPercent),x+424,y+21,70,20,16,true,palette.accent,"center");
+      const delta=change(topic.changePercent);
+      text(delta,x+498,y+12,78,26,fittedSlideSize(delta,78,11),true,changeColor(topic.changePercent),"right");
     }else{
-      text(currentWeekLabel,x+20,y+49,220,20,11,false,COLORS.muted);
-      text(percent(topic.currentPercent),x+245,y+49,120,20,13,true);
+      text(currentWeekLabel,x+464,y+8,111,13,fittedSlideSize(currentWeekLabel,111,10),false,COLORS.muted,"right");
+      text(percent(topic.currentPercent),x+464,y+21,111,22,17,true,palette.accent,"right");
     }
-    rect(x+13,y+80,3,17,palette.accent,"",1);
-    text("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)",x+23,y+77,385,21,13,true);
-    text("จำนวนเคส",x+409,y+79,75,18,11,false,COLORS.muted,"right");
-    text("สัดส่วน (%)",x+489,y+79,86,18,11,false,COLORS.muted,"right");
-    rect(x+13,y+101,w-26,1,COLORS.border);
-    const offset=offsets[index];
-    const tags=topic.tags.slice(offset,offset+plan.caps[row]);
-    nextOffsets[index]=offset+tags.length;
-    const left=topic.tags.length-nextOffsets[index];
+    rect(x+13,y+47,3,15,palette.accent,"",1);
+    text("ประเด็นข้อผิดพลาดที่ตรวจพบ (QA Tag)",x+22,y+43,385,20,12,true);
+    const caseCountHeader = "จำนวนเคส ("+total.toLocaleString("en-US")+")";
+    text(caseCountHeader,x+399,y+44,85,18,fittedSlideSize(caseCountHeader,85,10.5),false,COLORS.muted,"right");
+    text("สัดส่วน (%)",x+489,y+44,86,18,10.5,false,COLORS.muted,"right");
+    rect(x+13,y+64,w-26,1,COLORS.border);
+    const tags=topic.tags;
+    const pitch=Math.min(24,(h-TOPIC_BASE_HEIGHT)/Math.max(1,tags.length));
+    const rowSize=Math.min(TAG_FONT_SIZE,pitch*0.74);
     if(!tags.length){
-      text(continuation&&topic.tags.length?"แสดงรายละเอียดครบแล้ว":"ไม่พบ QA Tag ข้อผิดพลาด",x+23,y+105,380,TAG_ROW_HEIGHT,TAG_FONT_SIZE,false,COLORS.muted);
+      text("ไม่พบ QA Tag ข้อผิดพลาด",x+23,y+66,380,pitch,rowSize,false,COLORS.muted);
       return;
     }
     tags.forEach((tag,j)=>{
-      const yy=y+104+j*TAG_ROW_HEIGHT;
-      rect(x+16,yy+(TAG_ROW_HEIGHT-5)/2,5,5,palette.accent,"",2);
-      text(tag.name,x+28,yy,377,TAG_ROW_HEIGHT,TAG_FONT_SIZE,false);
-      text(tag.count+" / "+total,x+409,yy,75,TAG_ROW_HEIGHT,TAG_FONT_SIZE,true,COLORS.navy,"right");
-      text(percent(tag.percent),x+497,yy,74,TAG_ROW_HEIGHT,TAG_FONT_SIZE,true,palette.accent,"right");
+      const yy=y+TOPIC_BASE_HEIGHT+j*pitch;
+      const dot=Math.min(5,pitch*0.35);
+      rect(x+16,yy+(pitch-dot)/2,dot,dot,palette.accent,"",2);
+      text(tag.name,x+28,yy,377,pitch,fittedSlideSize(tag.name,377,rowSize),false);
+      const count=tag.count.toLocaleString("en-US");
+      text(count,x+409,yy,75,pitch,fittedSlideSize(count,75,rowSize),true,COLORS.navy,"right");
+      text(percent(tag.percent),x+497,yy,74,pitch,rowSize,true,palette.accent,"right");
     });
-    if(left>0)text("ต่อหน้าถัดไปอีก "+left+" ประเภท",x+28,y+h-17,390,15,11,false,COLORS.muted);
   });
   rect(43,689,1194,1,COLORS.border);
   text(errorTagFootnote(total,compare),43,691,1012,20,9,false,COLORS.muted);
   text("Robinhood Quality Assurance",1057,691,180,20,9,true,"7044F0","right");
-  return {elements,nextOffsets};
-}
-
-function buildWeeklySlides(model: WeeklySlideModel): SlideElement[][] {
-  let offsets=[0,0,0,0];
-  const pages: SlideElement[][]=[];
-  do {
-    const page=buildWeeklySlide(model,offsets,pages.length>0);
-    pages.push(page.elements);
-    if(page.nextOffsets.every((value,i)=>value===offsets[i]))break;
-    offsets=page.nextOffsets;
-  }while(model.topics.some((topic,i)=>offsets[i]<topic.tags.length));
-  if(pages.length>1)pages.forEach((page,i)=>{
-    const label=page.find(e=>e.value?.startsWith("QA Error Analysis | "));
-    if(label)label.value+=" · "+(i+1)+"/"+pages.length;
-  });
-  return pages;
+  return elements;
 }
 
 function WeeklyComparisonPreview({elements}:{elements: SlideElement[]}) {

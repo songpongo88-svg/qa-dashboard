@@ -2,6 +2,8 @@ import { AUGUST_FOCUS_TABLE_ROWS, OCTOBER_FOCUS_TABLE_ROWS, type FocusTableRow }
 import octoberRubric from "./lib/october2026Rubric.json";
 import React, { useEffect, useMemo, useState } from "react";
 import PageHero from "./PageHero";
+import * as XLSX from "xlsx";
+import { exportCorporateReport } from "./corporateQaReportXlsx";
 import {
   RUBRIC_GROUP_LABELS,
   RUBRIC_VERSIONS,
@@ -1498,6 +1500,63 @@ const RUBRICS: RubricVersion[] = [
   AUGUST_2026_RUBRIC,
   OCTOBER_2026_RUBRIC,
 ];
+// Build from the same version and reference rows that power the visible Rubrics page.
+export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
+  const rubric = RUBRICS.find(item => item.key === key);
+  if (!rubric) throw new Error("Rubric version not found");
+  const code = RUBRIC_SHARE_CODES[key];
+  const source = RUBRIC_VERSIONS.find(item => item.code === code);
+  const book = XLSX.utils.book_new();
+  function addSheet(name: string, headers: string[], rows: (string | number)[][], widths: number[]) {
+    const sheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    sheet["!cols"] = widths.map(wch => ({ wch }));
+    sheet["!rows"] = [ { hpt: 32 }, ...rows.map(row => ({
+      hpt: Math.min(390, Math.max(26, ...row.map((value, index) => {
+        const width = Math.max(8, widths[index] || 20);
+        const lines = String(value ?? "").split("\n").reduce((total, line) => total + Math.max(1, Math.ceil(line.length / Math.max(5, width * 0.7))), 0);
+        return lines * 16 + 10;
+      }))),
+    })) ];
+    if (sheet["!ref"] && name !== "Rubric Overview") sheet["!autofilter"] = { ref: sheet["!ref"] };
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  }
+  const modern = key === "JUNE_2026" || key === "AUGUST_2026" || key === "OCTOBER_2026";
+  addSheet("Rubric Overview", ["รายการ / Field", "รายละเอียด / Value"], [
+    ["Rubric Code", code], ["Rubric Version", rubric.label], ["Effective From", rubric.effectiveFrom],
+    ["Effective To", rubric.effectiveTo || "Active / ไม่กำหนดวันสิ้นสุด"], ["Source", rubric.sourceLabel],
+    ["Total Score", rubric.totalScore], ["Topics", modern && source ? source.topics.length : rubric.sections.reduce((sum, section) => sum + section.topics.length, 0)],
+    ["Scope", rubric.subtitle],
+  ], [26, 80]);
+
+  if (modern && source) {
+    addSheet("QA Criteria", ["Topic", "หัวข้อประเมิน", "คะแนนเต็ม", "หมวด", "จุดที่ต้องตรวจ", "วิธีประเมิน", "ตัวอย่างข้อผิดพลาด"], source.topics.map(topic => [
+      topic.code, topic.title, topic.max, topic.group, (topic.focusItems || []).join("\n"), topic.reviewGuide || "", topic.examples || "",
+    ]), [12, 44, 14, 24, 50, 58, 58]);
+    const focusRows = key === "OCTOBER_2026" ? OCTOBER_FOCUS_TABLE_ROWS : key === "AUGUST_2026" ? AUGUST_FOCUS_TABLE_ROWS : JUNE_FOCUS_TABLE_ROWS;
+    addSheet("Focus Items", ["หมวด", "หัวข้อหลัก", "หัวข้อประเมิน", "ข้อโฟกัส", "หัวข้อที่ดู", "วิธีประเมิน", "ตัวอย่างข้อผิดพลาดที่ควรหักคะแนน", "หลักฐาน", "Process Reference"], focusRows.map(row => [
+      row.categoryCode, row.category, row.assessment, row.focusNo.startsWith(`${row.categoryCode}.`) ? row.focusNo : `${row.categoryCode}.${row.focusNo}`, row.focusItem, row.reviewGuide, row.examples, row.evidence || "", row.processReference || "",
+    ]), [12, 38, 30, 12, 42, 60, 60, 30, 30]);
+    const deductionGuide = key === "OCTOBER_2026" ? octoberRubric.deductionGuide : key === "AUGUST_2026" ? AUGUST_DEDUCTION_GUIDE : JUNE_DEDUCTION_GUIDE;
+    addSheet("Deduction Guide", ["หมวด", "คะแนนเต็ม", "ระดับความผิดพลาด", "ช่วงคะแนนหัก", "คะแนนแนะนำ", "เงื่อนไข / คำอธิบาย", "ตัวอย่าง"], deductionGuide.map(row => {
+      const item: DeductionGuideItem = row;
+      return [item.category, item.max, item.level, item.range, item.recommended ?? "", item.useWhen || item.note || "", item.examples || ""];
+    }), [38, 14, 27, 16, 16, 58, 58]);
+    if (key === "OCTOBER_2026") addSheet("SLA 1.5", ["รายการ", "เงื่อนไข"], [
+      ["SLA Checklist", octoberRubric.slaChecklist],
+      ["Severity Rule", octoberRubric.severityRule],
+      ["Evidence", "บันทึกหลักฐานโดยระบุ Accept / First Reply / Close SLA และเวลาที่ใช้ตรวจ หากข้อมูลไม่ครบให้ระบุว่าตรวจไม่ได้ ห้ามคาดเดา"],
+    ], [25, 96]);
+  } else {
+    addSheet("QA Criteria", ["หมวด", "Topic", "หัวข้อประเมิน", "คะแนนเต็ม", "Focus", "Formal Meaning", "How to Review", "Coaching Tip", "Do Not Double Deduct", "Reviewer Checklist"], rubric.sections.flatMap(section =>
+      section.topics.map(topic => [
+        section.title, topic.code, topic.title, topic.score, topic.focus || "", topic.meaning || "", topic.reviewGuide || "",
+        topic.improveTip || "", topic.avoidDuplicate || "", (topic.checklist || []).join("\n"),
+      ])
+    ), [32, 12, 45, 14, 45, 52, 55, 52, 52, 55]);
+  }
+  return book;
+}
+
 const SONGKRAN_THEME_END = new Date(2026, 3, 25, 23, 59, 59);
 
 function isSongkranThemeActive() {
@@ -1603,6 +1662,33 @@ export default function QARubricMockup({
     [selectedKey]
   );
 
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportMessage, setExportMessage] = useState("");
+  async function exportRubricExcel() {
+    if (exportBusy) return;
+    setExportBusy(true);
+    setExportMessage("");
+    try {
+      const key = selectedKey;
+      const book = buildRubricExcelWorkbook(key);
+      const blob = await exportCorporateReport(book);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `QA_Rubric_${RUBRIC_SHARE_CODES[key]}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportMessage("ส่งออก Excel สำเร็จ");
+    } catch (error) {
+      console.error("Rubric Excel export failed", error);
+      setExportMessage("ส่งออก Excel ไม่สำเร็จ กรุณาลองอีกครั้ง");
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   const totalTopics = activeRubric.sections.reduce(
     (sum, section) => sum + section.topics.length,
     0
@@ -1655,7 +1741,16 @@ export default function QARubricMockup({
           />
         </div>
 
-        <div className="mb-6 flex justify-end">
+        <div className="mb-6 flex flex-wrap items-center justify-end gap-3">
+          {exportMessage ? <span role="status" className="text-sm font-semibold text-slate-600">{exportMessage}</span> : null}
+          <button
+            type="button"
+            disabled={exportBusy}
+            onClick={() => void exportRubricExcel()}
+            className="rounded-2xl border border-emerald-700 bg-emerald-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {exportBusy ? "Exporting..." : "Export Excel"}
+          </button>
           <button
             type="button"
             onClick={() => onShareLink?.(selectedRubricCode)}

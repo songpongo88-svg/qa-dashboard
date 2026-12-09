@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import MiningBoostArt from "./MiningBoostArt";
 import "./sparksMining.css";
+import {miningSeasonOpen} from "./sparksYearEndRules.mjs";
 type MineState={day:string;open:boolean;available:boolean;claimedToday:boolean;dailyLimit:number;used:number;remaining:number;amount:number;balance:number;boostOwned:number;boostBoughtToday:number;boostPrice:number};
 type MineResult=MineState&{reward:number;alreadyApplied:boolean;boostUsed:boolean};
 const points=(n:number)=>new Intl.NumberFormat("th-TH").format(n);
@@ -12,7 +13,7 @@ function miningLocal(ms:number){
 export function miningOpeningHour(ms:number){return miningLocal(ms).day==="2026-12-01"?15:14;}
 export function miningWindowOpen(ms:number){
  const hour=miningLocal(ms).hour;
- return hour>=miningOpeningHour(ms)&&hour<16;
+ return miningSeasonOpen(ms)&&hour>=miningOpeningHour(ms)&&hour<16;
 }
 const image="/games/crystal-ice-cavern.webp";
 type Choice="all"|"one"|"skip"|null;
@@ -72,15 +73,15 @@ export default function SparksMining({username,sessionId,active}:{username:strin
  <div className="qa-ice-aim" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true">⌖</div>
  {impact&&<div className="qa-ice-debris" style={{left:aim.x+"%",top:aim.y+"%"}} aria-hidden="true"><span className="qa-ice-pick">⛏</span>{Array.from({length:12},(_,i)=><i key={i} style={{"--dx":Math.cos(i*Math.PI/6)*(36+(i%3)*17)+"px","--dy":Math.sin(i*Math.PI/6)*(36+(i%3)*17)+"px","--rotation":i*41+"deg"} as React.CSSProperties}/>)}</div>}
  </div>
- <div className="qa-ice-hud qa-ice-rights"><span>สิทธิ์ขุดวันนี้</span><strong>{loading?"…":state?.remaining??"—"} / {state?.dailyLimit||"—"} ครั้ง</strong><div className="qa-ice-crystals">{Array.from({length:state?.dailyLimit||3},(_,i)=><span key={i} style={{opacity:i<(state?.remaining||0)?1:.25}}>◆</span>)}</div><small>3 สิทธิ์/วัน · {miningOpeningHour(time)}:00–16:00 น.</small></div>
+ <div className="qa-ice-hud qa-ice-rights"><span>สิทธิ์ขุดวันนี้</span><strong>{loading?"…":state?.remaining??"—"} / {state?.dailyLimit||"—"} ครั้ง</strong><div className="qa-ice-crystals">{Array.from({length:state?.dailyLimit||3},(_,i)=><span key={i} style={{opacity:i<(state?.remaining||0)?1:.25}}>◆</span>)}</div><small>3 สิทธิ์/วัน · {miningOpeningHour(time)}:00–16:00 น. · รอบสุดท้าย 31 ธ.ค. 2026</small></div>
  <div className="qa-ice-hud qa-ice-wallet"><span>ϟ SPARKS WALLET</span><strong>{state?points(state.balance):"—"}</strong><small>ได้รับวันนี้ +{points(state?.amount||0)}</small></div>
  <div className="qa-ice-hud qa-ice-controls"><b>การควบคุม</b><span>คลิกหรือแตะที่ใดก็ได้ในเหมือง</span><span>เลื่อนเมาส์ · ขยับมุมภาพ</span><small>ขุดสำเร็จจึงใช้สิทธิ์ 1 ครั้ง</small></div>
- <button type="button" className="qa-ice-hud qa-ice-inventory" onClick={()=>setPanel("inventory")} disabled={busy||loading}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>Mining Lucky Boost<strong>+40%</strong><small>มีอยู่ {state?.boostOwned??0} ชิ้น</small><small>กดรูปเพื่อซื้อ / จัดการ</small></span></button>
+ <button type="button" className="qa-ice-hud qa-ice-inventory" onClick={()=>setPanel("inventory")} disabled={busy||loading}><span className="qa-ice-item-icon"><MiningBoostArt/></span><span>Mining Lucky Boost<strong>+50%</strong><small>มีอยู่ {state?.boostOwned??0} ชิ้น</small><small>กดรูปเพื่อซื้อ / จัดการ</small></span></button>
  <div className="qa-ice-hud qa-ice-corner"><button onClick={()=>{soundRef.current=!sound;setSound(!sound)}}>{sound?"เสียงเปิด":"เสียงปิด"}</button><button onClick={close} disabled={busy}>ปิด</button></div>
  <div className="qa-ice-bottom"><button type="button" className="qa-mining-action" disabled={busy||loading||!state?.available||!!panel} onClick={()=>void dig()}>ขุดเหมือง</button><span role="status">{loading?"กำลังตรวจสอบสิทธิ์…":busy?"กำลังขุด…":state?.claimedToday?"ขุดครบแล้ว · +"+points(state.amount)+" Sparks":choice==="all"?"ใช้ Lucky Boost ต่อเนื่อง":choice==="one"?"ใช้ Lucky Boost 1 ชิ้น":choice==="skip"?"ขุดโดยไม่ใช้ Item":"พร้อมขุด · คลิกที่ใดก็ได้"}</span></div>
  {reward!==null&&<div className="qa-ice-reward" key={(state?.used||0)+":"+reward}>ϟ +{points(reward)} Sparks</div>}
  {error&&<div className="qa-ice-error" role="alert">{error}</div>}
- {panel&&<div className="qa-ice-panel"><section className="qa-ice-card" role="dialog" aria-label="Mining Lucky Boost"><button className="qa-ice-close" onClick={()=>setPanel(null)} disabled={busy}>×</button><h2>Mining Lucky Boost +40%</h2><p>{panel==="choose"?"ต้องการใช้ Item ทั้งหมดที่มีสำหรับการขุดวันนี้ไหม?":"กดรูป Item เพื่อซื้อเพิ่ม"}</p><p>คงเหลือ {state?.boostOwned??0} ชิ้น · ซื้อวันนี้ {state?.boostBoughtToday??0}/3</p><div className="qa-ice-slots">{Array.from({length:Math.max(3,state?.boostOwned||0)},(_,i)=>{const owned=i<(state?.boostOwned||0);return <button type="button" key={i} className={owned?"owned":"empty"} disabled={busy||(!owned&&(state?.boostBoughtToday??3)>=3)||(owned&&panel==="inventory"&&!state?.available)} onClick={()=>owned?choose("one"):void buy()}><MiningBoostArt/><small>{owned?"พร้อมใช้":"ϟ 25 Sparks"}</small></button>})}</div>
- {state?.available&&!!state.boostOwned&&<div className="qa-ice-choices"><button type="button" onClick={()=>choose("all")} disabled={busy}>ใช้ทั้งหมด ({Math.min(state.boostOwned,state.remaining)} ครั้ง)</button><button type="button" onClick={()=>choose("one")} disabled={busy}>ใช้ 1 ชิ้น</button><button type="button" onClick={()=>choose("skip")} disabled={busy}>ไม่ใช้ Item</button></div>}<small>หัก 1 ชิ้นเมื่อขุดสำเร็จเท่านั้น · Item ที่ไม่ได้ใช้จะเก็บไว้</small>{error&&<p role="alert">{error}</p>}</section></div>}
+ {panel&&<div className="qa-ice-panel"><section className="qa-ice-card" role="dialog" aria-label="Mining Lucky Boost"><button className="qa-ice-close" onClick={()=>setPanel(null)} disabled={busy}>×</button><h2>Mining Lucky Boost +50%</h2><p>{panel==="choose"?"ต้องการใช้ Item ทั้งหมดที่มีสำหรับการขุดวันนี้ไหม?":"กดรูป Item เพื่อซื้อเพิ่ม"}</p><p>คงเหลือ {state?.boostOwned??0} ชิ้น · ซื้อวันนี้ {state?.boostBoughtToday??0}/3</p><div className="qa-ice-slots">{Array.from({length:Math.max(3,state?.boostOwned||0)},(_,i)=>{const owned=i<(state?.boostOwned||0);return <button type="button" key={i} className={owned?"owned":"empty"} disabled={busy||(!owned&&(state?.boostBoughtToday??3)>=3)||(owned&&panel==="inventory"&&!state?.available)} onClick={()=>owned?choose("one"):void buy()}><MiningBoostArt/><small>{owned?"พร้อมใช้":"ϟ 25 Sparks"}</small></button>})}</div>
+ {state?.available&&!!state.boostOwned&&<div className="qa-ice-choices"><button type="button" onClick={()=>choose("all")} disabled={busy}>ใช้ทั้งหมด ({Math.min(state.boostOwned,state.remaining)} ครั้ง)</button><button type="button" onClick={()=>choose("one")} disabled={busy}>ใช้ 1 ชิ้น</button><button type="button" onClick={()=>choose("skip")} disabled={busy}>ไม่ใช้ Item</button></div>}<small>หัก 1 ชิ้นเมื่อขุดสำเร็จเท่านั้น · Item ที่ไม่ได้ใช้จะคืน Sparks หลังปิดเหมือง 31 ธ.ค.</small>{error&&<p role="alert">{error}</p>}</section></div>}
  </div></section></div>}</>,document.body);
 }

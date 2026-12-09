@@ -1,9 +1,10 @@
 import { randomInt, randomUUID } from "node:crypto";
+import {treasureSeasonOpen} from "../src/sparksYearEndRules.mjs";
 
 const BKK_DAY = () => {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(new Date(Date.now()));
   const pick=k=>parts.find(p=>p.type===k)?.value||"";
   return pick("year")+pick("month")+pick("day");
 };
@@ -42,6 +43,7 @@ export function createHiddenTreasureService({
  };
  const state=async(actor)=>{
    const day=BKK_DAY();
+   if(!treasureSeasonOpen())return {day,claimed:false,searches:0,closed:true};
    const doc=recordValue(await readDoc(dailyPath(actor.username,day)));
    return {day,claimed:!!doc.claimedAt,searches:asInt(doc.searches)};
  };
@@ -49,6 +51,7 @@ export function createHiddenTreasureService({
    const caseId=String(body.caseId||"").trim();
    if(!allowedCaseId(caseId))fail("ต้องเปิด Case Detail ที่มีรหัสเคสถูกต้องก่อนค้นหาสมบัติ");
    return transact(async(transaction)=>{
+     if(!treasureSeasonOpen())fail("กิจกรรม Hidden Chest สิ้นสุดแล้ว",423);
      const day=BKK_DAY(),docPath=dailyPath(actor.username,day),snap=await readDoc(docPath,transaction);
      const d=recordValue(snap),now=Date.now();
      if(d.claimedAt)return {value:{eligible:false,claimed:true,reason:"already-claimed",day},writes:[]};
@@ -64,6 +67,7 @@ export function createHiddenTreasureService({
    const visitId=String(body.visitId||"");
    if(!/^[0-9a-f-]{36}$/.test(visitId))fail("รหัสการอ่านไม่ถูกต้อง");
    return transact(async(transaction)=>{
+     if(!treasureSeasonOpen())fail("กิจกรรม Hidden Chest สิ้นสุดแล้ว",423);
      const day=BKK_DAY(),docPath=dailyPath(actor.username,day),snap=await readDoc(docPath,transaction);
      const d=recordValue(snap),now=Date.now();
      if(d.visitId!==visitId||!d.caseId)fail("การอ่านเคสนี้สิ้นสุดแล้ว กรุณาเปิดเคสอีกครั้ง",409);
@@ -88,6 +92,7 @@ export function createHiddenTreasureService({
    const offerId=String(body.offerId||"");
    if(!/^[0-9a-f-]{36}$/.test(offerId))fail("หีบสมบัติไม่ถูกต้อง");
    return transact(async(transaction)=>{
+     if(!treasureSeasonOpen())fail("กิจกรรม Hidden Chest สิ้นสุดแล้ว",423);
      const day=BKK_DAY(),docPath=dailyPath(actor.username,day),walletPath=walletDocumentPath(actor.username),
        history=historyPath(actor.username,day);
      const [treasureDoc,walletDoc,historyDoc]=await Promise.all([

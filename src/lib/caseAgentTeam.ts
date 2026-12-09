@@ -14,7 +14,7 @@ function directoryUsernameKey(value?: string) {
   return String(value || "").trim().toLowerCase();
 }
 
-function findDirectoryProfileByName(name: string, directory: readonly CaseAgentDirectoryEntry[]) {
+function findDirectoryProfileByName<T extends CaseAgentDirectoryEntry>(name: string, directory: readonly T[]) {
   const nameKey = canonicalAgentIdentityKey(name);
   if (!nameKey) return undefined;
   const matches = directory.filter((profile) =>
@@ -25,20 +25,23 @@ function findDirectoryProfileByName(name: string, directory: readonly CaseAgentD
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+export function resolveCaseAgentProfile<T extends CaseAgentDirectoryEntry>(
+  caseItem: { targetUsername?: string; agent?: string } | null | undefined,
+  directory: readonly T[]
+): T | undefined {
+  if (!caseItem) return undefined;
+  const username = directoryUsernameKey(caseItem.targetUsername);
+  if (!username) return findDirectoryProfileByName(caseItem.agent || "", directory);
+  const linkedProfiles = directory.filter((profile) => directoryUsernameKey(profile.username) === username);
+  return linkedProfiles.length === 1 ? linkedProfiles[0] : undefined;
+}
+
 export function resolveCaseAgentTeam(
   caseItem: { targetUsername?: string; agent?: string } | null | undefined,
   directory: readonly CaseAgentDirectoryEntry[]
 ) {
   const empty = { teamLead: "", teamName: "" };
-  if (!caseItem) return empty;
-
-  const username = directoryUsernameKey(caseItem.targetUsername);
-  const linkedProfiles = username
-    ? directory.filter((profile) => directoryUsernameKey(profile.username) === username)
-    : [];
-  const profile = username
-    ? (linkedProfiles.length === 1 ? linkedProfiles[0] : undefined)
-    : findDirectoryProfileByName(caseItem.agent || "", directory);
+  const profile = resolveCaseAgentProfile(caseItem, directory);
   // A missing linked account must not fall back to somebody with the same name.
   if (!profile) return empty;
 

@@ -432,6 +432,35 @@ export function RichTextToolbar({ className = "", editorId, compact = false }: {
   const [tableMenuOpen, setTableMenuOpen] = useState(false);
   const [formats, setFormats] = useState({ bold: false, italic: false, underline: false });
 
+  // Only the shared Evaluation workspace toolbar follows the main tab strip.
+  // Measure the real strip height, including wrapping/zoom, rather than
+  // letting the toolbar stick at viewport top underneath the z-70 tabs.
+  const evaluationToolbar = className.split(/\s+/).includes("qa-evaluation-toolbar");
+  useEffect(() => {
+    if (!evaluationToolbar) return;
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const tabs = toolbar.closest('[data-qa-theme-surface-v1="true"]')?.querySelector<HTMLElement>(".qa-workspace-tabs-v36")
+      ?? document.querySelector<HTMLElement>(".qa-workspace-tabs-v36");
+    const syncOffset = () => {
+      const style = tabs ? window.getComputedStyle(tabs) : null;
+      const visible = tabs && style && style.display !== "none" && style.visibility !== "hidden" &&
+        (style.position === "sticky" || style.position === "fixed");
+      const offset = visible ? tabs.getBoundingClientRect().height + Math.max(0, Number.parseFloat(style.top) || 0) : 0;
+      toolbar.style.setProperty("--qa-evaluation-toolbar-top", Math.ceil(offset) + 8 + "px");
+    };
+    syncOffset();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncOffset) : null;
+    if (tabs) observer?.observe(tabs);
+    window.addEventListener("resize", syncOffset);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", syncOffset);
+      toolbar.style.removeProperty("--qa-evaluation-toolbar-top");
+    };
+  }, [evaluationToolbar]);
+
+
   useEffect(() => {
     const listener = (nextTarget: RichTextEditorTarget | null) => {
       setTarget(nextTarget && (!editorId || nextTarget.element.id === editorId) ? nextTarget : null);

@@ -7,6 +7,8 @@ const key = generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{ty
 process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON = JSON.stringify({
   client_email:"qa-session-tests@example.invalid",private_key:key,project_id:"qa-dashboard-b0b5d"
 });
+process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify({client_email:"qa-session-fallback@example.invalid",private_key:key,project_id:"qa-dashboard-b0b5d"});
+let tokenRequests = 0;
 process.env.SPARKS_SUPABASE_BRIDGE_URL="https://bridge.example.com/functions/v1/qa-sparks-runtime";
 process.env.SPARKS_SUPABASE_BRIDGE_TOKEN="test-secret-".repeat(8);
 
@@ -25,7 +27,14 @@ const viewerId=newSession("agent.cc","Admin Live Chat");
 profiles.set("agent.cc",{username:"agent.cc",displayName:"Agent User",role:"Admin Live Chat",status:"Active"});
 globalThis.fetch=async (input,init={})=>{
   const url=String(input);
-  if(url==="https://oauth2.googleapis.com/token")return new Response(JSON.stringify({access_token:"test-token",expires_in:3600}),{status:200});
+  if(url==="https://oauth2.googleapis.com/token"){
+    tokenRequests++;
+    const assertion=init.body.get("assertion");
+    const claims=JSON.parse(Buffer.from(assertion.split(".")[1],"base64url").toString());
+    if(claims.iss==="qa-session-tests@example.invalid")return new Response(JSON.stringify({error:"invalid_grant"}),{status:400});
+    assert.equal(claims.iss,"qa-session-fallback@example.invalid");
+    return new Response(JSON.stringify({access_token:"test-token",expires_in:3600}),{status:200});
+  }
   if(url.startsWith("https://firestore.googleapis.com/")){
     const path=decodeURIComponent(url.split("/documents/")[1]||"");
     const [collection,...ids]=path.split("/");
@@ -54,6 +63,8 @@ assert.equal((await request("agent.cc",viewerId,"create")).status,403,"non-admin
 assert.equal((await request("songpon.qa","../invalid","list")).status,401,"path injection blocked");
 assert.equal((await request("songpon.qa","songpon.qa-missing-session-id","create")).status,401,"missing session fails closed");
 assert.equal(calls.filter(c=>c.action==="create").length,1,"only authorized write forwarded to Supabase");
+assert.equal(tokenRequests,2,"rejected primary token must use configured fallback once and cache it");
+console.log("PASS QA session token recovery: rejected primary, configured fallback, cached token, session validation preserved");
 console.log("PASS Quick Access: real-shaped session IDs, stored admin authorization, non-admin denial, unknown session denial, safe Supabase forwarding");
 
 // Prevent a cached default-link ID from being submitted as if it were a

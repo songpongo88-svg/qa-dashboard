@@ -4,6 +4,8 @@ import {appendKnownItemExpirations} from "../src/sparksItemHistory.mjs";
 import { createSign, createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createFruitMatchService } from "../server/fruitMatchService.js";
 import { createChristmasLuckyDrawService } from "../server/christmasLuckyDrawService.js";
+import { createFinalCollectionService } from "../server/finalCollectionService.js";
+import { eligibleCarryover } from "../server/finalCollectionRules.js";
 import { createAngelNumberService } from "../server/angelNumberService.js";
 import { createMiningService } from "../server/sparksMiningService.js";
 import { createSparkJourneyService } from "../server/sparkJourneyService.js";
@@ -462,7 +464,7 @@ function annualEarnedFromWallet(wallet, year = currentMemberYear()) {
 // into another calendar year. Reading balances does not write to Firestore.
 function spendableBalance(wallet, year = currentMemberYear()) {
   const balanceYear = intCount(wallet.balanceYear) || 2026;
-  return balanceYear === year ? intCount(wallet.balance) : 0;
+  return balanceYear === year ? intCount(wallet.balance) : eligibleCarryover(wallet,year);
 }
 const walletDocumentPath = (username) => path("qa_sparks_wallets", walletKey(username));
 const resourceName = (docPath) => DOCUMENTS_RESOURCE + "/" + docPath;
@@ -910,6 +912,8 @@ async function redeemTrueMoney(body,actor){
       const items=ownTrueMoneyItems(wallet);
       if(items.length>=100)fail("เก็บ TrueMoney Item ได้สูงสุด 100 รายการต่อบัญชี",400);
       const now=new Date(),itemId="tm-"+requestId;
+       const month=bangkokDateAt(now).slice(0,7);
+       if(items.filter(item=>{const d=new Date(item.redeemedAt);return Number.isFinite(d.getTime())&&bangkokDateAt(d).slice(0,7)===month;}).length>=5)fail("แลก TrueMoney ครบ 5 สิทธิ์ในเดือนนี้แล้ว",409);
       const item={
         itemId,rewardId:TRUE_MONEY.id,status:"unused",
         redeemedAt:now.toISOString(),expiresAt:new Date(now.getTime()+TRUE_MONEY.validityMs).toISOString(),
@@ -1442,7 +1446,7 @@ async function loadUsers() {
           truncated: false,
         }))
       : listCollection("qa_user_profiles", ["username", "displayName", "agentName", "role", "status", "teamName", "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate"]),
-    listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear"]),
+    listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear", "finalCollection2026Crafted"]),
   ]);
   const wallets = new Map(walletPages.documents.map((doc) => {
     const v = recordValue(doc);
@@ -1467,7 +1471,7 @@ async function loadUsers() {
 // was available. Only wallet/history reads use this fallback; authorization for
 // every mutation remains the live QA session + role + policy check.
 async function loadUsersFromReadGrant(grant) {
-  const wallets = await listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear"]);
+  const wallets = await listCollection("qa_sparks_wallets", ["username", "balance", "totalEarned", "totalSpent", "rewardOrders", "firstLogin", "memberYear", "memberYearEarned", "balanceYear", "finalCollection2026Crafted"]);
   const walletMap = new Map(wallets.documents.map((doc) => {
     const v = recordValue(doc);
     const name = normalize(v.username) || normalize(decodeURIComponent(doc.name.split("/").pop()));
@@ -1741,7 +1745,7 @@ async function adjustBalance(body, admin) {
       const data = recordValue(walletDoc);
       let signedAmount = operation === "add" ? quantity : -quantity;
       let typingReliefRefund = false;
-      let autoPassRefund = false;
+      let autoPassRefund = 0;
       let miningBoostRefund = false;
       let nextMiningBoostQueue = null;
       if (operation === "refund") {
@@ -1780,8 +1784,10 @@ async function adjustBalance(body, admin) {
           typingReliefRefund = true;
         }
         if (originalRow.rewardId === "qa-access-auto-pass") {
-          if (intCount(data.autoPassOwned) < 1) fail("ไม่สามารถคืนคะแนน Auto-Pass ที่ใช้ไปแล้วได้",400);
-          autoPassRefund = true;
+          const refundQuantity=Number(originalRow.quantity??1);
+          if(![1,5].includes(refundQuantity))fail("จำนวน Auto-Pass ไม่ถูกต้อง",400);
+          if (intCount(data.autoPassOwned) < refundQuantity) fail("ไม่สามารถคืนคะแนน Auto-Pass ที่ใช้ไปแล้วได้",400);
+          autoPassRefund = refundQuantity;
         }
       }
       const oldBalance = spendableBalance(data);
@@ -1815,8 +1821,8 @@ async function adjustBalance(body, admin) {
         updated.typingReliefRefunded = intCount(data.typingReliefRefunded) + 1;
       }
       if (autoPassRefund) {
-        updated.autoPassOwned = intCount(data.autoPassOwned) - 1;
-        updated.autoPassRefunded = intCount(data.autoPassRefunded) + 1;
+        updated.autoPassOwned = intCount(data.autoPassOwned) - autoPassRefund;
+        updated.autoPassRefunded = intCount(data.autoPassRefunded) + autoPassRefund;
       }
       const fields = encodeFields(updated);
       const history = {
@@ -1855,6 +1861,7 @@ const mining = createMiningService({firestoreRequest,readDoc,recordValue,path,up
 const angelNumber = createAngelNumberService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance,sparksAngelDirectory});
 const christmasDraw=createChristmasLuckyDrawService({firestoreRequest,readDoc,listCollection,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
+const finalCollection=createFinalCollectionService({firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fruitMatch = createFruitMatchService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
   walletDocumentPath,currentMemberYear,annualEarnedFromWallet,spendableBalance});
 const fifteenPuzzle = createFifteenPuzzleService({canReceiveScheduledAward,firestoreRequest,readDoc,recordValue,path,updateWrite,createWrite,
@@ -2071,12 +2078,13 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
       const wallet=recordValue(await readDoc(walletDocumentPath(actor.username)));
       return res.status(200).json({ok:true,wallet,source:"server-verified"});
     }
-    if (["announcement-shield-state","announcement-shield-buy","announcement-shield-activate","announcement-shield-cancel"].includes(body.action)) {
+    if (["announcement-shield-state","announcement-shield-buy","announcement-shield-activate","announcement-shield-cancel","announcement-shield-enable","announcement-shield-disable"].includes(body.action)) {
       const actor=await authorizeRewardUser(body);
       const result=body.action==="announcement-shield-state"?await announcementShield.state(actor)
         :body.action==="announcement-shield-buy"?await announcementShield.purchase(actor)
         :body.action==="announcement-shield-activate"?await announcementShield.activate(actor)
-        :await announcementShield.cancel(actor);
+        :body.action==="announcement-shield-cancel"?await announcementShield.cancel(actor)
+         :await announcementShield.setEnabled(actor,body.action==="announcement-shield-enable");
       return res.status(200).json(result);
     }
     if (["treasure-state","treasure-start","treasure-find","treasure-open"].includes(body.action)) {
@@ -2141,6 +2149,16 @@ async function sparksHandler(req, res, receivedAt = Date.now()) {
         :body.action==="puzzle15-start"?await fifteenPuzzle.start(body,actor)
         :await fifteenPuzzle.finish(body,actor,receivedAt);
       return res.status(200).json({...result,serverNow:Date.now()});
+    }
+    if (typeof body.action==="string" && body.action.startsWith("final-collection-")) {
+      // Default off until full wallet rollover integration and regression tests pass.
+      if(process.env.SPARKS_FINAL_COLLECTION_2026_ENABLED!=="1"||process.env.SPARKS_DATA_BACKEND!=="supabase")
+        fail("The Final Collection ยังไม่เปิดใช้งาน",423);
+      const site=String(req.headers?.["sec-fetch-site"]||""),origin=String(req.headers?.origin||"");
+      if((site&&site!=="same-origin"&&site!=="none")||(origin&&origin!=="https://"+req.headers.host))fail("Cross-origin game request denied",403);
+      const actor=await getSparksRequestActor();
+      if(actor.username!==safeUsername(body.actorUsername))fail("บัญชี QA Sparks ไม่ตรงกัน",403);
+      return res.status(200).json(await finalCollection.run(body,actor));
     }
     if (["christmas-draw-state","christmas-draw-open"].includes(body.action)) {
       if(process.env.VERCEL_ENV!=="production"||process.env.SPARKS_DATA_BACKEND!=="supabase")fail("Christmas Lucky Draw ยังไม่เปิดใช้งานในระบบนี้",423);

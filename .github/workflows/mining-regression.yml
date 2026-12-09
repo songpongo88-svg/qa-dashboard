@@ -3,6 +3,15 @@ on:
   pull_request:
     paths:
       - 'src/SparksMining.tsx'
+      - 'src/HiddenTreasure.tsx'
+      - 'src/MiningBoostCard.tsx'
+      - 'src/SparksClosureNotice.tsx'
+      - 'src/sparksYearEndRules.mjs'
+      - 'server/hiddenTreasureService.js'
+      - 'scripts/test-hidden-treasure.mjs'
+      - 'scripts/test-sparks-year-end.mjs'
+      - 'server/sql/mining-2026-close-refunds.sql'
+      - 'scripts/test-mining-close-refunds.sql'
       - 'src/sparksMining.css'
       - 'server/sparksMiningService.js'
       - 'scripts/test-sparks-mining.mjs'
@@ -20,3 +29,29 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/test-sparks-mining.mjs
+      - run: node scripts/test-hidden-treasure.mjs
+      - run: node scripts/test-sparks-year-end.mjs
+      - run: node scripts/check-user-guide.mjs
+  refund-sql:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: closure_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test refund settlement in isolated PostgreSQL
+        env:
+          PGPASSWORD: fixture_only
+        run: psql -h 127.0.0.1 -U postgres -d closure_test -v ON_ERROR_STOP=1 -f scripts/test-mining-close-refunds.sql

@@ -188,6 +188,18 @@ try{
  setClock("2026-12-16T04:00:00.000Z");
  assert.equal((await req("claim-profile-makeover")).code,400,"quest closes Dec 15 Thai time");
  console.log("PASS expiration, once-only reward and Quest closure");
+ set(walletKey,{...get(walletKey),balance:100000,balanceYear:2026});
+ for(let i=1;i<=5;i++){
+   const result=await req("redeem-truemoney",{requestId:"december-month-limit-"+i+"-123456",expectedPrice:10000});
+   assert.equal(result.code,200,JSON.stringify(result.body));
+ }
+ assert.equal(get(walletKey).balance,50000);
+ const sixth=await req("redeem-truemoney",{requestId:"december-month-limit-sixth-123456",expectedPrice:10000});
+ assert.equal(sixth.code,409);
+ assert.equal(get(walletKey).balance,50000);
+ assert.equal((await req("redeem-truemoney",{requestId:"december-month-limit-5-123456",expectedPrice:10000})).body.alreadyApplied,true);
+ assert.equal(get(walletKey).balance,50000);
+ console.log("PASS TrueMoney Bangkok monthly limit: 5 new December redemptions, sixth denied, retry not charged");
 }finally{
  globalThis.Date=RealDate;globalThis.fetch=oldFetch;
  if(oldCred===undefined)delete process.env.FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON;

@@ -11,7 +11,7 @@
   background: radial-gradient(ellipse at 85% -12%, color-mix(in srgb, var(--qa-theme-200, #e9d5ff) 44%, #fffaf5) 0%, transparent 55%),
     linear-gradient(140deg, #faf5f1, #f5ede6 70%, color-mix(in srgb, var(--qa-theme-50, #faf5ff) 62%, #f4ede7));
   color: #261e2c;
-  font-family: "Kanit", sans-serif;
+  font-family: var(--qa-web-font);
 }
 .qa-sparks-page * { box-sizing: border-box; }
 .qa-sparks-container { width: 100%; max-width: 1540px; margin: 0 auto; display: grid; gap: 17px; }
@@ -120,7 +120,7 @@
 .qa-sparks-history-note { display:block; margin-top:4px; color:#756b75; font-size:11px; }
 .qa-sparks-loading { color:var(--sparks-accent); font-size:11px; }
 .qa-sparks-inline-error { padding:10px 14px; border-radius:10px; background:#fff0ed; color:#a12727; font-size:12px; }
-.qa-sparks-modal-backdrop { position:fixed; inset:0; z-index:2147482000; display:grid; place-items:center; background:rgba(16,12,16,.65); padding:18px; overflow-y:auto; font-family:"Kanit",sans-serif; }
+.qa-sparks-modal-backdrop { position:fixed; inset:0; z-index:2147482000; display:grid; place-items:center; background:rgba(16,12,16,.65); padding:18px; overflow-y:auto; font-family: var(--qa-web-font); }
 .qa-sparks-modal { --fruit-theme:var(--qa-theme-500,#bd702e); width:min(100%, 870px); max-height:min(94vh,1020px); overflow-y:auto; background:radial-gradient(ellipse at top,#38302c,#242123 70%); color:#fcf7ef; border:1px solid color-mix(in srgb,var(--fruit-theme) 38%,#74665c); border-radius:22px; padding:20px 24px 24px; box-shadow:0 28px 90px rgba(0,0,0,.45); }
 .qa-sparks-modal-top { display:flex; justify-content:space-between; align-items:center; }
 .qa-sparks-modal-badge { background:color-mix(in srgb,var(--fruit-theme) 35%,#3a261f); color:#ffb76b; font-size:11px; font-weight:600; padding:5px 12px; border-radius:999px; }
@@ -165,7 +165,7 @@
 
 
 /* Sparks Admin Management — inherits the current QA Dashboard theme. */
-.qa-sparks-admin {display:grid;gap:14px;min-width:0;font-family:Kanit,sans-serif;}
+.qa-sparks-admin {display:grid;gap:14px;min-width:0;font-family: var(--qa-web-font);}
 .qa-sparks-admin-header {display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--sparks-outline);border-radius:17px;background:#fffdfb;padding:18px 20px;box-shadow:var(--sparks-shadow);}
 .qa-sparks-admin-header h2 {margin:0;color:var(--sparks-dark);font-size:19px;font-weight:600;}
 .qa-sparks-admin-header p {margin:3px 0 0;color:#746475;font-size:12px;}
@@ -272,7 +272,7 @@
   width:100%; min-height:185px; padding:11px; gap:19px;
   text-align:left; border-radius:20px; border:1px solid color-mix(in srgb,var(--sparks-accent,#7e22ce) 22%,#f4d9bc);
   background:linear-gradient(114deg,#fffcf8 0%,#fff9f2 55%,color-mix(in srgb,var(--sparks-soft,#f8e9ff) 50%,#fff8ef));
-  color:#38223c; font-family:"Kanit",sans-serif; box-shadow:0 6px 20px #633f7921;
+  color:#38223c; font-family: var(--qa-web-font); box-shadow:0 6px 20px #633f7921;
   position:relative; cursor:pointer; overflow:hidden;
   transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;
 }
@@ -304,7 +304,7 @@
 
 .qa-sparks-reward-detail-backdrop {
  position:fixed;inset:0;z-index:9999;padding:20px;display:flex;justify-content:center;align-items:center;
- background:rgba(23,10,36,.74);backdrop-filter:blur(7px);font-family:"Kanit",sans-serif;
+ background:rgba(23,10,36,.74);backdrop-filter:blur(7px);font-family: var(--qa-web-font);
 }
 .qa-sparks-reward-detail-modal{
  width:min(850px,100%);max-height:min(92vh,940px);min-width:0;display:flex;flex-direction:column;
@@ -436,7 +436,7 @@
 /* QA Sparks Quest Center · Daily Check-in Nov 9–22 2026.
    Uses current dashboard theme accents. No fake reward states or auto-grants. */
 .qa-sparks-quest-center,.qa-sparks-quest-center *,.qa-sparks-checkin-backdrop,.qa-sparks-checkin-backdrop *{box-sizing:border-box;}
-.qa-sparks-quest-center{display:grid;gap:13px;min-width:0;margin-bottom:15px;padding:17px 19px 18px;border:1px solid var(--sparks-outline);border-radius:17px;background:#fffdfb;box-shadow:var(--sparks-shadow);font-family:Kanit,sans-serif;}
+.qa-sparks-quest-center{display:grid;gap:13px;min-width:0;margin-bottom:15px;padding:17px 19px 18px;border:1px solid var(--sparks-outline);border-radius:17px;background:#fffdfb;box-shadow:var(--sparks-shadow);font-family: var(--qa-web-font);}
 .qa-sparks-quest-center-head{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;}
 .qa-sparks-quest-overline{font-size:10px;font-weight:750;letter-spacing:.09em;color:var(--sparks-accent,#9233a3);}
 .qa-sparks-quest-center-head h2{display:flex;align-items:center;gap:9px;color:var(--sparks-dark,#532963);font-size:19px;line-height:1.35;font-weight:750;margin:3px 0;}
@@ -451,7 +451,7 @@
 .qa-sparks-quest-coin{position:absolute;z-index:2;bottom:12px;right:12px;padding:5px 10px;border:2px solid #fff3b8;border-radius:999px;background:linear-gradient(110deg,#fff0bd,#f6bd4b);color:#7c4a07;box-shadow:0 5px 10px #69492b28;font-size:15px;font-weight:800;transform:rotate(-8deg);}
 .qa-sparks-quest-tile-details{display:flex;flex-direction:column;justify-content:center;gap:7px;min-width:0;padding:8px 12px 8px 0;}
 .qa-sparks-quest-eyebrow{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:10px;font-weight:750;letter-spacing:.07em;color:var(--sparks-accent,#8136a2);}
-.qa-sparks-quest-state{font-family:Kanit,sans-serif;font-weight:650;font-size:10px;border-radius:999px;padding:5px 9px;letter-spacing:0;white-space:nowrap;}
+.qa-sparks-quest-state{font-family: var(--qa-web-font);font-weight:650;font-size:10px;border-radius:999px;padding:5px 9px;letter-spacing:0;white-space:nowrap;}
 .qa-sparks-quest-state.upcoming{background:#fff1d3;color:#9b6415;}
 .qa-sparks-quest-state.finished{background:#ece8ed;color:#706276;}
 .qa-sparks-quest-state.live{background:#e4f5e8;color:#267346;}
@@ -462,7 +462,7 @@
 .qa-sparks-quest-tile-bottom>span:last-child{color:var(--sparks-accent,#9439b1);}
 .qa-sparks-quest-center-foot{padding:0 2px 1px;}
 
-.qa-sparks-checkin-backdrop{z-index:2147482500;position:fixed;inset:0;padding:14px;background:#1e1028ba;backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;font-family:Kanit,sans-serif;}
+.qa-sparks-checkin-backdrop{z-index:2147482500;position:fixed;inset:0;padding:14px;background:#1e1028ba;backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;font-family: var(--qa-web-font);}
 .qa-sparks-checkin-modal{width:min(795px,100%);max-height:min(94dvh,970px);min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden;border-radius:23px;border:1px solid #e7d5f0;color:#372943;background:#fffdfb;box-shadow:0 26px 90px #1a0f2580;}
 .qa-sparks-checkin-close{position:absolute;top:12px;right:12px;z-index:5;width:37px;height:37px;display:grid;place-items:center;border-radius:50%;background:#fffdfcea;border:1px solid #e6d5e4;box-shadow:0 3px 8px #200d2f20;font-family:inherit;font-size:28px;color:#6a5072;line-height:1;cursor:pointer;}
 .qa-sparks-checkin-close:focus-visible{outline:3px solid var(--sparks-accent,#925abb);outline-offset:2px;}
@@ -540,7 +540,7 @@
    pair can be safely voided. No general-purpose reset controls. */
 .qa-sparks-admin-operations .qa-sparks-admin-void-test{
   border:1px solid #e4ad64;background:#fff8e9;color:#7d4b14;
-  padding:9px 13px;font-weight:700;border-radius:9px;font-family:Kanit,sans-serif;
+  padding:9px 13px;font-weight:700;border-radius:9px;font-family: var(--qa-web-font);
 }
 .qa-sparks-admin-operations .qa-sparks-admin-void-test:hover:not(:disabled){background:#fff0d3;}
 .qa-sparks-admin-operations .qa-sparks-admin-void-test:focus-visible{
@@ -550,7 +550,7 @@
 
 /* Profile Makeover event item + accessible conditions dialog */
 .qa-sparks-profile-quest-section{margin-bottom:15px;min-width:0}
-.qa-sparks-profile-quest{box-sizing:border-box;display:grid;grid-template-columns:170px minmax(0,1fr);gap:16px;width:min(100%,770px);min-height:147px;text-align:left;padding:9px;border-radius:17px;border:1px solid var(--sparks-outline,#e5c8ed);background:linear-gradient(115deg,#fff9fc,#fffdf6);font-family:Kanit,sans-serif;color:#3c2844;cursor:pointer;box-shadow:0 7px 22px #54316a1a}
+.qa-sparks-profile-quest{box-sizing:border-box;display:grid;grid-template-columns:170px minmax(0,1fr);gap:16px;width:min(100%,770px);min-height:147px;text-align:left;padding:9px;border-radius:17px;border:1px solid var(--sparks-outline,#e5c8ed);background:linear-gradient(115deg,#fff9fc,#fffdf6);font-family: var(--qa-web-font);color:#3c2844;cursor:pointer;box-shadow:0 7px 22px #54316a1a}
 .qa-sparks-profile-quest:hover{border-color:var(--sparks-accent,#8b45ad);transform:translateY(-2px)}
 .qa-sparks-profile-quest:focus-visible{outline:3px solid var(--sparks-accent,#8b45ad);outline-offset:3px}
 .qa-sparks-profile-quest-art{position:relative;display:grid;place-items:center;min-height:129px;border-radius:12px;background:radial-gradient(circle at 50% 28%,#fff2c8,#f9daf8 53%,#d6b7f5);overflow:hidden}
@@ -664,7 +664,7 @@
   border:1px solid #dfb66e;border-radius:12px;
   background:linear-gradient(120deg,#fff8ec,#fffdfb);
   padding:15px 17px;box-shadow:0 3px 10px #56300d12;
-  font-family:Kanit,sans-serif;
+  font-family: var(--qa-web-font);
 }
 .qa-money-tracker-inline-confirm>strong{font-size:14px;font-weight:700;color:#6a3b26}
 .qa-money-tracker-inline-confirm p{font-size:12px;line-height:1.65;color:#5e4d4b;margin:0}
@@ -735,7 +735,7 @@
   box-sizing:border-box; width:122px; min-width:0; max-width:122px;
   display:flex; flex-direction:column; align-items:center; gap:4px;
   padding:4px 4px 9px; border:1px solid transparent; border-radius:13px;
-  background:transparent; box-shadow:none; font-family:Kanit,sans-serif;
+  background:transparent; box-shadow:none; font-family: var(--qa-web-font);
   color:var(--sparks-dark,#59305e); line-height:1.35;
   text-align:center; cursor:pointer; transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease;
 }
@@ -813,7 +813,7 @@
 .qa-sparks-mini-grid .qa-money-reward-root{display:contents!important;margin:0!important;}
 .qa-sparks-inventory-progress,.qa-sparks-inventory-empty{
   grid-column:1/-1; margin:0; padding:21px 12px;
-  font-family:Kanit,sans-serif; text-align:center; font-size:12px;
+  font-family: var(--qa-web-font); text-align:center; font-size:12px;
   color:#897585; line-height:1.7;
 }
 .qa-sparks-inventory-empty{min-height:160px;border:1px dashed var(--sparks-outline,#dfcae5);
@@ -821,7 +821,7 @@
   display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;
 }
 .qa-sparks-inventory-empty strong{color:var(--sparks-dark,#603866);font-size:14px}
-.qa-sparks-reward-detail-inventory-note{font-family:Kanit,sans-serif;padding:12px 15px;
+.qa-sparks-reward-detail-inventory-note{font-family: var(--qa-web-font);padding:12px 15px;
   background:var(--sparks-soft,#faf2ff);border-radius:11px;
   color:var(--sparks-dark,#5c386c);font-size:13px}
 .qa-sparks-reward-detail-inventory-note p{margin:6px 0 0;color:#806c81;font-size:11px}
@@ -878,11 +878,11 @@
 /* My Items status shelves: past items remain stored and accessible, not deleted. */
 .qa-sparks-items-description{margin:5px 0 13px;color:var(--sparks-muted,#846e86);font-size:12px;line-height:1.65}
 .qa-sparks-items-tabs{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 18px;padding:5px;width:fit-content;max-width:100%;border:1px solid var(--sparks-outline,#ead8e9);background:color-mix(in srgb,var(--sparks-soft,#faf3fb) 70%,white);border-radius:13px}
-.qa-sparks-items-tabs button{font-family:Kanit,sans-serif;cursor:pointer;font-size:12px;font-weight:750;line-height:1.4;padding:9px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--sparks-dark,#735079);transition:background .15s ease,box-shadow .15s ease}
+.qa-sparks-items-tabs button{font-family: var(--qa-web-font);cursor:pointer;font-size:12px;font-weight:750;line-height:1.4;padding:9px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--sparks-dark,#735079);transition:background .15s ease,box-shadow .15s ease}
 .qa-sparks-items-tabs button.active{background:var(--sparks-accent,#9653ad);color:#fff;box-shadow:0 3px 9px #341a451b}
 .qa-sparks-items-tabs button:not(.active):hover{background:#fff}
 .qa-sparks-items-tabs button:focus-visible{outline:3px solid var(--sparks-accent,#9752b0);outline-offset:2px}
-.qa-sparks-items-state-empty{padding:20px 14px;margin-top:6px;border:1px dashed var(--sparks-outline,#e4d3e4);border-radius:13px;text-align:center;background:color-mix(in srgb,var(--sparks-soft,#fbf6fd) 40%,white);font-family:Kanit,sans-serif;color:#8b758f;font-size:12px}
+.qa-sparks-items-state-empty{padding:20px 14px;margin-top:6px;border:1px dashed var(--sparks-outline,#e4d3e4);border-radius:13px;text-align:center;background:color-mix(in srgb,var(--sparks-soft,#fbf6fd) 40%,white);font-family: var(--qa-web-font);color:#8b758f;font-size:12px}
 .qa-sparks-inventory-grid:has(.qa-sparks-mini-item,.qa-sparks-inventory-progress,[role="alert"]) + .qa-sparks-items-state-empty{display:none}
 @media(max-width:550px){.qa-sparks-items-tabs{width:100%;gap:4px}.qa-sparks-items-tabs button{font-size:11px;flex:1;padding:9px 4px}}
 /* The original QA Sparks admin review action must remain above decorative layers.
@@ -892,14 +892,14 @@
 .qa-money-tracker-request button[data-truemoney-paid-action]{position:relative;z-index:4;pointer-events:auto!important;touch-action:manipulation;min-height:40px}
 
 .qa-sparks-items-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px;font-size:11px;color:#8a728c}
-.qa-sparks-items-toolbar button{font-family:Kanit,sans-serif;font-size:11px;font-weight:700;padding:7px 12px;color:var(--sparks-accent,#8a50a5);background:#fff;border:1px solid var(--sparks-outline,#e5d6e7);border-radius:9px;cursor:pointer}
+.qa-sparks-items-toolbar button{font-family: var(--qa-web-font);font-size:11px;font-weight:700;padding:7px 12px;color:var(--sparks-accent,#8a50a5);background:#fff;border:1px solid var(--sparks-outline,#e5d6e7);border-radius:9px;cursor:pointer}
 .qa-sparks-items-toolbar button:hover{background:var(--sparks-soft,#faf3fb)}
 .qa-sparks-items-toolbar button:focus-visible{outline:3px solid var(--sparks-accent,#9050a5);outline-offset:2px}
 
 
 /* Mini Games selector: the two games are isolated and mount on demand. */
 .qa-sparks-game-switch{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0 0 14px}
-.qa-sparks-game-switch button{font-family:Kanit,sans-serif;cursor:pointer;border-radius:999px;border:1px solid var(--sparks-outline,#d9bbd9);background:var(--sparks-card,#fff);color:var(--sparks-dark,#694072);padding:10px 17px;font-size:12px;font-weight:750}
+.qa-sparks-game-switch button{font-family: var(--qa-web-font);cursor:pointer;border-radius:999px;border:1px solid var(--sparks-outline,#d9bbd9);background:var(--sparks-card,#fff);color:var(--sparks-dark,#694072);padding:10px 17px;font-size:12px;font-weight:750}
 .qa-sparks-game-switch button.active{color:#fff;background:var(--sparks-accent,#8741ac);border-color:var(--sparks-accent,#8741ac)}
 .qa-sparks-game-switch button:focus-visible{outline:3px solid var(--sparks-accent,#8741ac);outline-offset:2px}
 

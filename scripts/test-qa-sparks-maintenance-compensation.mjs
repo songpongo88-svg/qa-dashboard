@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {checkinCompensationAmount,lostDailyOpportunity,lostMiningOpportunity,
+import {checkinCompensationAmount,compensationDays,lostDailyOpportunity,lostMiningOpportunity,
   miningCompensationTier,treasureCompensationTier,fruitMatchRemainingReward
 } from "../server/maintenanceCompensationPolicy.mjs";
 const sql=readFileSync(new URL("../migration/sparks-only/maintenance-compensation-v1.sql",import.meta.url),"utf8");
@@ -16,26 +16,20 @@ assert.equal(checkinCompensationAmount("2026-12-26"),20);
 assert.equal(checkinCompensationAmount("2026-12-31"),250);
 assert.match(sql,/dailyCheckin202612Days/);
 assert.match(sql,/DATE '2026-12-25',DATE '2026-12-31'\) THEN 250/);
-assert.equal(lostDailyOpportunity("2026-11-23T16:00:00Z","2026-11-23T17:05:00Z","2026-11-23"),true);
-assert.equal(lostDailyOpportunity("2026-11-23T02:00:00Z","2026-11-23T08:00:00Z","2026-11-23"),false);
-assert.equal(lostMiningOpportunity("2026-11-23T07:00:00Z","2026-11-23T09:00:00Z","2026-11-23"),true);
-assert.equal(lostMiningOpportunity("2026-11-23T07:00:00Z","2026-11-23T08:30:00Z","2026-11-23"),false);
-assert.equal(lostMiningOpportunity("2026-11-23T10:00:00Z","2026-11-23T12:00:00Z","2026-11-23"),false);
-assert.equal(fruitMatchRemainingReward(0,0),40);
-assert.equal(fruitMatchRemainingReward(1,0),20);
-assert.equal(fruitMatchRemainingReward(2,0),0);
-assert.equal(fruitMatchRemainingReward(1,2),0);
-assert.equal(miningCompensationTier(0,0),1);
-assert.equal(miningCompensationTier(5999,.99999),100);
-assert.equal(miningCompensationTier(6000,0),101);
-assert.equal(miningCompensationTier(8499,.99999),300);
-assert.equal(miningCompensationTier(8500,0),301);
-assert.equal(miningCompensationTier(9499,.99999),750);
-assert.equal(miningCompensationTier(9500,0),751);
-assert.equal(miningCompensationTier(9900,.99999),1500);
-assert.equal(treasureCompensationTier(0,0),1);
-assert.equal(treasureCompensationTier(700,0),101);
-assert.equal(treasureCompensationTier(930,.99999),500);
+assert.equal(lostDailyOpportunity("2026-11-23T16:00:00Z","2026-11-23T17:05:00Z","2026-11-23"),false);
+const start="2026-12-07T03:00:00Z";
+for(const [hours,days] of [[6,0],[12,0],[23.999,0],[24,1],[36,1],[48,2],[72,3]]) {
+ const end=new Date(Date.parse(start)+hours*3600000).toISOString();
+ assert.equal(compensationDays(start,end).length,days);
+}
+assert.deepEqual(compensationDays(start,"2026-12-09T03:00:00Z"),["2026-12-07","2026-12-08"]);
+assert.equal(lostMiningOpportunity(),false);
+assert.equal(fruitMatchRemainingReward(),0);
+assert.equal(miningCompensationTier(),0);
+assert.equal(treasureCompensationTier(),0);
+assert.equal(checkinCompensationAmount("2027-01-01"),0);
+assert.ok(sql.includes("floor(extract(epoch FROM (range_end-item.start_at))/86400)"));
+assert.ok(sql.includes("p_activity<>'daily-checkin'"));
 assert.match(sql,/UNIQUE\s*\(username,activity,local_day\)/,"no cross-incident double-credit");
 assert.match(sql,/UPDATE sparks_runtime\.documents SET fields=updated,update_time=stamp/);
 assert.match(sql,/memberYearEarned/);
@@ -53,4 +47,4 @@ assert.match(page,/SparksEmailAuth username="songpon"/);
 assert.match(page,/recordDashboardMaintenance/);
 assert.match(admin,/recordDashboardMaintenance\("schedule"/);
 assert.match(admin,/recordDashboardMaintenance\("close"/);
-console.log("PASS: maintenance compensation boundaries, 24-Nov special, weighted prize tiers, secure owner registration, wallet CAS locks, 21+ active eligibility and duplicate safeguards");
+console.log("PASS: Daily Check-in only, full 24-hour blocks, actual reward and duplicate safeguards");
