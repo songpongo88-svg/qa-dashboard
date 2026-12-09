@@ -551,7 +551,7 @@ export default function ReportCenterMockup({
       setMessage("สร้างไฟล์สำเร็จ");
     } catch (error) { fail(error); } finally { setBusy(false); setProgress(""); }
   };
-  const canOpenWeeklySongpon = canExport && canViewAllAgents && canViewAllTeams;
+  const canOpenWeeklySongpon = canExport && canViewAllAgents && canViewAllTeams && roleScopedAgentNames.length === 0;
   if (weeklySongponOpen && canOpenWeeklySongpon) return <WeeklySongponReview cases={authorized} qaReady={!loading && !message && cases.length > 0} qaLoading={loading} onRefresh={refresh} onBack={()=>setWeeklySongponOpen(false)} canExport={canExport}/>;
   const inputClass = "h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-violet-500";
   return (
