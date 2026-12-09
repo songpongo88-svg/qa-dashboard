@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T07:15:00.000Z",
-  "reason": "Prevent destructive logout after a transient recovery grant expiry, verify on focus, preserve two-hour inactivity policy and require server verification on reload. Document changed session recovery behavior.",
+  "reviewedAt": "2026-12-09T08:00:00Z",
+  "reason": "Document the new read-only Songpon weekly review, date windows, source limitations and optional workbook export; existing report and login flows remain intact.",
   "contentChanged": true,
   "reviewedChapters": [
-    "getting-started"
+    "exports"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -617,12 +617,13 @@
     "src/QaAudioDownload.tsx": "7d1b2c8dbdd898c600776e6012406ab8adaac64805fbfaeff87fd400fa9c3453",
     "src/QaAutoPassRewardCard.tsx": "714b34a9ddac0a4fc9483b54d106abcdbd4ae68fd4ab49297b1bc023631076ce",
     "src/QaEvaluationProgressNotice.tsx": "5c2810176942cb4ecfdf7ee1a1345ab35c3117afc8ae5342a9a26083b96d2253",
+    "src/QaOwnerRecoveryWorkspace.tsx": "52b5ac3e71ff03dda436473cc063a94f69b13540cc9d61228079e35f1f146083",
     "src/QaTypingChallengeAdmin.tsx": "085567987673c56b265237703b573adb8be75b40cb6d338fac5f1a5dc088d7f7",
     "src/QaTypingChallengeWorkspace.tsx": "568338f5d2e9655ef19c57f47b4964fcfcf11a3bbc0585863c31e0893b526cf7",
     "src/QaTypingGate.tsx": "d48434813027412cfbd0b1a68c0467b601ecf0c7d89ac0d51271f015dd2b5b29",
     "src/QuickAccessMenu.tsx": "e4dca5b15253b0704daf4866e8191d0421f65a1472a4b04429e977fb30d78c2c",
     "src/ReceiptClaimForm.tsx": "a718b991887e4c82ee4ebf15c930db1184adaee046889807d2d8fd7c792bcea6",
-    "src/ReportCenterMockup.tsx": "11d3e51115a92c0a86e0cb864a96d97e5409e47e0b85a789cefdc9b75d191453",
+    "src/ReportCenterMockup.tsx": "be186982e93834ed3f6633c386c9cc884b2a4f15c1cb0817fb14864b236faf6f",
     "src/RewardActionConfirmModal.tsx": "5d6afc33b0830d0d14e8a1b7d001292c5738a4f3b95f4fa4407e5af971133d28",
     "src/ScheduleMockup.tsx": "2932b66129b9eefe68a30071d00959e825343959c4406de05976e0e19a6f0244",
     "src/SidebarProfileDetails.tsx": "217cc8abeef942dccde5797af1d5dc24d04251fd00ff9a1c59ee93ac8d2a3a69",
@@ -670,6 +671,7 @@
     "src/UserRoleAdminMockup.tsx": "6425d6641ad93646e5977180d20ce338f05b3a9bd801b390b5d0c50ece52a74e",
     "src/VoiceRecordingPlayer.tsx": "a8a8189ce69706ae64dfa8440f717195ba942cead346930cd3410ea51593b630",
     "src/WeekdayScene.tsx": "34ef75f3e9ce9e51fb047bae274d6f4ad3418e9c1a03abfdc8144e605113fb38",
+    "src/WeeklySongponReview.tsx": "a51af330d3e05d9caf6941dee21a7972c0d63fb688f6e8452e528b0f338e85e3",
     "src/YearlyAgentMonthlyReport.tsx": "fb70d3a36e1a67860a60f815e03073ed4fe57d30e915bb52696e5665f3480f3d",
     "src/YearlyTeamSummary.tsx": "2b1618ecad55269dd22acf073524ba3471efa65cc626134f7b33ca7581a2bb7d",
     "src/activeCardBenefits.css": "2c8c4a2400caaa2b3bd42ec8a99ec64112ab7a830ddd19ffa08c2b356eb0d150",
@@ -768,7 +770,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "e7720962d87124c8fab1da79eaf571a6e73c9c9cc7a0320d05c44f10ebfd813a",
+    "src/knowledge/manual.json": "f473fc2d98490c51f2a5232ccacf7070b4577f0cc87eaf3dddd04f3896ff3b63",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
@@ -944,7 +946,6 @@
     "src/yearlyAgentMonthlyExport.ts": "f477f375726b80c8bd5dbd6ea8dbc68fa345a95098a63f35214f297def0a6e12",
     "src/yearlyTeamSummaryData.ts": "c012999e2ffdae42a56f95f0bb03ec4ead52e9c4b53eb2c8134d2ef24a10713e",
     "src/yearlyTeamSummaryPdf.ts": "41a39fd341e057b4dbcd575458644c3b3be4d506ce43dd3572da608356be499b",
-    "vite.config.js": "e865c95a78b46b2c879559d49a6077eb3666c8150e52b502931417d17ab95d1d",
-    "src/QaOwnerRecoveryWorkspace.tsx": "52b5ac3e71ff03dda436473cc063a94f69b13540cc9d61228079e35f1f146083"
+    "vite.config.js": "e865c95a78b46b2c879559d49a6077eb3666c8150e52b502931417d17ab95d1d"
   }
 }
