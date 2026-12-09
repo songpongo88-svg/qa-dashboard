@@ -3,18 +3,21 @@ import {randomInt,randomUUID} from "node:crypto";
 const ROUND = "qa_sparks_angel_rounds/current";
 const ARCHIVES = "qa_sparks_angel_rounds";
 const LAUNCH = Date.parse("2026-12-06T00:00:00+07:00");
-const COST = 5, COOLDOWN = 5 * 60_000;
+const COST = 5, COOLDOWN = 5 * 60_000, DAILY_LIMIT = 5;
+// Bangkok calendar days, independent of the server timezone.
+const bangkokDay = ms => new Date(ms + 7 * 3600_000).toISOString().slice(0,10);
+const picksOnDay = (round,username,day) => (round.picks||[]).filter(p=>p.username===username && Number.isFinite(Date.parse(p.at)) && bangkokDay(Date.parse(p.at))===day).length;
 const number = x => Number.isSafeInteger(x) && x >= 0 ? x : 0;
 const reject = (message,status=400) => {throw Object.assign(new Error(message),{status});};
 const validRequest = x => /^[a-zA-Z0-9_-]{16,100}$/.test(String(x||""));
 const isValidNumber = x => typeof x === "number" && Number.isInteger(x) && x>=0 && x<=100;
 const cleanUser = s => String(s||"").trim().toLowerCase();
 const fmt = n => Math.max(0,Math.floor(Number(n)||0));
-const publicState = (round,actor,wallet,admin=false) => {
-  if (!round.roundId) return {status:"not-configured",startsAt:new Date(LAUNCH).toISOString(),picks:[],jackpot:0,cooldownUntil:0};
-  const now=Date.now();
+const publicState = (round,actor,wallet,admin=false,dailyPlayed=0,now=Date.now()) => {
+  const daily={dailyLimit:DAILY_LIMIT,dailyPlayed,dailyRemaining:Math.max(0,DAILY_LIMIT-dailyPlayed),dailyDate:bangkokDay(now)};
+  if (!round.roundId) return {status:"not-configured",startsAt:new Date(LAUNCH).toISOString(),picks:[],jackpot:0,cooldownUntil:0,...daily};
   const status=round.status==="open" && now<Date.parse(round.startsAt)?"scheduled":round.status;
-  const result = {status,roundId:round.roundId,startsAt:round.startsAt,
+  const result = {...daily,status,roundId:round.roundId,startsAt:round.startsAt,
     jackpot:number(round.jackpot),picks:(round.picks||[]).map(p=>({number:p.number,bonus:p.bonus,at:p.at})),
     cooldownUntil:Number(wallet.angelLastOpenedAt||0)+COOLDOWN,
     winner:round.status==="finished"?round.winner:null,
@@ -46,9 +49,34 @@ export function createAngelNumberService(db) {
     }
     reject("มีผู้เล่นเปิดหมายเลขพร้อมกัน กรุณาลองใหม่",409);
   }
+  // Existing plays before rollout are counted from current and archived rounds.
+  // The wallet counter is then maintained atomically with each successful pick.
+  async function playedToday(round,wallet,actor,now,transaction=""){
+    const day=bangkokDay(now),username=actor.username;
+    const current=picksOnDay(round,username,day);
+    if(wallet.angelDailyDate===day && Number.isSafeInteger(wallet.angelDailyPlayed) && wallet.angelDailyPlayed>=0)
+      return Math.max(current,wallet.angelDailyPlayed);
+    const last=Number(wallet.angelLastOpenedAt||0);
+    if(!last||bangkokDay(last)!==day||current>=DAILY_LIMIT)return current;
+    let total=current,pageToken="";
+    do{
+      const suffix="?pageSize=200"+(pageToken?"&pageToken="+encodeURIComponent(pageToken):"")+
+        (transaction?"&transaction="+encodeURIComponent(transaction):"");
+      const page=await firestoreRequest("/"+ARCHIVES+suffix);
+      for(const doc of page?.documents||[]){
+        const archived=recordValue(doc);
+        if(!archived.roundId||archived.roundId===round.roundId||String(doc.name||"").endsWith("/current"))continue;
+        total+=picksOnDay(archived,username,day);
+      }
+      pageToken=page?.nextPageToken||"";
+    }while(pageToken);
+    return total;
+  }
   async function state(actor,admin=false){
     const [snapshot,walletSnap]=await Promise.all([readDoc(ROUND),readDoc(walletDocumentPath(actor.username))]);
-    return publicState(recordValue(snapshot),actor,recordValue(walletSnap),admin);
+    const round=recordValue(snapshot),wallet=recordValue(walletSnap),now=Date.now();
+    const dailyPlayed=await playedToday(round,wallet,actor,now);
+    return publicState(round,actor,wallet,admin,dailyPlayed,now);
   }
   async function create(body,admin){
     if(!isValidNumber(body.angelNumber))reject("กรุณากำหนดเลขนางฟ้า 0–100");
@@ -71,12 +99,14 @@ export function createAngelNumberService(db) {
     return transact(async transaction=>{
       const [roundDoc,walletDoc]=await Promise.all([readDoc(ROUND,transaction),readDoc(walletDocumentPath(actor.username),transaction)]);
       const round=recordValue(roundDoc),wallet=recordValue(walletDoc),now=Date.now();
+      const dailyPlayed=await playedToday(round,wallet,actor,now,transaction);
       const previous=(round.picks||[]).find(p=>p.requestId===body.requestId&&p.username===actor.username);
       if(previous)return {writes:[],result:{ok:true,alreadyApplied:true,hit:previous.hit,bonus:previous.bonus,
-        jackpot:number(round.jackpot),balance:spendableBalance(wallet),state:publicState(round,actor,wallet)}};
+        jackpot:number(round.jackpot),balance:spendableBalance(wallet),state:publicState(round,actor,wallet,false,dailyPlayed,now)}};
       if(round.status!=="open"||!round.roundId)reject("รอบกิจกรรมยังไม่เปิดหรือสิ้นสุดแล้ว",409);
       if(now<Date.parse(round.startsAt))reject("รอบนี้ยังไม่ถึงเวลาเริ่ม",409);
       if((round.picks||[]).some(p=>p.number===body.number))reject("หมายเลขนี้ถูกเปิดไปแล้ว กรุณาเลือกเลขอื่น",409);
+      if(dailyPlayed>=DAILY_LIMIT)reject("คุณใช้สิทธิ์เปิดเลขนางฟ้าครบ 5 ครั้งแล้ววันนี้ กลับมาเล่นใหม่วันพรุ่งนี้",429);
       if(now < Number(wallet.angelLastOpenedAt||0)+COOLDOWN)reject("กรุณารอให้ครบ Cooldown 5 นาทีก่อนเปิดเลขอีกครั้ง",429);
       const year=currentMemberYear(),balance=spendableBalance(wallet,year);
       if(balance<COST)reject("Sparks ของคุณไม่เพียงพอสำหรับเปิดหมายเลข",409);
@@ -93,7 +123,7 @@ export function createAngelNumberService(db) {
         totalSpent:number(wallet.totalSpent)+COST,
         totalEarned:lifetime+(hit?0:COST+bonus),
         memberYear:year,memberYearEarned:annualEarnedFromWallet(wallet,year)+bonus,
-        angelLastOpenedAt:now,updatedAt:nowIso};
+        angelLastOpenedAt:now,angelDailyDate:bangkokDay(now),angelDailyPlayed:dailyPlayed+1,updatedAt:nowIso};
       const itemBase="angel-"+round.roundId+"-"+body.number;
       const writes=[updateWrite(ROUND,nextRound,roundDoc),updateWrite(walletDocumentPath(actor.username),updates,walletDoc),
         createWrite(walletHistory(actor.username,itemBase+"-fee"),{createdAt:nowIso,type:"spend",
@@ -115,7 +145,7 @@ export function createAngelNumberService(db) {
       }
       const full={...round,...nextRound};
       return {writes,result:{ok:true,hit,bonus,refund:hit?0:COST,jackpot:full.jackpot,
-        balance:nextBalance,state:publicState(full,actor,{...wallet,...updates})}};
+        balance:nextBalance,state:publicState(full,actor,{...wallet,...updates},false,dailyPlayed+1,now)}};
     });
   }
   async function friends(actor){

@@ -4,6 +4,7 @@ import "./angelNumberGame.css";
 
 type Pick = {number:number;bonus:number;at:string};
 type AngelState = {status:string;roundId?:string;startsAt?:string;jackpot:number;picks:Pick[];
+  dailyLimit?:number;dailyPlayed?:number;dailyRemaining?:number;dailyDate?:string;
   cooldownUntil?:number;winner?:string;payoutStatus?:string;ownWon?:boolean;angelNumber?:number;
   distributed?:{username:string;amount:number;percent:number}[]};
 type Friend = {username:string;displayName:string};
@@ -68,7 +69,10 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
   },[refresh]);
   const opened=useMemo(()=>new Set((state.picks||[]).map(p=>p.number)),[state.picks]);
   const cooldown=Math.max(0,(state.cooldownUntil||0)-now);
-  const canPlay=state.status==="open"&&cooldown===0&&!busy&&username!=="songpon";
+  const dailyLimit=state.dailyLimit??5;
+  const dailyRemaining=state.dailyRemaining;
+  const dailyExhausted=dailyRemaining===0;
+  const canPlay=state.status==="open"&&cooldown===0&&!busy&&!dailyExhausted&&typeof dailyRemaining==="number"&&username.trim().toLowerCase()!=="songpon";
   const ended=state.status==="finished";
   const mustAllocate=ended&&state.ownWon&&state.payoutStatus==="pending"&&!prizePaid;
   const canNewRound=state.status==="not-configured"||(ended&&state.payoutStatus==="paid");
@@ -85,7 +89,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
     finally{setBusy(false);}
   };
   const open=async()=>{
-    if(selected===null||busy)return;
+    if(selected===null||!canPlay)return;
     if(!requestId.current)requestId.current=crypto.randomUUID();
     setBusy(true);setError("");
     try{
@@ -123,7 +127,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
       <div className="an-hero-copy"><span className="an-eyebrow">QA SPARKS · MINI GAMES</span>
         <h2>เลขนางฟ้า <small>Angel Number</small></h2>
         <p>นางฟ้า 101 คาแรกเตอร์ กับหมายเลขลับหนึ่งเดียว เปิดเลข ลุ้นโบนัส และตามหา Jackpot!</p>
-        <div className="an-hero-chips"><span>ค่าเปิด <b>5 Sparks</b></span><span>โบนัสสุ่ม <b>5–50 Sparks</b></span><span>คูลดาวน์ <b>5 นาที</b></span></div>
+        <div className="an-hero-chips"><span>ค่าเปิด <b>5 Sparks</b></span><span>โบนัสสุ่ม <b>5–50 Sparks</b></span><span>คูลดาวน์ <b>5 นาที</b></span><span>เล่นได้ <b>5 ครั้ง/วัน</b></span></div>
       </div>
       <div className="an-hero-art"><AngelArt number={8} large/><span className="an-stars">✦ ✧ ✨ ✦</span></div>
       <div className="an-jackpot"><span>✦ JACKPOT สะสม ✦</span><strong>{fmt(state.jackpot)} <small>Sparks</small></strong></div>
@@ -131,13 +135,14 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
     <div className="an-toolbar">
       <div><b>{state.status==="open"?"เปิดให้เล่น":state.status==="scheduled"?"รอวันเริ่ม":
         ended?"สิ้นสุดรอบ":state.status==="not-configured"?"รอ Admin เปิดรอบ":"กำลังโหลด"}</b>
-        <span>เปิดแล้ว {opened.size} / 101 หมายเลข · เลขที่เปิดแล้วจะเลือกซ้ำไม่ได้</span></div>
+        <span>เปิดแล้ว {opened.size} / 101 หมายเลข · เลขที่เปิดแล้วจะเลือกซ้ำไม่ได้</span>{username.trim().toLowerCase()!=="songpon"&&typeof dailyRemaining==="number"?<span>สิทธิ์วันนี้: {Math.max(0,dailyRemaining)} / {dailyLimit} ครั้ง · เล่นแล้ว {state.dailyPlayed??0} ครั้ง</span>:null}</div>
       <div className="an-toolbar-right">
-        {cooldown>0&&state.status==="open"?<span className="an-cooldown">เปิดเลขอีกครั้งใน <Countdown until={state.cooldownUntil||0} now={now}/></span>:null}
+        {!dailyExhausted&&cooldown>0&&state.status==="open"?<span className="an-cooldown">เปิดเลขอีกครั้งใน <Countdown until={state.cooldownUntil||0} now={now}/></span>:null}
         {showAdminSettings?<button type="button" className="an-refresh" data-sparks-angel-admin-toggle="true" aria-controls="an-admin-settings" aria-expanded={adminPanelOpen} onClick={()=>{setAdminPanelOpen(open=>!open);setError("");}} style={{background:"#6e35a3",color:"#fff",borderColor:"#6e35a3",fontWeight:800}}>{canNewRound?"กำหนดเลขนางฟ้า":"ดูเลขลับที่ล็อกไว้"}</button>:null}
         <button type="button" className="an-refresh" onClick={()=>void refresh()} disabled={loading}>รีเฟรช</button>
       </div>
     </div>
+    {dailyExhausted&&state.status==="open"?<div role="status" className="an-alert">ใช้สิทธิ์ครบ 5 ครั้งแล้ววันนี้ · เล่นใหม่ได้ตั้งแต่ 00:00 น. วันถัดไป (เวลาไทย)</div>:null}
     {error?<div role="alert" className="an-alert an-alert--danger">{error}</div>:null}
     {notice?<div role="status" className="an-alert">{notice}</div>:null}
     {showAdminSettings&&adminPanelOpen?<div className="an-admin" id="an-admin-settings" data-sparks-angel-admin-settings="true">
@@ -171,7 +176,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         </button>;
       })}
     </div>
-    <p className="an-fineprint">ทุกครั้งที่ไม่เจอเลขนางฟ้า: คืนค่าเปิด 5 Sparks + ได้โบนัสสุ่ม 5–50 Sparks เข้าบัญชี พร้อมเพิ่มโบนัสที่สุ่มได้เป็นยอด Jackpot กลาง · ระบบล็อกเลขที่มีผู้เปิดแล้วสำหรับทุกคน</p>
+    <p className="an-fineprint">ทุกครั้งที่ไม่เจอเลขนางฟ้า: คืนค่าเปิด 5 Sparks + ได้โบนัสสุ่ม 5–50 Sparks เข้าบัญชี พร้อมเพิ่มโบนัสที่สุ่มได้เป็นยอด Jackpot กลาง · ระบบล็อกเลขที่มีผู้เปิดแล้วสำหรับทุกคน · จำกัด 5 ครั้งต่อวันต่อบัญชี (รวมทุกรอบ) รีเซ็ตเวลา 00:00 น. ตามเวลาไทย</p>
     {loading?<div className="an-loading" role="status">กำลังโหลดสถานะรอบกิจกรรม…</div>:null}
     {selected!==null?<div className="an-overlay" role="dialog" aria-modal="true" aria-label="ยืนยันเปิดเลขนางฟ้า">
       <div className="an-dialog"><button className="an-x" type="button" disabled={busy} onClick={()=>{setSelected(null);requestId.current="";}}>×</button>
@@ -181,7 +186,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         <div className="an-price"><span>Sparks ของคุณ (ล่าสุดที่โหลด)</span><strong>{fmt(balance)}</strong></div>
         <p className="an-note">หากเปิดไม่เจอ รับคืน 5 Sparks พร้อมโบนัสสุ่ม 5–50 Sparks · หากเจอเลขนางฟ้า เกมจะสิ้นสุดทันทีและคุณได้สิทธิ์ Jackpot</p>
         <div className="an-actions"><button type="button" disabled={busy} onClick={()=>setSelected(null)}>ยกเลิก</button>
-          <button type="button" className="an-primary" disabled={busy||balance<5} onClick={()=>void open()}>{busy?"กำลังเปิด…":"ยืนยัน (ใช้ 5 Sparks)"}</button></div>
+          <button type="button" className="an-primary" disabled={!canPlay||balance<5} onClick={()=>void open()}>{busy?"กำลังเปิด…":"ยืนยัน (ใช้ 5 Sparks)"}</button></div>
       </div></div>:null}
     {result?<div className="an-overlay" role="dialog" aria-modal="true" aria-label={result.hit?"พบเลขนางฟ้า":"โบนัสที่ได้รับ"}>
       <div className={"an-dialog "+(result.hit?"an-dialog--win":"an-dialog--bonus")}>
