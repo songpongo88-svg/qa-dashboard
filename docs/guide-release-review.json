@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-09T07:15:00.000Z",
-  "reason": "Prevent destructive logout after a transient recovery grant expiry, verify on focus, preserve two-hour inactivity policy and require server verification on reload. Document changed session recovery behavior.",
+  "reviewedAt": "2026-12-09T07:45:00.000Z",
+  "reason": "Restore independent Google Drive evidence and audio uploads for verified quota Draft workspace; keep central submission and edit locks restricted.",
   "contentChanged": true,
   "reviewedChapters": [
     "getting-started"
@@ -463,7 +463,7 @@
     "scripts/test-qa-sparks-ui.mjs": "899f815ddd9320ab07708ffbb617461ee938a8ae2b1d9b710b99c43ce7342117",
     "scripts/test-qa-typing-gate.mjs": "e87d95162a5396f04d3027a7b44a3c41c281027643496d4e2272beac625b6352",
     "scripts/test-quick-access-excel-groups.mjs": "caef1943eb7d9fb9bbc544f0c6edf1895966316e41001b6a26048be91b28e669",
-    "scripts/test-quick-access-session.mjs": "1a1f5209271e79c909c2e2a1714e48b49de5686c9979753372f4960de0ad1a62",
+    "scripts/test-quick-access-session.mjs": "25fbec03f8053ed288f13fc8e57ee85a3919350b1f4d0b18e1ad0f5257230601",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
     "scripts/test-report-team-directory.mjs": "2b362534ef7be70be23b33ddf047f458813edf8dfc43038ae740fe241579fa99",
@@ -581,7 +581,7 @@
     "src/CoachingPdfDownloadButton.tsx": "86f8a4f7cb41aa1cef1482d31d06c5f9ff7de10ef915ba9bb01d98f864024f26",
     "src/CorporateUserDirectoryProfile.tsx": "6319937a0adac9e3620919350c04a439d12cd90f776358637b00c68830637d7c",
     "src/CrabColorMemoryGame.tsx": "775067f19c6cd6eda81004765f5bf5672e83bbd9b29c9bb5183786d551d7d97a",
-    "src/CreateEvaluationMockup.tsx": "27aef6fdc3c7c478e4f2516313bf2c58e945d1997ddf3e8e067eba1f215eadfc",
+    "src/CreateEvaluationMockup.tsx": "77abd6489883838b71205010bd2d9021ac35e445d66d2927b81f8b6d5dfc6cd9",
     "src/DailyCheckinQuest.tsx": "ebe564c357c43226b1ba0c6b2ac294d258c696ce0dca932a4e6fde8f427c5c4a",
     "src/DashboardMockup.tsx": "f2878c67ce9c473d7a9f237e3d6a6039726ea05cc2f856f25c39466f0a9c6545",
     "src/DateTime24Input.tsx": "faee21dbf86173fbc03e270adc0a764f3a61e3ff79ff68cf81838082b16f9f68",
@@ -768,7 +768,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "e7720962d87124c8fab1da79eaf571a6e73c9c9cc7a0320d05c44f10ebfd813a",
+    "src/knowledge/manual.json": "a390cc98214fd65315409a5744831b3389a27825d4864c2d2a24d985f655f2c2",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
