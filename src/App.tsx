@@ -6492,6 +6492,31 @@ export default function App() {
     };
   }, [currentUser?.username, currentUser?.sessionId, offlineQa]);
 
+  // Revalidate retained permissions on a bounded cadence and on return to the tab.
+  // Never extend a verified snapshot merely because Firestore is unavailable.
+  useEffect(() => {
+    if (!currentUser?.sessionId || offlineQa || !individualPermissionQuota || individualPermissionError) return;
+    let cancelled = false, checking = false, lastCheck = Date.now();
+    const check = async () => {
+      if (cancelled || checking || document.visibilityState !== "visible") return;
+      const verified = verifiedAccessRef.current;
+      if (!verified || verified.identity !== permissionActorRef.current || Date.now() - verified.verifiedAt >= INACTIVITY_LIMIT_MS) {
+        verifiedAccessRef.current = null;
+        setIndividualPermissionError("กรุณาตรวจสอบสิทธิ์ล่าสุดอีกครั้ง");
+        setAccessRulesReady(false);
+        return;
+      }
+      if (Date.now() - lastCheck < 60_000 || firestoreReadWaitMs() > 0) return;
+      checking = true; lastCheck = Date.now();
+      try { await loadRoleOverrides(); } finally { checking = false; }
+    };
+    const timer = window.setInterval(() => void check(), 30_000);
+    const onReturn = () => void check();
+    window.addEventListener("focus", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener("focus", onReturn); document.removeEventListener("visibilitychange", onReturn); };
+  }, [currentUser?.username, currentUser?.sessionId, offlineQa, individualPermissionQuota, individualPermissionError]);
+
   useEffect(() => {
     if (!currentUser || offlineQa || !accessRulesReady || individualPermissionError) return;
     if (maintenanceBlocked) return;
