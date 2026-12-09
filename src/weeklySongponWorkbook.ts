@@ -3,8 +3,7 @@ import JSZip from "jszip";
 export type SongponCell = {address:string;value:number|string;percentage?:boolean};
 const mainNs="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const relNs="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const parser=new DOMParser();
-function parse(xml:string){const d=parser.parseFromString(xml,"application/xml");if(d.getElementsByTagName("parsererror").length)throw new Error("ไฟล์ Excel XML ไม่ถูกต้อง");return d;}
+function parse(xml:string){const d=new DOMParser().parseFromString(xml,"application/xml");if(d.getElementsByTagName("parsererror").length)throw new Error("ไฟล์ Excel XML ไม่ถูกต้อง");return d;}
 const elems=(d:Document|Element,name:string)=>Array.from(d.getElementsByTagNameNS("*",name));
 const stringify=(d:Document)=>new XMLSerializer().serializeToString(d);
 export async function fillSongponWorkbook(bytes:ArrayBuffer, updates:SongponCell[]){
