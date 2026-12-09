@@ -433,6 +433,12 @@ const QA_THEME_OPTIONS: QaThemeOption[] = [
   { id: LINE_DRAWING_THEME.id as QaThemeId, label: LINE_DRAWING_THEME.label, swatches: LINE_DRAWING_THEME.swatches as [string,string,string], sceneImage: LINE_DRAWING_THEME.image, description: LINE_DRAWING_THEME.description },
 ];
 const INACTIVITY_LIMIT_MS = SESSION_INACTIVITY_MS;
+const RECOVERY_RESTORE_HINT = "qa:owner-recovery:last-activity:v1";
+// This is only a hint to reverify the server cookie, never an authorization grant.
+function recoveryRestoreHintIsRecent() {
+  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>0 && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
+}
+function clearRecoveryRestoreHint() { try {window.sessionStorage.removeItem(RECOVERY_RESTORE_HINT);} catch {} }
 const WARNING_BEFORE_MS = 1 * 60 * 1000;
 const WARNING_TIME_MS = INACTIVITY_LIMIT_MS - WARNING_BEFORE_MS;
 // Match the existing production quota-protection cadence while also
@@ -4037,6 +4043,10 @@ export default function App() {
   const offlineQaRef = useRef(false);
   offlineQaRef.current = offlineQa;
   const ownerRecoveryGrantRef = useRef(0);
+  const recoveryActivityWriteRef = useRef(0);
+  const recoveryRecheckRef = useRef<() => void>(()=>{});
+  const [recoveryVerificationPaused,setRecoveryVerificationPaused] = useState(false);
+  const [recoveryVerificationBusy,setRecoveryVerificationBusy] = useState(false);
   const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
   const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
   const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
@@ -4053,7 +4063,7 @@ export default function App() {
   const [coachingRecords, setCoachingRecords] = useState<StoredCoachingRecord[]>([]);
   const [coachingAppointmentsOpen, setCoachingAppointmentsOpen] = useState(false);
   const [sessionValidationPending, setSessionValidationPending] = useState(
-    () => Boolean(storedUserCandidate) || new URLSearchParams(window.location.search).get("qa-recovery") === "1"
+    () => Boolean(storedUserCandidate) || recoveryRestoreHintIsRecent() || new URLSearchParams(window.location.search).get("qa-recovery") === "1"
   );
   const [sessionRestoreQuota, setSessionRestoreQuota] = useState(false);
   const freshAccessRequiredRef = useRef(false);
@@ -4434,6 +4444,9 @@ export default function App() {
       }
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
+      recoveryActivityWriteRef.current=Date.now();
+      writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
+      setRecoveryVerificationPaused(false);
       setRecoverySparksActor(result.actor);
       setRecoveryCentralReady(false);
       setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
@@ -4494,7 +4507,7 @@ export default function App() {
     async function restoreSecureSession() {
       const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
       const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
-      if (legacyRecovery && await enterOwnerRecovery("songpon")) return;
+      if ((legacyRecovery || recoveryRestoreHintIsRecent()) && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
@@ -6947,6 +6960,8 @@ export default function App() {
   };
 
   const clearLocalSession = (message = "") => {
+    clearRecoveryRestoreHint();
+    setRecoveryVerificationPaused(false);
     clearSessionTimers();
     resetWorkspaceSessionState();
     setShowSessionWarning(false);
@@ -7184,6 +7199,10 @@ export default function App() {
     if (!currentUser) return;
 
     const now = Date.now();
+    if (offlineQa && !recoveryVerificationPaused && now-recoveryActivityWriteRef.current>=15_000) {
+      recoveryActivityWriteRef.current=now;
+      writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(now));
+    }
     if (
       currentUser.sessionId &&
       now - lastSessionTouchRef.current >= SESSION_TOUCH_INTERVAL_MS
@@ -7255,24 +7274,51 @@ export default function App() {
 
   useEffect(() => {
     if (!offlineQa) return;
-    let alive=true, checking=false;
+    let alive=true, checking=false, lastCheckAt=0;
     const check=async()=>{
-      if(checking || document.visibilityState!=="visible")return;
-      checking=true;
+      if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
+      checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
       try{
         const {denied,result}=await verifyOwnerRecovery();
-        if(!alive)return;
-        if(denied){handleLogout();return;}
+        if(!alive||!offlineQaRef.current)return;
+        // A definite server denial is different from a temporary connection error.
+        if(denied){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
         if(result?.ok===true && (result.recovery===false || (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active"))){
           ownerRecoveryGrantRef.current=Date.now()+120_000;
+          setRecoveryVerificationPaused(false);
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
-      }catch{/* do not extend failed grants */}finally{checking=false;}
+      }catch{/* Temporary failure cannot revoke the existing server cookie. */}
+      finally{checking=false;if(alive)setRecoveryVerificationBusy(false);}
+    };
+    recoveryRecheckRef.current=()=>void check();
+    const checkExpiry=()=>{
+      if(!alive||!offlineQaRef.current||document.visibilityState!=="visible")return;
+      if(Date.now()>=ownerRecoveryGrantRef.current){
+        // Pause private content until the server renews the short grant.
+        // Do not clear local session, workspace selections, or server cookies.
+        setRecoveryVerificationPaused(true);
+        if(Date.now()-lastCheckAt>=15_000)void check();
+      }
+    };
+    const onReturn=()=>{
+      if(document.visibilityState!=="visible")return;
+      checkExpiry();
+      if(Date.now()-lastCheckAt>=15_000)void check();
     };
     const refresh=window.setInterval(()=>void check(),60_000);
-    const expiry=window.setInterval(()=>{if(Date.now()>=ownerRecoveryGrantRef.current)handleLogout();},1000);
-    return()=>{alive=false;window.clearInterval(refresh);window.clearInterval(expiry);};
+    const expiry=window.setInterval(checkExpiry,1000);
+    window.addEventListener("focus",onReturn);
+    window.addEventListener("online",onReturn);
+    document.addEventListener("visibilitychange",onReturn);
+    return()=>{
+      alive=false;recoveryRecheckRef.current=()=>{};
+      window.clearInterval(refresh);window.clearInterval(expiry);
+      window.removeEventListener("focus",onReturn);
+      window.removeEventListener("online",onReturn);
+      document.removeEventListener("visibilitychange",onReturn);
+    };
   },[offlineQa]);
 
   const resumeCentralWorkspace = async () => {
@@ -7290,6 +7336,7 @@ export default function App() {
       if(!validation.valid)throw Error("Current session expired");
       freshAccessRequiredRef.current=true;
       setAccessRulesReady(false);setIndividualPermissionError("");setIndividualPermissionQuota(false);
+      clearRecoveryRestoreHint();setRecoveryVerificationPaused(false);
       setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
       setCurrentUser({...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt});
     }catch{setOwnerRecoveryNotice("ยังคืน Session ปกติไม่ได้ · Draft เดิมยังอยู่ กรุณา Save Draft ก่อน Login ใหม่เมื่อพร้อม");}
@@ -8075,6 +8122,17 @@ export default function App() {
         </div>
       </>
     );
+  }
+
+  if (offlineQa && recoveryVerificationPaused) {
+    return <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4" role="status">
+      <div className="rounded-[28px] border border-violet-100 bg-white px-8 py-7 text-center shadow-sm">
+        <div className="text-base font-semibold text-slate-900">กำลังตรวจสอบ Session สำรอง</div>
+        <p className="mt-2 text-sm text-slate-600">ยังไม่ได้ออกจากระบบ · Draft ที่บันทึกไว้ยังคงอยู่</p>
+        <button type="button" disabled={recoveryVerificationBusy} onClick={()=>recoveryRecheckRef.current()} className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white">{recoveryVerificationBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบอีกครั้ง"}</button>
+        <button type="button" onClick={handleLogout} className="ml-3 text-sm text-slate-600">Sign Out</button>
+      </div>
+    </div>;
   }
 
   if (individualPermissionError) {
