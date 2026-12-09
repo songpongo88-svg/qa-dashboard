@@ -17,6 +17,9 @@ async function requestIndividualPermission(actor: Actor, action: string, payload
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 429 || (response.status === 503 && result.code === "FIRESTORE_HTTP_429")) {
+      throw Object.assign(new Error("Firebase Firestore จำกัดการใช้งานชั่วคราว"), { code: "resource-exhausted", status: 429 });
+    }
     if (response.status === 409) throw new Error("ข้อมูลสิทธิ์หรือ Role เปลี่ยนแล้ว กรุณายกเลิกและโหลดข้อมูลใหม่");
     if (response.status === 401) throw new Error("เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่");
     if (response.status === 403) throw new Error("บัญชีนี้ไม่มีสิทธิ์จัดการรายการดังกล่าว");
