@@ -1,7 +1,7 @@
 import CaseHistoryDrawer from "./CaseHistoryDrawer";
 import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
-import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
+import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, readPersonalDashboardRecovery, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold } from "./evaluationActivity";
 import { assertEvaluationCaseVisible, assertEvaluationScopeComplete } from "./evaluationEditingStore";
@@ -6660,7 +6660,7 @@ export default function DashboardMockup({
       try {
         // Large complete snapshots live only in IndexedDB. Web Storage may
         // still contain a smaller, older copy: check both before reusing it.
-        const persisted = await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
+        const persisted = currentUser?.personalRecovery ? await readPersonalDashboardRecovery<CaseItem,StoredEvaluation>(String(currentUser.username||"")) : await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
         if (cancelled) return;
         if (persisted && (!cached || persisted.cachedAt > cached.cachedAt ||
           (persisted.cachedAt === cached.cachedAt && persisted.cases.length > cached.cases.length))) {
@@ -6673,7 +6673,13 @@ export default function DashboardMockup({
         if (recoveryOnly) {
           // Independent owner verification is required before this component mounts.
           // Never refresh live case data or promote a stale snapshot to live data.
-          const recovered = ownRecoveryResult(cached || (currentUser?.personalRecovery ? {cases:[],noCaseEvaluations:[],appealMergeCount:0} : await loadCanonicalReportData({cachedEvaluations: (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? readCachedEvaluationsForDisplay() : []})));
+          const ownUsername=String(currentUser?.username||"").trim().toLowerCase();
+          // Legacy browser caches may predate the team-scoped snapshot format.
+          // Only records carrying this independently verified stable username are eligible.
+          const ownRecords=currentUser?.personalRecovery ? readCachedEvaluationsForDisplay().filter(record=>Boolean(ownUsername)&&String(record.targetUsername||"").trim().toLowerCase()===ownUsername) : [];
+          const ownLocal={cases:mapStoredEvaluationsToCaseItems(ownRecords).filter(item=>isQaDashboardSupportedMonthKey(item.monthKey)),noCaseEvaluations:ownRecords.filter(item=>isNoCaseEvaluation(item)&&isQaDashboardSupportedMonthKey(getStoredEvaluationMonthKey(item))),appealMergeCount:0};
+          const recovered = ownRecoveryResult(cached || (currentUser?.personalRecovery ? ownLocal : await loadCanonicalReportData({cachedEvaluations: (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? readCachedEvaluationsForDisplay() : []})));
+          if(currentUser?.personalRecovery && !recovered.cases.length && ownLocal.cases.length){recovered.cases=ownLocal.cases;recovered.noCaseEvaluations=ownLocal.noCaseEvaluations;}
           if (cancelled) return;
           const cases = recovered.cases.map(item => ({...item, auditDateObj:item.auditDateObj ? new Date(String(item.auditDateObj)) : null}));
           setAllCases(cases);
@@ -8178,7 +8184,7 @@ export default function DashboardMockup({
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#f6f2ff] via-[#fcfbff] to-[#f3e8ff] p-6">
         <div className="max-w-xl rounded-3xl border border-rose-200 bg-white px-6 py-5 text-rose-700 shadow-sm">
-          <div className="text-lg font-semibold">{"โหลดไฟล์ไม่สำเร็จ"}</div>
+          <div className="text-lg font-semibold">{currentUser?.personalRecovery ? "ยังไม่มีข้อมูลคะแนนสำรองของบัญชีนี้" : "โหลดไฟล์ไม่สำเร็จ"}</div>
           <div className="mt-2 text-sm">{loadError}</div>
           <div className="mt-3">{refreshStatus}</div>
         </div>
