@@ -43,7 +43,7 @@ export default async function handler(req, res) {
           const actor = await getSparksRequestActor();
           if (actor.status !== "Active" || !actor.username || actor.username === "songpon")
             throw Object.assign(new Error("Active personal recovery account required"),{status:403});
-          if (!await qaFirestoreQuotaActive()) return {ok:true,recovery:false};
+          if (!await qaFirestoreQuotaActive()) return {ok:true,recovery:false,actor};
           return {ok:true,recovery:true,actor,verifiedAt:Date.now()};
         });
         return res.status(200).json(result);
