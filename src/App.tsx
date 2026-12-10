@@ -4060,6 +4060,7 @@ export default function App() {
   const recoveryRecheckRef = useRef<() => void>(()=>{});
   const [recoveryVerificationPaused,setRecoveryVerificationPaused] = useState(false);
   const [recoveryVerificationBusy,setRecoveryVerificationBusy] = useState(false);
+  const [recoveryVerificationError,setRecoveryVerificationError] = useState("");
   const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
   const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
   const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
@@ -4629,8 +4630,11 @@ export default function App() {
       }
       const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
       const personalCandidate = personalRecoveryCandidate();
-      if (personalCandidate && await enterPersonalRecovery(personalCandidate)) return;
-      if (!personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon")) return;
+      // Prefer a valid central session after a reload. Recovery hints are not permissions.
+      // The quota catch below still independently verifies the same account if Firebase is unavailable.
+      const hasCentralCandidate = Boolean(storedUser?.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION);
+      if (!hasCentralCandidate && personalCandidate && await enterPersonalRecovery(personalCandidate)) return;
+      if (!hasCentralCandidate && !personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
@@ -7438,18 +7442,19 @@ export default function App() {
     let alive=true, checking=false, lastCheckAt=0; let lastQuotaProbeAt=0;
     const check=async()=>{
       if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
-      checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
+      checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);setRecoveryVerificationError("");
       try{
         // Identity renewal is independent of Firestore availability. A successful
         // Supabase identity check renews the bounded lease before the quota probe.
-        const response=await fetch("/api/sparks-auth",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(20000)});
+        // A refresh can require multiple bounded Supabase requests; allow the server to finish.
+        const response=await fetch("/api/sparks-auth",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(55_000)});
         if(!alive||!offlineQaRef.current)return;
         if(response.status===401||response.status===403){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
-        if(!response.ok)return;
+        if(!response.ok){setRecoveryVerificationError("บริการตรวจสอบ Session สำรองยังไม่พร้อม · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");return;}
         const identity=await response.json().catch(()=>null);
         if(!alive||!offlineQaRef.current)return;
         const actor=identity?.actor;
-        if(identity?.ok!==true||typeof actor?.username!=="string"||typeof actor?.role!=="string"||typeof actor?.status!=="string")return;
+        if(identity?.ok!==true||typeof actor?.username!=="string"||typeof actor?.role!=="string"||typeof actor?.status!=="string"){setRecoveryVerificationError("ยังไม่ได้รับผลยืนยันตัวตนที่สมบูรณ์ · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");return;}
         if(actor.status!=="Active"||actor.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase()||normalizeRoleName(actor.role)!==currentUser?.role){handleLogout();setLoginError("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return;}
         ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
         setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);
@@ -7467,7 +7472,10 @@ export default function App() {
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
-      }catch{/* Temporary failure cannot revoke the existing server cookie. */}
+      }catch{
+        // Network/timeout is not revocation. Keep the verified lease until it expires.
+        if(alive && offlineQaRef.current)setRecoveryVerificationError("เชื่อมต่อตรวจสอบ Session ไม่สำเร็จ · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");
+      }
       finally{checking=false;if(alive)setRecoveryVerificationBusy(false);}
     };
     recoveryRecheckRef.current=()=>void check();
@@ -7485,6 +7493,7 @@ export default function App() {
       checkExpiry();
       if(Date.now()-lastCheckAt>=15_000)void check();
     };
+    checkExpiry();
     const refresh=window.setInterval(()=>void check(),60_000);
     const expiry=window.setInterval(checkExpiry,1000);
     window.addEventListener("focus",onReturn);
@@ -7497,7 +7506,7 @@ export default function App() {
       window.removeEventListener("online",onReturn);
       document.removeEventListener("visibilitychange",onReturn);
     };
-  },[offlineQa,currentUser?.username,currentUser?.personalRecovery]);
+  },[offlineQa,currentUser?.username,currentUser?.role,currentUser?.loginAt,currentUser?.personalRecovery]);
 
   // Resume the normal permission pipeline for every Role, never from cached grants.
   // Preserve the user's draft and existing central session during the transition.
@@ -7555,7 +7564,7 @@ export default function App() {
     if(!name)return;
     clearRecoveryRestoreHint();clearSessionTimers();
     offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
-    setRecoveryVerificationPaused(false);setRecoveryCentralReady(false);setRecoverySparksActor(null);
+    setRecoveryVerificationPaused(false);setRecoveryVerificationBusy(false);setRecoveryVerificationError("");setRecoveryCentralReady(false);setRecoverySparksActor(null);
     setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
     setAccessRulesReady(false);setSessionValidationPending(false);setCurrentUser(null);
     ownerQuotaLoginRef.current=true;setUsername(name);setVerifiedLoginDisplayName(name);
@@ -8353,8 +8362,12 @@ export default function App() {
       <div className="rounded-[28px] border border-violet-100 bg-white px-8 py-7 text-center shadow-sm">
         <div className="text-base font-semibold text-slate-900">กำลังตรวจสอบ Session สำรอง</div>
         <p className="mt-2 text-sm text-slate-600">ยังไม่ได้ออกจากระบบ · Draft ที่บันทึกไว้ยังคงอยู่</p>
-        <button type="button" disabled={recoveryVerificationBusy} onClick={()=>recoveryRecheckRef.current()} className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white">{recoveryVerificationBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบอีกครั้ง"}</button>
-        <button type="button" onClick={handleLogout} className="ml-3 text-sm text-slate-600">Sign Out</button>
+        {recoveryVerificationError && <p className="mt-2 text-sm text-amber-700" role="alert">{recoveryVerificationError}</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <button type="button" disabled={recoveryVerificationBusy} onClick={()=>recoveryRecheckRef.current()} className="rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-60">{recoveryVerificationBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบอีกครั้ง"}</button>
+          <button type="button" onClick={()=>beginQuotaReauthentication(currentUser.username)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-700">ยืนยันรหัสผ่าน QA เดิม</button>
+          <button type="button" onClick={handleLogout} className="px-2 py-2 text-sm text-slate-600">Sign Out</button>
+        </div>
       </div>
     </div>;
   }
