@@ -61,7 +61,7 @@ import { fetchStoredCoachingRecords, type StoredCoachingRecord } from "./coachin
 import { coachingEndTime, isAssignedCoach, recordVisibleToUser } from "./monthlyCoachingModel";
 import AnnouncementHub from "./AnnouncementHub";
 import UsageLogMockup from "./UsageLogMockup";
-import UserRoleAdminMockup from "./UserRoleAdminMockup";
+import UserRoleAdminMockup, { MaintenancePanel } from "./UserRoleAdminMockup";
 import CreateEvaluationMockup, { EvaluationSubmitPayload } from "./CreateEvaluationMockup";
 import { withConsistentUserNames } from "./lib/userNames";
 import PreTestMockup from "./PreTestMockup";
@@ -4050,9 +4050,11 @@ export default function App() {
   const [storedUserCandidate] = useState<CurrentUser | null>(() => readStoredUser());
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const offlineQa = currentUser?.draftOnly === true;
+  const verifiedOwnerRecovery = offlineQa && !currentUser?.personalRecovery && currentUser?.username === "songpon" && currentUser?.role === "Quality Assurance";
   const offlineQaRef = useRef(false);
   offlineQaRef.current = offlineQa;
   const ownerRecoveryGrantRef = useRef(0);
+  const recoveryIdentityLeaseMs = 15 * 60_000;
   const recoveryActivityWriteRef = useRef(0);
   const recoveryRecheckRef = useRef<() => void>(()=>{});
   const [recoveryVerificationPaused,setRecoveryVerificationPaused] = useState(false);
@@ -4457,7 +4459,7 @@ export default function App() {
       try {window.sessionStorage.removeItem(PERSONAL_RECOVERY_HINT);} catch {}
       writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
-      ownerRecoveryGrantRef.current = Date.now()+120_000;
+      ownerRecoveryGrantRef.current = Date.now()+recoveryIdentityLeaseMs;
       recoveryActivityWriteRef.current=Date.now();
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
       setRecoveryVerificationPaused(false);
@@ -4503,7 +4505,7 @@ export default function App() {
       }
       if (maintenanceState.enabled) {ownerRecoveryFailureRef.current=maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message;return false;}
       const next: CurrentUser = {username:actor.username,displayName:actor.displayName,agentName:actor.displayName,role:normalizeRoleName(actor.role),loginAt:new Date().toISOString(),draftOnly:true,personalRecovery:true};
-      ownerRecoveryGrantRef.current = Date.now()+120_000;
+      ownerRecoveryGrantRef.current = Date.now()+recoveryIdentityLeaseMs;
       recoveryActivityWriteRef.current=Date.now();
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
       writeSessionStorageSafely(PERSONAL_RECOVERY_HINT,expected);
@@ -5210,7 +5212,7 @@ export default function App() {
   const termsManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageUsers");
   const guideManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageRubric");
   const knowledgePermissions = useMemo(() => Object.fromEntries(PERMISSION_KEYS.map((key) => [key, hasRolePermission(currentUser, rolePermissions, key)])), [currentUser, rolePermissions]);
-  const maintenanceAdminAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
+  const maintenanceAdminAllowed = verifiedOwnerRecovery || (Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageMaintenance"));
   const roleAdminAllowed = Boolean(currentUser) && (
     userDirectoryAllowed || roleManagementAllowed || maintenanceAdminAllowed
   );
@@ -5287,6 +5289,7 @@ export default function App() {
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
     if (currentUser?.personalRecovery && !["dashboard","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: only personal cached data verified";
+    if (verifiedOwnerRecovery && tab === "user-roles") return "";
     if (currentUser?.draftOnly && !["dashboard","create-evaluation","summary","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
@@ -6978,6 +6981,7 @@ export default function App() {
   };
 
   const openUserAdminSection = (section: UserAdminSection) => {
+    if (offlineQa && (!verifiedOwnerRecovery || section !== "maintenance")) return;
     setUserAdminSection(section);
     navigateToTab("user-roles", { params: { adminSection: section } });
   };
@@ -7395,13 +7399,25 @@ export default function App() {
       if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
       checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
       try{
+        // Identity renewal is independent of Firestore availability. A successful
+        // Supabase identity check renews the bounded lease before the quota probe.
+        const response=await fetch("/api/sparks-auth",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(20000)});
+        if(!alive||!offlineQaRef.current)return;
+        if(response.status===401||response.status===403){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
+        if(!response.ok)return;
+        const identity=await response.json().catch(()=>null);
+        if(!alive||!offlineQaRef.current)return;
+        const actor=identity?.actor;
+        if(identity?.ok!==true||actor?.status!=="Active"||String(actor?.username||"").trim().toLowerCase()!==currentUser?.username.trim().toLowerCase()||normalizeRoleName(actor?.role)!==currentUser?.role){handleLogout();setLoginError("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return;}
+        ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
+        setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);
         const {denied,result}=await (currentUser?.personalRecovery ? verifyPersonalRecovery() : verifyOwnerRecovery());
         if(!alive||!offlineQaRef.current)return;
         // A definite server denial is different from a temporary connection error.
         if(denied){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
         if(currentUser?.personalRecovery && result?.ok===true && (result.actor?.username!==currentUser.username || normalizeRoleName(result.actor?.role)!==currentUser.role || result.actor?.status!=="Active")) { clearLocalSession("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return; }
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
-          ownerRecoveryGrantRef.current=Date.now()+120_000;
+          ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
           setRecoveryVerificationPaused(false);
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
@@ -8464,7 +8480,7 @@ export default function App() {
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
               const visibleItems = group.items;
-              const quotaUnavailable = (key:string) => offlineQa && !(currentUser.personalRecovery ? ["dashboard","qa-sparks","user-guide","logout"] : ["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"]).includes(key);
+              const quotaUnavailable = (key:string) => offlineQa && !(verifiedOwnerRecovery && key === "system-setup") && !(currentUser.personalRecovery ? ["dashboard","qa-sparks","user-guide","logout"] : ["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"]).includes(key);
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8996,6 +9012,8 @@ export default function App() {
           />
         ) : activeTab === "usage-log" && usageLogAllowed ? (
           <UsageLogMockup />
+        ) : activeTab === "user-roles" && verifiedOwnerRecovery ? (
+          <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} saving={false} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{throw Error("Firestore quota: cannot commit maintenance changes");}} onExportPdf={()=>{}} />
         ) : activeTab === "user-roles" && roleAdminAllowed ? (
           <UserRoleAdminMockup
             initialTab={userAdminSection}
