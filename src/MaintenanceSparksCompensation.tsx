@@ -35,10 +35,10 @@ const localDate=(iso:string)=>{
     new Intl.DateTimeFormat("th-TH",{timeZone:"Asia/Bangkok",dateStyle:"short",timeStyle:"short"}).format(date);
 };
 export default function MaintenanceSparksCompensation({
-  username,scheduledStartAt,scheduledEndAt,autoOpenEnabled,active,cancelledStartAt,
+  username,scheduledStartAt,scheduledEndAt,autoOpenEnabled,active,cancelledStartAt,readOnly=false,
 }:{
   username:string;scheduledStartAt:string;scheduledEndAt:string;
-  autoOpenEnabled:boolean;active:boolean;cancelledStartAt?:string;
+  autoOpenEnabled:boolean;active:boolean;cancelledStartAt?:string;readOnly?:boolean;
 }){
   const owner=isOwner(username);
   const [verified,setVerified]=useState(false);
@@ -72,7 +72,7 @@ export default function MaintenanceSparksCompensation({
   const registered=incidents.some(i=>i.source==="dashboard"&&
     i.incident_key==="dashboard-"+scheduledStartAt);
   const retry=async()=>{
-    if(busy||!scheduledStartAt)return;
+    if(readOnly||busy||!scheduledStartAt)return;
     setBusy(true);setError("");
     try{
       // Register the current incident without changing QA Dashboard state.
@@ -83,7 +83,7 @@ export default function MaintenanceSparksCompensation({
   };
   const pendingCancellation=!!cancelledStartAt && incidents.some(i=>i.source==="dashboard"&&i.incident_key==="dashboard-"+cancelledStartAt&&i.state==="scheduled");
   const retryCancellation=async()=>{
-    if(busy||!cancelledStartAt)return;
+    if(readOnly||busy||!cancelledStartAt)return;
     setBusy(true);setError("");
     try{await recordDashboardMaintenance("cancel",{scheduledStartAt:cancelledStartAt});await refresh()}
     catch(reason){setError(reason instanceof Error?reason.message:"ยังยกเลิกรายการชดเชยไม่ได้ กรุณาตรวจสอบกับเจ้าของระบบ")}
@@ -122,11 +122,11 @@ export default function MaintenanceSparksCompensation({
         if(actor.username.toLowerCase()==="songpon"&&actor.role==="Quality Assurance"){setVerified(true);void refresh()}
       }}/>
     </div>:<>
-      {pendingCancellation&&<div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+      {!readOnly&&pendingCancellation&&<div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
         <p className="text-sm text-amber-900">ยกเลิกกำหนดการแล้ว แต่รายการชดเชยยังรอซิงก์</p>
         <button type="button" disabled={busy} onClick={()=>void retryCancellation()} title="ซิงก์การยกเลิกเพื่อป้องกันการจ่ายชดเชย" className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Sync Cancellation</button>
       </div>}
-      {active&&scheduledStartAt&&!registered&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+      {!readOnly&&active&&scheduledStartAt&&!registered&&<div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
         <p className="text-sm text-amber-900">ช่วง Maintenance นี้ยังไม่ได้ลงทะเบียนชดเชย</p>
         <button type="button" disabled={busy} onClick={()=>void retry()} title="ลงทะเบียนช่วงปิดระบบเพื่อชดเชย Sparks"
           className="mt-2 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white">

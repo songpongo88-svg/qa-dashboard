@@ -198,7 +198,8 @@ assert.match(recoveryUi,/data-login-flow-v4/);
 assert.match(recoveryUi,/currentUser\?\.draftOnly && !\["dashboard","create-evaluation","summary","qa-sparks","user-guide"\]\.includes\(tab\)/);
 assert.match(recoveryUi,/if \(user\.draftOnly\) return \["createEvaluation"/);
 assert.match(recoveryUi,/if \(typedPassword\) await signInSparksWithQaPassword/);
-assert.match(recoveryUi,/ownerRecoveryGrantRef\.current = Date\.now\(\)\+120_000/);
+assert.match(recoveryUi,/ownerRecoveryGrantRef\.current = Date\.now\(\)\+recoveryIdentityLeaseMs/);
+assert.match(recoveryUi,/const recoveryIdentityLeaseMs = 15 \* 60_000/);
 assert.match(recoveryUi,/if\(denied\)\{handleLogout\(\);setLoginError/);
 assert.doesNotMatch(recoveryUi,/window\.location\.replace\("\/\?qa-recovery/);
 const readStoredUserBody=recoveryUi.slice(recoveryUi.indexOf("function readStoredUser("),recoveryUi.indexOf("function readPasswordOverrides("));
@@ -284,3 +285,21 @@ assert.equal(qaSessionPredatesReset(new Date(QA_SESSION_RESET_BEFORE_MS).toISOSt
 assert.equal(qaSessionPredatesReset(new Date(QA_SESSION_RESET_BEFORE_MS+1000).toISOString()),false);
 assert.equal(qaSessionPredatesReset(""),true);
 console.log("PASS personal recovery authentication, stable-username scope and owner-requested one-time QA session reset");
+
+const heartbeatStart=recoveryCheck.indexOf('fetch("/api/sparks-auth",{');
+const renewalStart=recoveryCheck.indexOf("ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs",heartbeatStart);
+const quotaProbeStart=recoveryCheck.indexOf("await (currentUser?.personalRecovery ? verifyPersonalRecovery() : verifyOwnerRecovery())",renewalStart);
+assert.ok(heartbeatStart>=0&&renewalStart>heartbeatStart&&quotaProbeStart>renewalStart,"verified identity must renew before Firestore quota probe");
+assert.match(recoveryCheck,/if\(Date\.now\(\)-lastQuotaProbeAt<5\*60_000\)return/);
+assert.match(recoveryUi,/verifiedOwnerRecovery && key === "system-setup"/);
+assert.match(recoveryUi,/activeTab === "user-roles" && verifiedOwnerRecovery/);
+const systemSetup=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.url),"utf8");
+const maintenancePanel=systemSetup.slice(systemSetup.indexOf("export function MaintenancePanel("),systemSetup.indexOf("function MaintenanceHelp("));
+assert.match(maintenancePanel,/recoveryReadOnly \? \[Promise\.resolve\(readCachedMaintenanceControlState\(\)\)/);
+for(const action of ["commitMaintenance","cancelMaintenanceSchedule","turnOffMaintenance"]){
+  const index=maintenancePanel.indexOf("const "+action+" = async () => {");
+  assert.ok(index>=0);
+  assert.match(maintenancePanel.slice(index,index+170),/if \(recoveryReadOnly\) return/);
+}
+assert.match(maintenancePanel,/readOnly=\{recoveryReadOnly\}/);
+console.log("PASS recovery identity independent of quota and original owner System Setup without unverified maintenance writes");

@@ -2632,7 +2632,9 @@ export default function UserRoleAdminMockup({
   );
 }
 
-function MaintenancePanel({
+export function MaintenancePanel({
+  recoveryReadOnly = false,
+  verifiedActor,
   saving,
   maintenanceState,
   maintenanceMessage,
@@ -2640,6 +2642,8 @@ function MaintenancePanel({
   onSaveMaintenanceMode,
   onExportPdf,
 }: {
+  recoveryReadOnly?: boolean;
+  verifiedActor?: {username:string;displayName:string};
   onExportPdf: () => void | Promise<void>;
   saving: boolean;
   maintenanceState: MaintenanceState;
@@ -2655,9 +2659,9 @@ function MaintenancePanel({
   let currentUserName = "System Administrator";
   let currentUserUsername = "";
   try {
-    const currentUser = currentUserRaw
+    const currentUser = verifiedActor || (currentUserRaw
       ? JSON.parse(currentUserRaw)
-      : null;
+      : null);
     currentUserUsername=String(currentUser?.username||"").trim().toLowerCase();
     currentUserName =
       String(currentUser?.displayName || currentUser?.username || "").trim() ||
@@ -2731,7 +2735,7 @@ function MaintenancePanel({
   const [newTemplateSeverity, setNewTemplateSeverity] =
     useState<MaintenanceSeverity>("planned");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">("maintenance");
+  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">(recoveryReadOnly ? "cloud" : "maintenance");
   const [confirmAction, setConfirmAction] = useState<"restore"|"cancel"|null>(null);
   const [deleteId, setDeleteId] = useState("");
   const [ready, setReady] = useState(false);
@@ -2747,10 +2751,7 @@ function MaintenancePanel({
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([
-      fetchMaintenanceControlState(),
-      fetchMaintenanceReasonTemplates(),
-    ]).then(([storedState, storedTemplates]) => {
+    Promise.all(recoveryReadOnly ? [Promise.resolve(readCachedMaintenanceControlState()), Promise.resolve(readCachedMaintenanceReasonTemplates())] as const : [fetchMaintenanceControlState(),fetchMaintenanceReasonTemplates()] as const).then(([storedState, storedTemplates]) => {
       if (cancelled) return;
 
       setControlState(storedState);
@@ -2839,6 +2840,7 @@ function MaintenancePanel({
   const saveTemplates = async (
     nextTemplates: MaintenanceReasonTemplate[]
   ) => {
+    if(recoveryReadOnly) return;
     setSavingLocal(true);
     try {
       const saved = await saveMaintenanceReasonTemplates(
@@ -2939,6 +2941,7 @@ function MaintenancePanel({
   };
 
   const commitMaintenance = async () => {
+    if (recoveryReadOnly) return;
     if (saving || savingLocal || !ready || active || controlState.status === "scheduled" || !validateBeforeSave()) return;
 
     const template =
@@ -3012,6 +3015,7 @@ function MaintenancePanel({
   };
 
   const cancelMaintenanceSchedule = async () => {
+    if (recoveryReadOnly) return;
     if (saving || savingLocal || controlState.status !== "scheduled" || active) return;
     setSavingLocal(true);
     try {
@@ -3046,6 +3050,7 @@ function MaintenancePanel({
   };
 
   const turnOffMaintenance = async () => {
+    if (recoveryReadOnly) return;
     if (saving || savingLocal || !active) return;
     const nextState: AdvancedMaintenanceState = {
       ...controlState,
@@ -3097,7 +3102,7 @@ function MaintenancePanel({
   );
   const previewSecondsOnly = previewSeconds % 60;
 
-  const busy = saving || savingLocal;
+  const busy = recoveryReadOnly || saving || savingLocal;
 
   const scheduled = !active && controlState.status === "scheduled";
   const locked = active || scheduled;
@@ -3122,10 +3127,11 @@ function MaintenancePanel({
         {([["maintenance","Maintenance","⚙","ตั้งเวลาปิดระบบและเปิดระบบกลับ"],["templates","Reason Templates","▤","จัดการสาเหตุและข้อความสำเร็จรูป"],["compensation","Sparks Compensation","✧","ตรวจสอบรายการชดเชย QA Sparks"],["cloud","Cloud Status","☁","ตรวจสอบฐานข้อมูลและการย้ายระบบ"]] as const).map(([id,label,icon,description])=>
           <button key={id} type="button" title={description} aria-description={description} aria-current={view===id?"page":undefined} className={view===id?"selected":""} onClick={()=>setView(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}
       </nav>
+      {recoveryReadOnly && <div className="mv4-toast" role="status">Firestore quota · Maintenance และ Reason Templates แสดงข้อมูลสำรอง ไม่ใช่สถานะสด · Cloud Status และรายการชดเชยตรวจสอบจากบริการที่ยังทำงานได้</div>}
       {toast && <div className="mv4-toast" role="status">{toast}</div>}
       <div hidden={view!=="maintenance"}>
         <section className="mv4-card mv4-system" data-state={status}>
-          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?statusText:"Checking status…"}</strong></div></div>
+          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?(recoveryReadOnly ? (controlState.updatedAt ? statusText+" · Cached" : "No verified snapshot") : statusText):"Checking status…"}</strong></div></div>
           {ready && active ? button("Restore Access","เปิดระบบกลับให้ผู้ใช้งานทันทีหลังยืนยัน",()=>setConfirmAction("restore"),"mv4-good",busy) : ready && scheduled ? button("Cancel Schedule","ยกเลิกกำหนดการก่อนเริ่มปิดระบบและไม่จ่ายชดเชย",()=>setConfirmAction("cancel"),"mv4-danger",busy||startMs<=now) : null}</div>
           {locked&&<div className="mv4-status-data"><div><span>Reason</span><strong>{controlState.reasonName||"—"}</strong></div><div><span>Start</span><strong>{formatThaiDateTime(controlState.scheduledStartAt)}</strong></div><div><span>Restore</span><strong>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</strong></div></div>}
         </section>
@@ -3163,7 +3169,7 @@ function MaintenancePanel({
         {templates.map(t=><div className="mv4-template" key={t.id}><div><h3>{t.name} <span className="mv4-tag">{t.severity}</span></h3><strong>{t.title}</strong><p>{t.message}</p></div><div className="mv4-actions">{button("Use Template","นำสาเหตุนี้ไปใช้ในการตั้งค่าปิดระบบ",()=>{applyTemplate(t.id);setView("maintenance")},"",busy||locked||!t.active)}{button("Delete Template","ลบสาเหตุที่บันทึกไว้",()=>setDeleteId(t.id),"mv4-danger",busy)}</div></div>)}
         {!templates.length&&<p>No templates</p>}
       </section></div>
-      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={controlState.lastCancelledStartAt}/></div>
+      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={recoveryReadOnly ? undefined : controlState.lastCancelledStartAt} readOnly={recoveryReadOnly}/></div>
       <div hidden={view!=="cloud"} className="mv4-integrated"><SparksCloudStatus adminAccess={true}/></div>
       {templateDrawerOpen&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy)setTemplateDrawerOpen(false)}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Add Template"><div className="mv4-card-head"><h2>Add Template</h2></div><label>Reason Name *<input autoFocus value={newTemplateName} onChange={e=>setNewTemplateName(e.target.value)}/></label><label>Login Title<input value={newTemplateTitle} onChange={e=>setNewTemplateTitle(e.target.value)}/></label><label>User Message *<textarea value={newTemplateMessage} onChange={e=>setNewTemplateMessage(e.target.value)}/></label><label>Severity<select value={newTemplateSeverity} onChange={e=>setNewTemplateSeverity(e.target.value as MaintenanceSeverity)}><option value="planned">Planned</option><option value="important">Important</option><option value="emergency">Emergency</option></select></label><div className="mv4-actions">{button("Cancel","ปิดโดยไม่บันทึก",()=>setTemplateDrawerOpen(false),"",busy)}{button("Save Template","บันทึกสาเหตุสำหรับใช้ครั้งต่อไป",()=>void createTemplate(),"mv4-primary",busy||!newTemplateName.trim()||!newTemplateMessage.trim())}</div></section></div>}
       {(confirmOpen||confirmAction||deleteId)&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy){setConfirmOpen(false);setConfirmAction(null);setDeleteId("")}}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Confirm action"><h2>{deleteId?"Delete Template":confirmAction==="restore"?"Restore Access":confirmAction==="cancel"?"Cancel Schedule":startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance"}</h2><p>{deleteId?"ยืนยันลบสาเหตุที่เลือก":confirmAction==="restore"?"เปิดให้ผู้ใช้งานกลับเข้าใช้งานได้ทันที":confirmAction==="cancel"?"ยกเลิกกำหนดการที่ยังไม่เริ่ม ระบบจะยังเปิดใช้งานตามปกติ": "ตรวจสอบก่อนยืนยันการปิดระบบจริง"}</p>
@@ -4398,6 +4404,8 @@ import {
   DEFAULT_MAINTENANCE_REASONS,
   cancelScheduledMaintenance,
   fetchMaintenanceControlState,
+  readCachedMaintenanceControlState,
+  readCachedMaintenanceReasonTemplates,
   fetchMaintenanceReasonTemplates,
   MaintenanceControlState as AdvancedMaintenanceState,
   MaintenanceReasonTemplate,
