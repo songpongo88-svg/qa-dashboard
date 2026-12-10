@@ -113,3 +113,37 @@ export function saveDashboardRecoverySnapshot<C, N>(accountScope: string, data: 
     // Storage is optional (e.g., private browsing or quota reached).
   }
 }
+
+// A verified personal recovery identity may have lost its team label. Search
+// only snapshots stored under that same stable username and return only rows
+// explicitly owned by it. Never infer ownership from display names or role.
+export async function readPersonalDashboardRecovery<C extends {targetUsername?:string},N extends {targetUsername?:string}>(username:string):Promise<DashboardRecoverySnapshot<C,N>|null>{
+  const owner=username.trim().toLowerCase();
+  if(!owner || owner.includes("|") || typeof window==="undefined")return null;
+  const matches=(key:unknown)=>{
+    if(typeof key!=="string" || !key.startsWith(PREFIX))return false;
+    try{return decodeURIComponent(key.slice(PREFIX.length)).split("|")[0]===owner;}catch{return false;}
+  };
+  const owns=(row:{targetUsername?:string})=>String(row?.targetUsername||"").trim().toLowerCase()===owner;
+  let latest:DashboardRecoverySnapshot<C,N>|null=null;
+  const accept=(value:unknown)=>{
+    if(!validSnapshot<C,N>(value,VIEW_MAX_AGE_MS))return;
+    const filtered={...value,cases:value.cases.filter(owns),noCaseEvaluations:value.noCaseEvaluations.filter(owns),appealMergeCount:0};
+    if(!filtered.cases.length&&!filtered.noCaseEvaluations.length)return;
+    if(!latest || filtered.cachedAt>latest.cachedAt)latest=filtered;
+  };
+  for(const name of ["sessionStorage","localStorage"] as const)try{
+    const storage=window[name];
+    for(let i=0;i<storage.length;i++){const key=storage.key(i);if(key&&matches(key)){try{accept(JSON.parse(storage.getItem(key)||"null"));}catch{}}}
+  }catch{}
+  const db=await recoveryDb();
+  if(db)try{
+    await new Promise<void>(resolve=>{
+      const tx=db.transaction("snapshots","readonly");
+      const cursor=tx.objectStore("snapshots").openCursor();
+      cursor.onsuccess=()=>{const item=cursor.result;if(!item)return;if(matches(item.key))accept(item.value);item.continue();};
+      tx.oncomplete=()=>resolve();tx.onerror=()=>resolve();tx.onabort=()=>resolve();
+    });
+  }catch{}finally{db.close();}
+  return latest;
+}
