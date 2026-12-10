@@ -13,7 +13,7 @@ import AppealReviewDialog, { type AppealReviewSavePreview, type AppealReviewNoti
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { type UsageLogEvent } from "./usageLog";
-import { fetchAdditionalAppealReasonOptions, fetchAssignedAppealRequestIds, fetchAppealDiscussionEvents, fetchAppealEvents, updateAppealDiscussionMessage, writeAppealEvent, writeAdditionalAppealAccessDecision } from "./appealStore";
+import { fetchAdditionalAppealReasonOptions, fetchAssignedAppealRequestIds, fetchAppealDiscussionEvents, fetchAppealEvents, fetchAppealReviewDisplay, updateAppealDiscussionMessage, writeAppealEvent, writeAdditionalAppealAccessDecision } from "./appealStore";
 import { APPEAL_WORKFLOW_STATUSES, appealWorkflowStatus, appealWorkflowLabel, appealWorkflowTone, appealWorkflowActivityAt, isAppealQaTask, scopeAppealRequests } from "./appealWorkflow";
 import PageHero from "./PageHero";
 import AppealWorkflowNotice from "./AppealWorkflowNotice";
@@ -826,7 +826,7 @@ export default function AppealRequestsMockup({
   }, [logs, requests]);
   const selectedRequest = requests.find((item) => item.requestId === selectedRequestId && !item.editingDraft && !evaluationCaseBlocked({ ...item, monthKey: getAppealReviewMonthKey(item) }, evaluationActivity, currentUser)) || null;
   const monthlyResult = useMonthlyResultLock(selectedRequest?.agent || "", selectedRequest ? getAppealReviewMonthKey(selectedRequest) : "");
-  const canModifyRequest = allowReview && monthlyResult.editable;
+  const canModifyRequest = allowReview && monthlyResult.editable && !historyLoading && !historyError;
   useEffect(() => {
     if (!standaloneRequestId) return;
     setSelectedRequestId(requests.some(item => item.requestId === standaloneRequestId && !item.editingDraft) ? standaloneRequestId : "");
@@ -974,7 +974,7 @@ export default function AppealRequestsMockup({
   const isPermissionTask = ["Request Additional Appeal", "Approved (Access)"].includes(selectedWorkflowStatus);
   // An approved/rejected review closes internal messaging until QA explicitly
   // opens an additional round; older messages remain visible as audit history.
-  const canSendDiscussion = monthlyResult.editable && canDiscuss && Boolean(selectedRequest) && (
+  const canSendDiscussion = !historyLoading && !historyError && monthlyResult.editable && canDiscuss && Boolean(selectedRequest) && (
     selectedRequest?.status === "Pending" || Boolean(selectedRequest?.additionalRound)
   );
   const canReview = canModifyRequest && (
@@ -997,7 +997,7 @@ export default function AppealRequestsMockup({
       setHistoryLoading(true);
       setHistoryError("");
       setMessage("");
-      setLogs(await fetchAppealEvents([
+      const eventTypes = [
         "appeal_request_submitted",
         "appeal_request_reviewed",
         "appeal_request_reset",
@@ -1007,12 +1007,23 @@ export default function AppealRequestsMockup({
         "appeal_additional_evidence_submitted",
         "appeal_additional_access_requested", "appeal_additional_access_decided",
         "appeal_submission_edit_started", "appeal_submission_draft_saved", "appeal_submission_resubmitted",
-      ], { limit: 2000, forceRefresh }) as UsageLogEvent[]);
+      ];
+      if (allowReview && allowedAgentNames === null && currentUser?.username) {
+        const result = await fetchAppealReviewDisplay(eventTypes, currentUser, forceRefresh);
+        if (result.events !== null) setLogs(result.events as UsageLogEvent[]);
+        if (!result.verified) {
+          setHistoryError(result.savedAt
+            ? "แสดงข้อมูลอุทธรณ์สำรองล่าสุด ณ " + formatDateTime(new Date(result.savedAt).toISOString()) + " • ยังไม่ยืนยันสถานะปัจจุบัน"
+            : "ยังตรวจสอบข้อมูลอุทธรณ์กับฐานข้อมูลไม่ได้ รายการที่เห็นอาจไม่ครบหรือไม่ใช่สถานะล่าสุด");
+          return false;
+        }
+      } else {
+        setLogs(await fetchAppealEvents(eventTypes, { limit: 2000, forceRefresh }) as UsageLogEvent[]);
+      }
       return true;
     } catch (error) {
       console.warn("Load appeal requests failed", error);
-      setHistoryError("โหลดประวัติอุทธรณ์ไม่สำเร็จ กรุณากด Refresh อีกครั้ง");
-      setMessage("โหลดคำขออุทธรณ์ไม่สำเร็จ กรุณาลองโหลดข้อมูลอีกครั้ง");
+      setHistoryError("โหลดประวัติอุทธรณ์ไม่สำเร็จ ยังไม่ทราบจำนวนเคสปัจจุบัน");
       return false;
     } finally {
       setHistoryLoading(false);
@@ -1605,6 +1616,7 @@ export default function AppealRequestsMockup({
           title="Appeal Review"
           subtitle="ตรวจคำขออุทธรณ์และบันทึกผลอนุมัติหรือปฏิเสธ"
         />
+        {historyError && <div role="alert" className="mx-5 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{historyError} • บันทึกผลได้เมื่อยืนยันข้อมูลล่าสุดสำเร็จ</div>}
         <div
           className={standaloneRequestId
             ? "grid min-h-[640px] grid-cols-1 gap-0"
@@ -1621,7 +1633,7 @@ export default function AppealRequestsMockup({
               </div>
               <div className="flex gap-2">
                 <button type="button" onClick={() => void loadRequests(true)} className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Refresh</button>
-                {allowReview && allowRawdataExport && <button type="button" onClick={() => { if (allowReview && allowRawdataExport) exportAppealRows(requests); }} className="rounded-xl bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800">Export Appeal ROWDATA</button>}
+                {allowReview && allowRawdataExport && <button type="button" disabled={historyLoading || Boolean(historyError)} onClick={() => { if (allowReview && allowRawdataExport && !historyLoading && !historyError) exportAppealRows(requests); }} className="rounded-xl bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800">Export Appeal ROWDATA</button>}
               </div>
             </div>
 
@@ -1644,9 +1656,9 @@ export default function AppealRequestsMockup({
                 <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Status</label>
                 {["Senior", "Supervisor"].includes(String(currentUser?.role || "")) ? <button type="button" aria-pressed={assignedOnly} onClick={() => setAssignedOnly(value => !value)} className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800">{assignedOnly ? "Assigned to Me ✓" : "All Accessible Cases"}</button> : null}
                 <select aria-label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setSelectedRequestId(""); setDetailRequestId(""); }} className="w-full rounded-2xl border border-violet-200 bg-white px-3 py-3 text-sm outline-none focus:border-violet-400">
-                  {allowReview && <option value="QaPending">My Pending Tasks ({qaPendingRequests.length})</option>}
+                  {allowReview && <option value="QaPending">My Pending Tasks ({historyLoading || historyError ? (logs.length ? `${qaPendingRequests.length}*` : "—") : qaPendingRequests.length})</option>}
                   <option value="All">All Statuses</option>
-                  {APPEAL_WORKFLOW_STATUSES.map(status => <option key={status} value={status}>{appealWorkflowLabel(status)} ({latestRequestsByCase.filter(item => appealWorkflowStatus(item) === status).length})</option>)}
+                  {APPEAL_WORKFLOW_STATUSES.map(status => <option key={status} value={status}>{appealWorkflowLabel(status)} ({historyLoading || historyError ? (logs.length ? `${latestRequestsByCase.filter(item => appealWorkflowStatus(item) === status).length}*` : "—") : latestRequestsByCase.filter(item => appealWorkflowStatus(item) === status).length})</option>)}
                 </select>
               </div>
               <div>
@@ -1657,7 +1669,7 @@ export default function AppealRequestsMockup({
 
             <div className="my-4 rounded-2xl border border-violet-100 bg-violet-50/70 px-4 py-3 text-sm text-violet-900">
               <span className="font-semibold">{selectedMonthFilter === "all" ? "All Months" : formatAppealReviewMonth(selectedMonthFilter)}</span>
-              <span className="text-slate-500"> • {visibleRequests.length} case(s)</span>
+              <span className="text-slate-500"> • {historyLoading || historyError ? (logs.length ? `${visibleRequests.length} case(s)*` : "จำนวนเคสยังไม่ยืนยัน") : `${visibleRequests.length} case(s)`}</span>
             </div>
 
             <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white">
@@ -1689,7 +1701,7 @@ export default function AppealRequestsMockup({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {!visibleRequests.length ? (
-                      <tr><td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-500">{statusFilter === "QaPending" ? "ไม่มีเคสรอคุณดำเนินการในตัวกรองนี้" : "ไม่พบข้อมูลเคส"}</td></tr>
+                      <tr><td colSpan={9} className="px-5 py-10 text-center text-sm text-slate-500">{historyLoading ? "กำลังโหลดคำขออุทธรณ์..." : historyError ? "ยังไม่สามารถยืนยันจำนวนเคสได้" : statusFilter === "QaPending" ? "ไม่มีเคสรอคุณดำเนินการในตัวกรองนี้" : "ไม่พบข้อมูลเคส"}</td></tr>
                     ) : visibleRequests.map((item) => (
                       <tr key={item.requestId} onClick={() => { setSelectedRequestId(item.requestId); setDetailRequestId(""); }} className={"cursor-pointer transition " + (selectedRequest?.requestId === item.requestId ? "bg-sky-50 ring-1 ring-inset ring-sky-400" : "bg-white hover:bg-slate-50")}>
                         <td className="px-2 py-3 text-[11px] font-extrabold text-slate-950">
@@ -1724,7 +1736,7 @@ export default function AppealRequestsMockup({
                 </table>
               </div>
               <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
-                <span>Showing {visibleRequests.length} appeal review case(s)</span>
+                <span>{historyLoading || historyError ? (logs.length ? `Showing ${visibleRequests.length} case(s)*` : "Case count unavailable") : `Showing ${visibleRequests.length} appeal review case(s)`}</span>
                 <span className="font-semibold text-slate-700">Select a row for Information • Click Case ID to open a workspace tab</span>
               </div>
             </div>

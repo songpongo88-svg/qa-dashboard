@@ -86,7 +86,7 @@ type CachedAppealEventRequest = {
 const appealEventReadCache = new Map<string, CachedAppealEventRequest>();
 // Share identical unscoped Firestore snapshots across consumers with different
 // event-type filters. Explicit approval/request checks remain server-scoped.
-type RecentAppealSnapshot = Pick<Awaited<ReturnType<typeof getDocs>>, "docs">;
+type RecentAppealSnapshot = Pick<Awaited<ReturnType<typeof getDocs>>, "docs"> & { fromCache?: boolean };
 type RecentAppealRead = {
   expiresAt: number;
   pending: boolean;
@@ -103,7 +103,7 @@ function recentAppealSnapshot(maxDocs: number, forceRefresh: boolean): Promise<R
     .filter(([limit, entry]) => limit >= maxDocs &&
       (forceRefresh ? entry.pending && entry.forced : entry.pending || entry.expiresAt > now))
     .sort(([a], [b]) => a - b)[0];
-  if (reusable) return reusable[1].promise.then(snapshot => ({ docs: snapshot.docs.slice(0, maxDocs) }));
+  if (reusable) return reusable[1].promise.then(snapshot => ({ docs: snapshot.docs.slice(0, maxDocs), fromCache: snapshot.fromCache }));
   assertFirestoreReadAllowed();
   const entry: RecentAppealRead = {
     expiresAt: 0, pending: true, forced: forceRefresh,
@@ -115,7 +115,7 @@ function recentAppealSnapshot(maxDocs: number, forceRefresh: boolean): Promise<R
       recordFirestoreSnapshotDocs("appeal:recent-collection", snapshot.docs.length);
       entry.pending = false;
       entry.expiresAt = Date.now() + APPEAL_EVENT_READ_CACHE_TTL_MS;
-      return { docs: snapshot.docs };
+      return { docs: snapshot.docs, fromCache: snapshot.metadata?.fromCache === true };
     }).catch(error => {
       noteFirestoreReadError(error);
       if (appealCollectionSnapshotCache.get(maxDocs) === entry) appealCollectionSnapshotCache.delete(maxDocs);
@@ -174,6 +174,8 @@ const inboxAppealSnapshots = new Map<string, { revision: string; promise: Promis
 // always required before reuse; approval/submit flows never trust this cache.
 const INBOX_SESSION_KEY = "qa-dashboard:appeal-inbox-session:v1";
 const INBOX_SESSION_MAX_AGE_MS = 30 * 60_000;
+const REVIEW_SESSION_KEY = "qa-dashboard:appeal-review-session:v1";
+const REVIEW_SESSION_MAX_AGE_MS = 24 * 60 * 60_000;
 
 function readInboxSessionSnapshot(identity: string, revision: string): InboxAppealSnapshot | null {
   if (typeof window === "undefined") return null;
@@ -243,7 +245,7 @@ export async function fetchAppealInboxSnapshot(user: { username: string; role: s
 }
 
 export function clearAppealEventReadCache() {
-  try { if (typeof window !== "undefined") window.sessionStorage.removeItem(INBOX_SESSION_KEY); } catch {}
+  try { if (typeof window !== "undefined") { window.sessionStorage.removeItem(INBOX_SESSION_KEY); window.sessionStorage.removeItem(REVIEW_SESSION_KEY); } } catch {}
   appealEventReadCache.clear();
   appealCollectionSnapshotCache.clear();
   inboxAppealSnapshots.clear();
@@ -626,6 +628,55 @@ export async function fetchAppealEvents(
       return checkAppealSourceCases(events);
     }
   );
+}
+
+// Display-only recovery for a currently authorized, unrestricted QA reviewer.
+// Never use the saved snapshot to authorize approvals, resets or submissions.
+export async function fetchAppealReviewDisplay(
+  eventTypes: string[],
+  user: { username: string; role: string },
+  forceRefresh = false
+): Promise<{ events: AppealLogEvent[] | null; verified: boolean; savedAt?: number }> {
+  if (!user.username || user.role !== "Quality Assurance") throw new Error("QA review access required");
+  const identity = user.username.trim().toLowerCase() + ":" + user.role;
+  const filter = (events: AppealLogEvent[]) => events.filter(event => eventTypes.includes(event.event_type));
+  const savedSnapshot = () => {
+    try {
+      for (const key of [REVIEW_SESSION_KEY, INBOX_SESSION_KEY]) {
+        const saved = JSON.parse(window.sessionStorage.getItem(key) || "null");
+        if (saved?.identity === identity && Number.isFinite(saved.savedAt) &&
+            saved.savedAt <= Date.now() && Date.now() - saved.savedAt <= REVIEW_SESSION_MAX_AGE_MS &&
+            Array.isArray(saved.events)) return { events: filter(saved.events), verified: false, savedAt: saved.savedAt };
+      }
+    } catch { /* Unavailable storage must not trigger another server read. */ }
+    return { events: null, verified: false };
+  };
+  let snapshot: RecentAppealSnapshot;
+  try {
+    snapshot = await recentAppealSnapshot(MAX_APPEAL_EVENT_LIMIT, forceRefresh);
+  } catch (error) {
+    noteFirestoreReadError(error);
+    return savedSnapshot();
+  }
+  const raw = filter(snapshot.docs.map(item => toAppealLogEvent(item.id, item.data())));
+  if (snapshot.fromCache) {
+    const saved = savedSnapshot();
+    return saved.events !== null ? saved : { events: raw.length ? raw : null, verified: false };
+  }
+  try {
+    assertFirestoreReadAllowed();
+    const events = await checkAppealSourceCases(raw);
+    const savedAt = Date.now();
+    try {
+      window.sessionStorage.setItem(REVIEW_SESSION_KEY, JSON.stringify({ identity, events, savedAt }));
+    } catch { /* Preserve the current display even when storage is full. */ }
+    return { events, verified: true, savedAt };
+  } catch (error) {
+    noteFirestoreReadError(error);
+    // The appeal query succeeded. A failed lookup of its source evaluation
+    // is not evidence that the appeal was deleted or completed.
+    return { events: raw, verified: false };
+  }
 }
 
 // Each account receives only discussions explicitly addressed to it.
