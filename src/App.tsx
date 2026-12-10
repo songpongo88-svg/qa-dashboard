@@ -32,7 +32,7 @@ import QuickAccessMenu from "./QuickAccessMenu";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ThankYouSupportPopup from "./ThankYouSupportPopup";
 import { QA_CURRENT_USER_STORAGE_KEY, readCurrentUserStorage, saveCurrentUserStorage, clearCurrentUserStorage, readLocalStorageSafely, writeLocalStorageSafely, writeSessionStorageSafely } from "./currentUserStorage";
-import { collection as firestoreCollection, doc, getDoc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
+import { collection as firestoreCollection, doc, getDoc, getDocs, getDocsFromServer, limit as firestoreProbeLimit, query as firestoreProbeQuery, serverTimestamp, setDoc } from "firebase/firestore";
 import * as XLSX from "xlsx";
 import DashboardMockup from "./DashboardMockup";
 import QASparks from "./QASparks";
@@ -71,7 +71,7 @@ import { upsertStoredEvaluation, isTestCaseEvaluation, invalidateStoredEvaluatio
 import { useDeletedEvaluationRecovery } from "./useDeletedEvaluationRecovery";
 import { useDashboardAutoRefresh } from "./useDashboardAutoRefresh";
 import { fetchDashboardRevision } from "./dashboardRevision";
-import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs, hasFirestoreReadBackoff, probeFirestoreReadRecovery } from "./firestoreReadPolicy";
 import { maintenanceStateAt, type MaintenanceControlState } from "./maintenanceControlStore";
 import PageHero from "./PageHero";
 import TeamChatMockup, { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
@@ -4283,7 +4283,7 @@ export default function App() {
     if(offlineQaRef.current) return Date.now();
     const nextKey = Date.now();
     invalidateStoredEvaluationCache();
-    clearAppealEventReadCache();
+    clearAppealEventReadCache(true);
     setQaDataRefreshKey(nextKey);
     try { window.localStorage.setItem(QA_DATA_REFRESH_STORAGE_KEY, String(nextKey)); } catch { /* Refresh still works without browser storage. */ }
     window.dispatchEvent(new CustomEvent("qa-dashboard-data-refresh", { detail: nextKey }));
@@ -4309,6 +4309,40 @@ export default function App() {
   const [dashboardSubTab, setDashboardSubTab] = useState<"overview" | "case-detail">("overview");
 
   useDashboardAutoRefresh(Boolean(currentUser) && activeTab === "dashboard", qaDataRefreshKey, refreshQaDashboardData, fetchDashboardRevision, setQaDataCheckedAt);
+
+  // Recover display reads without treating a cached response as quota recovery.
+  // This never grants permissions, resumes offline identities or writes data.
+  useEffect(() => {
+    if (!currentUser?.sessionId || offlineQa) return;
+    let disposed = false, checking = false;
+    const check = async () => {
+      if (disposed || checking || document.visibilityState !== "visible" || navigator.onLine === false || !hasFirestoreReadBackoff()) return;
+      checking = true;
+      try {
+        const recovered = await probeFirestoreReadRecovery(async () => {
+          const name = String(import.meta.env.VITE_FIREBASE_QA_EVALUATION_COLLECTION || import.meta.env.VITE_QA_EVALUATION_TABLE || "qa_evaluations");
+          const result = await getDocsFromServer(firestoreProbeQuery(firestoreCollection(firebaseDb, name), firestoreProbeLimit(1)));
+          recordFirestoreSnapshotDocs("quota:recovery-probe", result.docs.length);
+        });
+        if (recovered && !disposed && !offlineQaRef.current) refreshQaDashboardData();
+      } finally { checking = false; }
+    };
+    const request = () => { void check(); };
+    request();
+    const timer = window.setInterval(request, 60_000);
+    window.addEventListener("qa-dashboard:quota-recovery-check", request);
+    window.addEventListener("focus", request);
+    window.addEventListener("online", request);
+    document.addEventListener("visibilitychange", request);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener("qa-dashboard:quota-recovery-check", request);
+      window.removeEventListener("focus", request);
+      window.removeEventListener("online", request);
+      document.removeEventListener("visibilitychange", request);
+    };
+  }, [currentUser?.username, currentUser?.sessionId, offlineQa, refreshQaDashboardData]);
 
   const [openWorkspaceTabs, setOpenWorkspaceTabs] = useState<WorkspaceTabKey[]>(() => {
     try {

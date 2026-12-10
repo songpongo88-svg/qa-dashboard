@@ -244,8 +244,8 @@ export async function fetchAppealInboxSnapshot(user: { username: string; role: s
   return promise;
 }
 
-export function clearAppealEventReadCache() {
-  try { if (typeof window !== "undefined") { window.sessionStorage.removeItem(INBOX_SESSION_KEY); window.sessionStorage.removeItem(REVIEW_SESSION_KEY); } } catch {}
+export function clearAppealEventReadCache(preserveDisplaySnapshot = false) {
+  if (!preserveDisplaySnapshot) { try { if (typeof window !== "undefined") { window.sessionStorage.removeItem(INBOX_SESSION_KEY); window.sessionStorage.removeItem(REVIEW_SESSION_KEY); } } catch {} }
   appealEventReadCache.clear();
   appealCollectionSnapshotCache.clear();
   inboxAppealSnapshots.clear();

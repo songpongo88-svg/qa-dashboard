@@ -1,4 +1,5 @@
 import AutoResizeReviewTextarea from "./AutoResizeReviewTextarea";
+import { firestoreReadWaitMs } from "./firestoreReadPolicy";
 import { discussionRecipients, visibleDiscussionEvents } from "./appealDiscussionAccess";
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
@@ -1033,9 +1034,11 @@ export default function AppealRequestsMockup({
   useEffect(() => {
     void loadRequests();
     const reload = () => { if (!accessSavingRef.current) void loadRequests(); };
+    const onStorage = (event: StorageEvent) => { if (event.key === "qa-dashboard-data-refresh-key") reload(); };
     window.addEventListener("qa-dashboard-data-refresh", reload);
-    return () => window.removeEventListener("qa-dashboard-data-refresh", reload);
-  }, []);
+    window.addEventListener("storage", onStorage);
+    return () => { window.removeEventListener("qa-dashboard-data-refresh", reload); window.removeEventListener("storage", onStorage); };
+  }, [currentUser?.username, currentUser?.role, allowReview, allowedAgentNames === null]);
 
   useEffect(() => {
     if (!selectedRequest) {
@@ -1632,7 +1635,7 @@ export default function AppealRequestsMockup({
                 <div className="mt-1 text-sm text-slate-600">เลือกเคสจากตารางเพื่อเปิดรายละเอียดและพิจารณา</div>
               </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => void loadRequests(true)} className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Refresh</button>
+                <button type="button" disabled={historyLoading} onClick={() => { if (firestoreReadWaitMs() > 0) { window.dispatchEvent(new Event("qa-dashboard:quota-recovery-check")); return; } void loadRequests(true); }} className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-bold text-violet-700 hover:bg-violet-50">Refresh</button>
                 {allowReview && allowRawdataExport && <button type="button" disabled={historyLoading || Boolean(historyError)} onClick={() => { if (allowReview && allowRawdataExport && !historyLoading && !historyError) exportAppealRows(requests); }} className="rounded-xl bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800">Export Appeal ROWDATA</button>}
               </div>
             </div>
