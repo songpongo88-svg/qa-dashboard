@@ -6308,7 +6308,7 @@ export default function App() {
         verifiedAccessRef.current = null;
         if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
           if (await enterOwnerRecovery(actor.username)) return;
-          ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+          ownerQuotaLoginRef.current=true; // Keep the current session; a quota failure is not a logout.
         }
         setIndividualPermissionError(individual.error);
         setIndividualPermissionQuota(individual.quota);
@@ -6396,7 +6396,7 @@ export default function App() {
       verifiedAccessRef.current = null;
       if (quota && actor?.username.trim().toLowerCase() === "songpon") {
         if(await enterOwnerRecovery(actor.username))return;
-        ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+        ownerQuotaLoginRef.current=true; // Keep the current session; a quota failure is not a logout.
       }
       setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
