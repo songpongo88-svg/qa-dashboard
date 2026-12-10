@@ -4058,10 +4058,8 @@ export default function App() {
   const ownerRecoveryGrantRef = useRef(0);
   const recoveryIdentityLeaseMs = 15 * 60_000;
   const recoveryActivityWriteRef = useRef(0);
-  const recoveryRecheckRef = useRef<() => void>(()=>{});
-  const [recoveryVerificationPaused,setRecoveryVerificationPaused] = useState(false);
-  const [recoveryVerificationBusy,setRecoveryVerificationBusy] = useState(false);
-  const [recoveryVerificationError,setRecoveryVerificationError] = useState("");
+  // A single generation prevents an automatic recovery from overriding a manual login.
+  const recoveryAutoAttemptRef = useRef(0);
   const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
   const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
   const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
@@ -4489,12 +4487,14 @@ export default function App() {
     if (!response.ok) return { denied: response.status === 401 || response.status === 403, result:null };
     return {denied:false,result};
   };
-  const enterOwnerRecovery = async (candidate: string, typedPassword?: string) => {
+  const enterOwnerRecovery = async (candidate: string, typedPassword?: string, isCurrent = () => true) => {
     if (candidate.trim().toLowerCase() !== "songpon") return false;
     ownerRecoveryFailureRef.current = "";
     try {
       if (typedPassword) await signInSparksWithQaPassword(candidate, typedPassword);
+      if (!isCurrent()) return false;
       const verification = await verifyOwnerRecovery();
+      if (!isCurrent()) return false;
       const result = verification.result;
       if (result?.ok === true && result.recovery === false) { ownerQuotaLoginRef.current=false; return false; }
       if (result?.ok !== true || result.recovery !== true || result.actor?.username !== "songpon" ||
@@ -4507,7 +4507,6 @@ export default function App() {
       ownerRecoveryGrantRef.current = Date.now()+recoveryIdentityLeaseMs;
       recoveryActivityWriteRef.current=Date.now();
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
-      setRecoveryVerificationPaused(false);
       setRecoverySparksActor(result.actor);
       setRecoveryCentralReady(false);
       setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
@@ -4523,6 +4522,7 @@ export default function App() {
       setActiveTab(tab);setActiveWorkspaceTab(tab);setOpenWorkspaceTabs(tab==="dashboard"?["dashboard"]:["dashboard","create-evaluation"]);
       return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนสำรองได้";
       return false;
     }
@@ -4536,13 +4536,15 @@ export default function App() {
     if (!response.ok) return {denied: response.status === 401 || response.status === 403, result:null};
     return {denied:false,result};
   };
-  const enterPersonalRecovery = async (candidate: string, typedPassword?: string) => {
+  const enterPersonalRecovery = async (candidate: string, typedPassword?: string, isCurrent = () => true) => {
     const expected = candidate.trim().toLowerCase();
     if (!expected || expected === "songpon") return false;
     ownerRecoveryFailureRef.current = "";
     try {
       if (typedPassword) await signInSparksWithQaPassword(candidate,typedPassword);
+      if (!isCurrent()) return false;
       const {result} = await verifyPersonalRecovery();
+      if (!isCurrent()) return false;
       if (result?.ok === true && result.recovery === false) { ownerQuotaLoginRef.current=false; return false; }
       const actor = result?.actor;
       if (result?.ok !== true || result.recovery !== true || String(actor?.username || "").trim().toLowerCase() !== expected || actor?.status !== "Active" || typeof actor.displayName !== "string" || typeof actor.role !== "string") {
@@ -4555,7 +4557,7 @@ export default function App() {
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
       writeSessionStorageSafely(PERSONAL_RECOVERY_HINT,expected);
       writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
-      setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);setRecoveryCentralReady(false);
+      setRecoverySparksActor(actor);setRecoveryCentralReady(false);
       setOwnerRecoveryDirectory([]);
       setRoleOverrides({});setProfileOverrides({});setRolePermissions(buildRolePermissionOverrides([]));
       offlineQaRef.current=true;
@@ -4570,6 +4572,7 @@ export default function App() {
       setActiveTab("dashboard");setActiveWorkspaceTab("dashboard");setOpenWorkspaceTabs(["dashboard"]);
       return true;
     } catch(error) {
+      if (!isCurrent()) return false;
       ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถยืนยันตัวตนสำรองได้";
       return false;
     }
@@ -4636,8 +4639,10 @@ export default function App() {
       // Prefer a valid central session after a reload. Recovery hints are not permissions.
       // The quota catch below still independently verifies the same account if Firebase is unavailable.
       const hasCentralCandidate = Boolean(storedUser?.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION);
-      if (!hasCentralCandidate && personalCandidate && await enterPersonalRecovery(personalCandidate)) return;
-      if (!hasCentralCandidate && !personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon")) return;
+      if (!hasCentralCandidate && personalCandidate && await enterPersonalRecovery(personalCandidate,undefined,()=>!cancelled)) return;
+      if (cancelled) return;
+      if (!hasCentralCandidate && !personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon",undefined,()=>!cancelled)) return;
+      if (cancelled) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
@@ -4660,6 +4665,7 @@ export default function App() {
             storedUser.sessionId,
             storedUser.username
           );
+          if (cancelled) return;
 
           if (!validation.valid) {
             clearCurrentUserStorage();
@@ -4688,11 +4694,12 @@ export default function App() {
           setCurrentUser(restoredUser);
         }
       } catch (error) {
+        if (cancelled) return;
         if (isFirestoreQuotaError(error) && storedUser.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION) {
           noteFirestoreReadError(error);
           freshAccessRequiredRef.current = true;
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
-          if (!cancelled && await (storedUser.username.trim().toLowerCase() === "songpon" ? enterOwnerRecovery(storedUser.username) : enterPersonalRecovery(storedUser.username))) return;
+          if (!cancelled && await (storedUser.username.trim().toLowerCase() === "songpon" ? enterOwnerRecovery(storedUser.username,undefined,()=>!cancelled) : enterPersonalRecovery(storedUser.username,undefined,()=>!cancelled))) return;
           if (!cancelled) {
             if(storedUser.username.trim().toLowerCase()==="songpon") {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
             else if (/^[a-z0-9._-]{2,64}$/i.test(storedUser.username.trim())) {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setVerifiedLoginDisplayName(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณายืนยันรหัสผ่าน QA เดิมเพื่อเปิดข้อมูลของคุณ");}
@@ -7129,7 +7136,6 @@ export default function App() {
 
   const clearLocalSession = (message = "") => {
     clearRecoveryRestoreHint();
-    setRecoveryVerificationPaused(false);
     clearSessionTimers();
     resetWorkspaceSessionState();
     setShowSessionWarning(false);
@@ -7367,7 +7373,7 @@ export default function App() {
     if (!currentUser) return;
 
     const now = Date.now();
-    if (offlineQa && !recoveryVerificationPaused && now-recoveryActivityWriteRef.current>=15_000) {
+    if (offlineQa && Date.now()<ownerRecoveryGrantRef.current && now-recoveryActivityWriteRef.current>=15_000) {
       recoveryActivityWriteRef.current=now;
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(now));
     }
@@ -7445,7 +7451,7 @@ export default function App() {
     let alive=true, checking=false, lastCheckAt=0; let lastQuotaProbeAt=0;
     const check=async()=>{
       if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
-      checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);setRecoveryVerificationError("");
+      checking=true;lastCheckAt=Date.now();
       try{
         // Identity renewal is independent of Firestore availability. A successful
         // Supabase identity check renews the bounded lease before the quota probe.
@@ -7453,14 +7459,14 @@ export default function App() {
         const response=await fetch("/api/sparks-auth",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(55_000)});
         if(!alive||!offlineQaRef.current)return;
         if(response.status===401||response.status===403){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
-        if(!response.ok){setRecoveryVerificationError("บริการตรวจสอบ Session สำรองยังไม่พร้อม · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");return;}
+        if(!response.ok)return;
         const identity=await response.json().catch(()=>null);
         if(!alive||!offlineQaRef.current)return;
         const actor=identity?.actor;
-        if(identity?.ok!==true||typeof actor?.username!=="string"||typeof actor?.role!=="string"||typeof actor?.status!=="string"){setRecoveryVerificationError("ยังไม่ได้รับผลยืนยันตัวตนที่สมบูรณ์ · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");return;}
+        if(identity?.ok!==true||typeof actor?.username!=="string"||typeof actor?.role!=="string"||typeof actor?.status!=="string")return;
         if(actor.status!=="Active"||actor.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase()||normalizeRoleName(actor.role)!==currentUser?.role){handleLogout();setLoginError("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return;}
         ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
-        setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);
+        setRecoverySparksActor(actor);
         // Keep the quota probe on its own cooldown; identity remains valid even if it fails.
         if(Date.now()-lastQuotaProbeAt<5*60_000)return;
         lastQuotaProbeAt=Date.now();
@@ -7471,24 +7477,27 @@ export default function App() {
         if(currentUser?.personalRecovery && result?.ok===true && (result.actor?.username!==currentUser.username || normalizeRoleName(result.actor?.role)!==currentUser.role || result.actor?.status!=="Active")) { clearLocalSession("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return; }
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
-          setRecoveryVerificationPaused(false);
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
-      }catch{
-        // Network/timeout is not revocation. Keep the verified lease until it expires.
-        if(alive && offlineQaRef.current)setRecoveryVerificationError("เชื่อมต่อตรวจสอบ Session ไม่สำเร็จ · ลองใหม่หรือยืนยันรหัสผ่าน QA เดิม");
-      }
-      finally{checking=false;if(alive)setRecoveryVerificationBusy(false);}
+      }catch{/* Transient transport failure cannot revoke a verified session. */}
+      finally{checking=false;}
     };
-    recoveryRecheckRef.current=()=>void check();
     const checkExpiry=()=>{
       if(!alive||!offlineQaRef.current||document.visibilityState!=="visible")return;
       if(Date.now()>=ownerRecoveryGrantRef.current){
-        // Pause private content until the server renews the short grant.
-        // Do not clear local session, workspace selections, or server cookies.
-        setRecoveryVerificationPaused(true);
-        if(Date.now()-lastCheckAt>=15_000)void check();
+        // Expired verification must not expose private data, but must not mount a
+        // recovery interstitial either. Use the existing sign-in and try the real
+        // server cookie once; a rejected/unavailable cookie leaves normal login.
+        const name=currentUser?.username;
+        if(!name)return;
+        beginQuotaReauthentication(name);
+        const request=++recoveryAutoAttemptRef.current;
+        const isCurrent=()=>recoveryAutoAttemptRef.current===request;
+        void (async()=>{
+          const recovered=await (name.trim().toLowerCase()==="songpon" ? enterOwnerRecovery(name,undefined,isCurrent) : enterPersonalRecovery(name,undefined,isCurrent));
+          if(!recovered && isCurrent())setLoginError("กรุณายืนยันด้วยรหัสผ่าน QA เดิม");
+        })();
       }
     };
     const onReturn=()=>{
@@ -7503,7 +7512,7 @@ export default function App() {
     window.addEventListener("online",onReturn);
     document.addEventListener("visibilitychange",onReturn);
     return()=>{
-      alive=false;recoveryRecheckRef.current=()=>{};
+      alive=false;
       window.clearInterval(refresh);window.clearInterval(expiry);
       window.removeEventListener("focus",onReturn);
       window.removeEventListener("online",onReturn);
@@ -7514,7 +7523,7 @@ export default function App() {
   // Resume the normal permission pipeline for every Role, never from cached grants.
   // Preserve the user's draft and existing central session during the transition.
   const resumeCentralWorkspace = async (manual = false) => {
-    if (!offlineQa || !recoveryCentralReady || recoveryVerificationPaused || recoveryResumeInFlightRef.current) return;
+    if (!offlineQa || !recoveryCentralReady || recoveryResumeInFlightRef.current) return;
     // The evaluation workspace may contain unsaved edits; do not unmount it automatically.
     if (!manual && (activeTab === "create-evaluation" || openWorkspaceTabs.includes("create-evaluation"))) return;
     const actorKey = recoveryResumeActorRef.current;
@@ -7537,7 +7546,7 @@ export default function App() {
       if(!validation.valid)throw Error("Current session expired");
       freshAccessRequiredRef.current=true;
       setAccessRulesReady(false);setIndividualPermissionError("");setIndividualPermissionQuota(false);
-      clearRecoveryRestoreHint();setRecoveryVerificationPaused(false);
+      clearRecoveryRestoreHint();
       setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
       const restored = {...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt};
       saveCurrentUserStorage(restored);
@@ -7551,23 +7560,24 @@ export default function App() {
   // All roles recover automatically when the central provider becomes reachable.
   // A brief successful quota probe alone does not authorize anything.
   useEffect(() => {
-    if(!offlineQa || !recoveryCentralReady || recoveryVerificationPaused)return;
+    if(!offlineQa || !recoveryCentralReady)return;
     const tick = () => {
       if(document.visibilityState==="visible" && navigator.onLine!==false)void resumeCentralWorkspace();
     };
     tick();
     const interval=window.setInterval(tick,60_000);
     return()=>window.clearInterval(interval);
-  },[offlineQa,recoveryCentralReady,recoveryVerificationPaused,currentUser?.username,currentUser?.loginAt,activeTab,openWorkspaceTabs]);
+  },[offlineQa,recoveryCentralReady,currentUser?.username,currentUser?.loginAt,activeTab,openWorkspaceTabs]);
 
   // Let a user in the quota screen authenticate with their existing QA password,
   // without revoking their central session or deleting drafts/cache.
   const beginQuotaReauthentication = (candidate?: string) => {
     const name=String(candidate||currentUser?.username||"").trim();
     if(!name)return;
+    ++recoveryAutoAttemptRef.current;
     clearRecoveryRestoreHint();clearSessionTimers();
     offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
-    setRecoveryVerificationPaused(false);setRecoveryVerificationBusy(false);setRecoveryVerificationError("");setRecoveryCentralReady(false);setRecoverySparksActor(null);
+    setRecoveryCentralReady(false);setRecoverySparksActor(null);
     setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
     setAccessRulesReady(false);setSessionValidationPending(false);setCurrentUser(null);
     ownerQuotaLoginRef.current=true;setUsername(name);setVerifiedLoginDisplayName(name);
@@ -7579,6 +7589,7 @@ export default function App() {
   };
 
   const handleLoginAsync = async () => {
+    ++recoveryAutoAttemptRef.current;
     const normalizedUsername = username.trim().toLowerCase();
     const normalizedPassword = password.trim();
 
@@ -8320,7 +8331,7 @@ export default function App() {
                           <div className="text-sm font-medium text-rose-600">{loginError}</div>
                         ) : null}
                       </div>
-                      <button type="button" onClick={() => { setForgotUsernameInput(username); setShowForgotPasswordModal(true); }} className="mt-5 text-sm font-medium text-violet-700 transition hover:text-violet-900">Forgot Password</button>
+                      <button type="button" onClick={() => { ++recoveryAutoAttemptRef.current; setForgotUsernameInput(username); setShowForgotPasswordModal(true); }} className="mt-5 text-sm font-medium text-violet-700 transition hover:text-violet-900">Forgot Password</button>
                     </div>
                   ) : (
                     <div className="mt-8">
@@ -8328,10 +8339,10 @@ export default function App() {
                         <div className="min-w-0"><div className="text-[10px] font-medium uppercase tracking-[0.16em] text-violet-500">Verified account</div><div className="mt-1 truncate text-sm font-semibold text-slate-900">{verifiedLoginDisplayName || username}</div><div className="truncate text-xs text-slate-500">@{username}</div></div>
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-700">✓</span>
                       </div>
-                      <div className="mt-5"><label className="mb-2 block text-sm font-medium text-slate-800">Password</label><PasswordVisibilityInput value={password} onChange={(value) => { setPassword(value); setLoginError(""); setTemporaryLoginNotice(""); }} placeholder="Enter password" ariaLabel="Login Password" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-[15px] font-medium text-slate-950 outline-none transition focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100" /></div>
+                      <div className="mt-5"><label className="mb-2 block text-sm font-medium text-slate-800">Password</label><PasswordVisibilityInput value={password} onChange={(value) => { ++recoveryAutoAttemptRef.current; setPassword(value); setLoginError(""); setTemporaryLoginNotice(""); }} placeholder="Enter password" ariaLabel="Login Password" className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-[15px] font-medium text-slate-950 outline-none transition focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-100" /></div>
                       <div className="mt-3 min-h-[44px]">{loginSubmitting ? <div className="flex items-center gap-2 text-sm text-violet-600"><span className="h-4 w-4 animate-spin rounded-full border-2 border-violet-100 border-t-violet-600" />กำลังเข้าสู่ระบบ...</div> : temporaryLoginNotice ? <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{temporaryLoginNotice}</div> : loginError ? <div className="text-sm font-medium text-rose-600">{loginError}</div> : <div className="text-xs text-slate-400">ระบบจะเข้าสู่ระบบทันทีเมื่อรหัสผ่านถูกต้อง</div>}</div>
                       <label className="qa-login-remember mt-3 flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3"><input type="checkbox" checked={rememberLogin} onChange={(event) => setRememberLogin(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-600" /><span><span className="block text-sm font-medium text-slate-800">Remember this account</span><span className="mt-0.5 block text-xs text-slate-500">จดจำ Username โดยไม่จัดเก็บรหัสผ่าน</span></span></label>
-                      <div className="mt-5 flex items-center justify-between gap-3"><button type="button" onClick={() => { automaticLoginRequestRef.current += 1; setLoginStep("username"); setLoginUsernameStatus("idle"); setVerifiedLoginDisplayName(""); setPassword(""); setLoginError(""); setTemporaryLoginNotice(""); }} className="text-sm font-medium text-slate-500 hover:text-slate-900">← Change Username</button><button type="button" onClick={() => { setForgotUsernameInput(username); setShowForgotPasswordModal(true); }} className="text-sm font-medium text-violet-700 hover:text-violet-900">Forgot Password</button></div>
+                      <div className="mt-5 flex items-center justify-between gap-3"><button type="button" onClick={() => { ++recoveryAutoAttemptRef.current; automaticLoginRequestRef.current += 1; setLoginStep("username"); setLoginUsernameStatus("idle"); setVerifiedLoginDisplayName(""); setPassword(""); setLoginError(""); setTemporaryLoginNotice(""); }} className="text-sm font-medium text-slate-500 hover:text-slate-900">← Change Username</button><button type="button" onClick={() => { ++recoveryAutoAttemptRef.current; setForgotUsernameInput(username); setShowForgotPasswordModal(true); }} className="text-sm font-medium text-violet-700 hover:text-violet-900">Forgot Password</button></div>
                     </div>
                   )}
 
@@ -8358,21 +8369,6 @@ export default function App() {
         </div>
       </>
     );
-  }
-
-  if (offlineQa && recoveryVerificationPaused) {
-    return <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4" role="status">
-      <div className="rounded-[28px] border border-violet-100 bg-white px-8 py-7 text-center shadow-sm">
-        <div className="text-base font-semibold text-slate-900">กำลังตรวจสอบ Session สำรอง</div>
-        <p className="mt-2 text-sm text-slate-600">ยังไม่ได้ออกจากระบบ · Draft ที่บันทึกไว้ยังคงอยู่</p>
-        {recoveryVerificationError && <p className="mt-2 text-sm text-amber-700" role="alert">{recoveryVerificationError}</p>}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-          <button type="button" disabled={recoveryVerificationBusy} onClick={()=>recoveryRecheckRef.current()} className="rounded-xl bg-slate-900 px-4 py-2 text-sm text-white disabled:opacity-60">{recoveryVerificationBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบอีกครั้ง"}</button>
-          <button type="button" onClick={()=>beginQuotaReauthentication(currentUser.username)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm text-slate-700">ยืนยันรหัสผ่าน QA เดิม</button>
-          <button type="button" onClick={handleLogout} className="px-2 py-2 text-sm text-slate-600">Sign Out</button>
-        </div>
-      </div>
-    </div>;
   }
 
   if (individualPermissionError) {
@@ -8778,7 +8774,7 @@ export default function App() {
           </div>
         </div>
         {!offlineQa && individualPermissionQuota && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Firestore quota · ใช้สิทธิ์ล่าสุดของ Session นี้ · ข้อมูลกลางบางรายการอาจยังไม่พร้อม <button type="button" disabled={individualPermissionRefreshing} onClick={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }} className="ml-3 rounded border border-amber-300 px-2 py-1">ตรวจสอบอีกครั้ง</button></div>}
-        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนสิทธิ์ปกติ (Save Draft ก่อน)"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
+        {offlineQa && recoveryCentralReady && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนสิทธิ์ปกติ (Save Draft ก่อน)"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
