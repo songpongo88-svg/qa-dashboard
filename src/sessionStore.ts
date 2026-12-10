@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDocFromServer, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import { canonicalizeAgentName } from "./lib/agentIdentity";
 
@@ -109,9 +109,11 @@ export async function validateStoredUserSession(
   if (!sessionId || !username) return { valid: false, reason: "missing" };
 
   const normalizedUsername = safeDocId(username);
+  // Only the server may declare a session missing, expired or revoked.
+  // The default SDK read may fall back to stale cached documents during an outage.
   const [sessionSnapshot, controlSnapshot] = await Promise.all([
-    getDoc(doc(firebaseDb, SESSION_COLLECTION, sessionId)),
-    getDoc(doc(firebaseDb, SESSION_CONTROL_COLLECTION, normalizedUsername)),
+    getDocFromServer(doc(firebaseDb, SESSION_COLLECTION, sessionId)),
+    getDocFromServer(doc(firebaseDb, SESSION_CONTROL_COLLECTION, normalizedUsername)),
   ]);
 
   if (!sessionSnapshot.exists()) return { valid: false, reason: "missing" };
