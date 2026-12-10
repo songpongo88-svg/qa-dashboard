@@ -6,6 +6,8 @@ import {
   maintenanceStateAt,
   advanceMaintenanceSchedule,
   isMaintenanceOwnerUsername,
+  isCloudMaintenanceState,
+  fetchCloudMaintenanceState,
   MaintenanceControlState,
 } from "./maintenanceControlStore";
 
@@ -73,11 +75,13 @@ export default function MaintenanceRuntime() {
   const [now, setNow] = useState(Date.now());
   const [loginNoticeDismissed, setLoginNoticeDismissed] = useState(false);
 
-  const syncRuntimeState = useCallback(async (stored: MaintenanceControlState) => {
+  const syncRuntimeState = useCallback(async (stored?: MaintenanceControlState) => {
+    if(!stored){await fetchCloudMaintenanceState(true).catch(()=>null);window.dispatchEvent(new CustomEvent("qa-maintenance-cloud-changed"));stored=latestControl.current;}
     latestControl.current = stored;
     const effective = maintenanceStateAt(stored);
     setControl(effective);
-    if (effective === stored || syncing.current) return;
+    window.dispatchEvent(new CustomEvent("qa-maintenance-effective-state",{detail:effective}));
+    if (effective === stored || syncing.current || isCloudMaintenanceState(stored)) return;
     const key = [stored.updatedAt, stored.status, stored.scheduledStartAt, stored.scheduledEndAt].join("|");
     if (lastTransitionAttempt.current.key === key && Date.now() - lastTransitionAttempt.current.at < 60_000) return;
     lastTransitionAttempt.current = { key, at: Date.now() };
@@ -95,40 +99,9 @@ export default function MaintenanceRuntime() {
   }, []);
 
   useEffect(() => {
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    let retryTimer: number | undefined;
-    let retryAt = 0;
-    const connect = () => {
-      if (disposed || Date.now() < retryAt) return;
-      stop?.();
-      stop = subscribeMaintenanceControlState(
-        state => { if (!disposed) void syncRuntimeState(state); },
-        () => {
-          retryAt = Date.now() + LISTENER_RETRY_MS;
-          retryTimer = window.setTimeout(() => {
-            if (document.visibilityState === "visible") connect();
-          }, LISTENER_RETRY_MS);
-        }
-      );
-    };
-    connect();
-    const handleVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      void syncRuntimeState(latestControl.current);
-      if (retryAt && Date.now() >= retryAt) { retryAt = 0; connect(); }
-    };
-    document.addEventListener("visibilitychange", handleVisible);
-    window.addEventListener("focus", handleVisible);
-    window.addEventListener("online", handleVisible);
-    return () => {
-      disposed = true;
-      stop?.();
-      window.clearTimeout(retryTimer);
-      document.removeEventListener("visibilitychange", handleVisible);
-      window.removeEventListener("focus", handleVisible);
-      window.removeEventListener("online", handleVisible);
-    };
+    // The store owns reconnect and independent cloud polling. Do not tear down
+    // the cloud listener just because Firestore hit its quota.
+    return subscribeMaintenanceControlState(state=>void syncRuntimeState(state));
   }, [syncRuntimeState]);
 
   // Schedule boundaries use the already-loaded state, with no database poll.
