@@ -72,6 +72,7 @@ import { useDeletedEvaluationRecovery } from "./useDeletedEvaluationRecovery";
 import { useDashboardAutoRefresh } from "./useDashboardAutoRefresh";
 import { fetchDashboardRevision } from "./dashboardRevision";
 import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { maintenanceStateAt, type MaintenanceControlState } from "./maintenanceControlStore";
 import PageHero from "./PageHero";
 import TeamChatMockup, { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
 import CallHistoryMockup from "./CallHistoryMockup";
@@ -4221,12 +4222,15 @@ export default function App() {
 
   // data-create-evaluation-multitab-v5
   const [normalMaintenanceState, setMaintenanceState] = useState<MaintenanceState>(DEFAULT_MAINTENANCE_STATE);
-  const [emergencyMaintenance,setEmergencyMaintenance]=useState<{enabled:boolean;message:string;updated_at:string;ends_at:string|null}|null>(null);
+  type BackupMaintenanceRow = {enabled:boolean;message:string;updated_at:string;ends_at:string|null;control_state?:MaintenanceControlState|null};
+  const [emergencyMaintenance,setEmergencyMaintenance]=useState<BackupMaintenanceRow|null>(null);
   const [emergencyClock,setEmergencyClock]=useState(Date.now());
   const [emergencyBusy,setEmergencyBusy]=useState(false);
 
-  const emergencyActive=Boolean(emergencyMaintenance?.enabled && Date.parse(emergencyMaintenance.ends_at||"")>emergencyClock);
-  const maintenanceState:MaintenanceState=emergencyActive?{...normalMaintenanceState,enabled:true,message:emergencyMaintenance!.message,updatedAt:emergencyMaintenance!.updated_at}:normalMaintenanceState;
+  const backupEffective=emergencyMaintenance?.control_state?maintenanceStateAt(emergencyMaintenance.control_state,emergencyClock):null;
+  const emergencyActive=backupEffective ? backupEffective.enabled : Boolean(emergencyMaintenance?.enabled && (!emergencyMaintenance.ends_at || Date.parse(emergencyMaintenance.ends_at)>emergencyClock));
+  const backupMaintenanceIncident=emergencyActive||backupEffective?.status==="scheduled";
+  const maintenanceState:MaintenanceState=emergencyActive?{...normalMaintenanceState,enabled:true,message:backupEffective?.message||emergencyMaintenance!.message,updatedAt:emergencyMaintenance!.updated_at,updatedBy:"songpon"}:normalMaintenanceState;
   useEffect(()=>{
     let cancelled=false,checking=false;
     const refresh=async()=>{
@@ -4244,17 +4248,16 @@ export default function App() {
     window.addEventListener("focus",tick);window.addEventListener("online",tick);
     return()=>{cancelled=true;window.clearInterval(timer);window.removeEventListener("focus",tick);window.removeEventListener("online",tick);};
   },[]);
-  // The existing Maintenance panel owns the confirmation and form. This
-  // transport is used only for a verified owner's existing 24-hour operation.
-  const changeEmergencyMaintenance=async(enabled:boolean,message:string)=>{
+  // Use the original Maintenance panel and its confirmation, not a second UI.
+  const changeEmergencyMaintenance=async(operation:"save"|"restore"|"cancel",state:MaintenanceControlState)=>{
     if(emergencyBusy||!emergencyMaintenance)throw Error("ยังตรวจสอบสถานะ Maintenance จากระบบสำรองไม่ได้");
     setEmergencyBusy(true);
     try{
-      const res=await fetch("/api/sparks-auth",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"qa-emergency-maintenance",enabled,message,expected:emergencyMaintenance.updated_at}),signal:AbortSignal.timeout(15000)});
+      const res=await fetch("/api/sparks-auth",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"qa-emergency-maintenance",operation,state,expected:emergencyMaintenance.updated_at}),signal:AbortSignal.timeout(25000)});
       const row=await res.json().catch(()=>null);
-      if(!res.ok||row?.enabled!==enabled)throw Error(row?.error||"บันทึกไม่สำเร็จ กรุณายืนยันบัญชี Owner และตรวจสถานะอีกครั้ง");
+      if(!res.ok||!row?.control_state||typeof row.updated_at!=="string")throw Error(row?.error||"บันทึกไม่สำเร็จ กรุณายืนยันบัญชี Owner และตรวจสถานะอีกครั้ง");
       setEmergencyMaintenance(row);setEmergencyClock(Date.now());
-      return row as {enabled:boolean;message:string;updated_at:string;ends_at:string|null};
+      return row as BackupMaintenanceRow;
     }finally{setEmergencyBusy(false);}
   };
   const [userAdminSection, setUserAdminSection] = useState<UserAdminSection>(() => {
@@ -9111,7 +9114,7 @@ export default function App() {
           />
         ) : activeTab === "usage-log" && usageLogAllowed ? (
           <UsageLogMockup />
-        ) : activeTab === "user-roles" && (verifiedOwnerRecovery || (emergencyActive && canBypassMaintenance(currentUser))) ? (
+        ) : activeTab === "user-roles" && (verifiedOwnerRecovery || (backupMaintenanceIncident && userAdminSection==="maintenance" && canBypassMaintenance(currentUser))) ? (
           <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} backupControl={emergencyMaintenance} onBackupSave={changeEmergencyMaintenance} saving={emergencyBusy} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{throw Error("ยังไม่สามารถบันทึก Maintenance ใน Firestore");}} onExportPdf={()=>{}} />
         ) : activeTab === "user-roles" && roleAdminAllowed ? (
           <UserRoleAdminMockup
