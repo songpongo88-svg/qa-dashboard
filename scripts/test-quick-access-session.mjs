@@ -299,7 +299,7 @@ assert.match(maintenancePanel,/recoveryReadOnly \? \[Promise\.resolve\(readCache
 for(const action of ["commitMaintenance","cancelMaintenanceSchedule","turnOffMaintenance"]){
   const index=maintenancePanel.indexOf("const "+action+" = async () => {");
   assert.ok(index>=0);
-  assert.match(maintenancePanel.slice(index,index+170),/if \(recoveryReadOnly\) return/);
+  assert.match(maintenancePanel.slice(index,index+250),/if \(recoveryReadOnly && \(!cloudRecovery \|\| cloudRevision===null\)\) return/);
 }
 assert.match(maintenancePanel,/readOnly=\{recoveryReadOnly\}/);
 console.log("PASS recovery identity independent of quota and original owner System Setup without unverified maintenance writes");
@@ -323,3 +323,17 @@ assert.match(quotaReauth,/ownerQuotaLoginRef\.current=true/);
 assert.doesNotMatch(quotaReauth,/clearCurrentUserStorage\(|revokeAllStoredUserSessions\(|clearLocalSession\(|handleLogout\(/);
 assert.match(recoveryUi,/onReauthenticate=\{\(\) => beginQuotaReauthentication\(currentUser\?\.username\)\}/);
 console.log("PASS all-role automatic central resume, valid existing session required, preserve evaluation workspace, non-destructive password reauthentication");
+
+// Recovery writes require an independently verified owner and compare-and-set cloud revision.
+assert.match(maintenancePanel,/const cloudRecovery=recoveryReadOnly && currentUserUsername==="songpon"/);
+for(const command of ["start","cancel","restore"])assert.ok(maintenancePanel.includes('writeCloudMaintenanceState("'+command+'",cloudRevision!'));
+const cloudApi=readFileSync(new URL("../api/sparks-auth.js",import.meta.url),"utf8");
+const cloudPost=cloudApi.slice(cloudApi.indexOf('if (body.action === "qa-maintenance-state")'),cloudApi.indexOf('if (body.action === "maintenance-compensation")'));
+assert.match(cloudPost,/await getSparksRequestActor\(\)/);
+assert.match(cloudPost,/actor.username!=="songpon"\|\|actor.role!=="Quality Assurance"\|\|actor.status!=="Active"/);
+assert.match(cloudPost,/origin!=="https:\/\/"\+host/);
+assert.match(cloudPost,/Number.isSafeInteger\(body.revision\)/);
+const cloudRuntime=readFileSync(new URL("../src/MaintenanceRuntime.tsx",import.meta.url),"utf8");
+assert.match(cloudRuntime,/isCloudMaintenanceState\(stored\)/);
+assert.match(recoveryUi,/maintenanceBlocked = Boolean\(currentUser\) && maintenanceState.enabled && !verifiedOwnerRecovery/);
+console.log("PASS independent owner Maintenance control with current identity and cloud revision; all roles honor the maintenance window");
