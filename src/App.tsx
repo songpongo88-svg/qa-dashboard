@@ -7428,7 +7428,7 @@ export default function App() {
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
           setRecoveryVerificationPaused(false);
-          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · กำลังตรวจสอบ Session และสิทธิ์เดิม");}
+          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
       }catch{/* Temporary failure cannot revoke the existing server cookie. */}
@@ -7467,6 +7467,8 @@ export default function App() {
   // Preserve the user's draft and existing central session during the transition.
   const resumeCentralWorkspace = async (manual = false) => {
     if (!offlineQa || !recoveryCentralReady || recoveryVerificationPaused || recoveryResumeInFlightRef.current) return;
+    // The evaluation workspace may contain unsaved edits; do not unmount it automatically.
+    if (!manual && (activeTab === "create-evaluation" || openWorkspaceTabs.includes("create-evaluation"))) return;
     const actorKey = recoveryResumeActorRef.current;
     if (!actorKey || (!manual && Date.now() - recoveryResumeAttemptRef.current < 300_000)) return;
     recoveryResumeAttemptRef.current = Date.now();
@@ -7508,7 +7510,7 @@ export default function App() {
     tick();
     const interval=window.setInterval(tick,60_000);
     return()=>window.clearInterval(interval);
-  },[offlineQa,recoveryCentralReady,recoveryVerificationPaused,currentUser?.username,currentUser?.loginAt]);
+  },[offlineQa,recoveryCentralReady,recoveryVerificationPaused,currentUser?.username,currentUser?.loginAt,activeTab,openWorkspaceTabs]);
 
   // Let a user in the quota screen authenticate with their existing QA password,
   // without revoking their central session or deleting drafts/cache.
@@ -8724,7 +8726,7 @@ export default function App() {
           </div>
         </div>
         {!offlineQa && individualPermissionQuota && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Firestore quota · ใช้สิทธิ์ล่าสุดของ Session นี้ · ข้อมูลกลางบางรายการอาจยังไม่พร้อม <button type="button" disabled={individualPermissionRefreshing} onClick={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }} className="ml-3 rounded border border-amber-300 px-2 py-1">ตรวจสอบอีกครั้ง</button></div>}
-        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบสิทธิ์ปกติอีกครั้ง"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
+        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนสิทธิ์ปกติ (Save Draft ก่อน)"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
