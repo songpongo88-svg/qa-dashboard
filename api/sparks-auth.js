@@ -26,6 +26,28 @@ async function compensationRpc(action,{key="",startAt=null,plannedEndAt=null,aut
   return payload;
 }
 
+
+// Public notice contains only the global maintenance window; no user data.
+// Writes require both a current verified owner session and database authorization.
+async function dashboardMaintenanceCloud(operation, revision, state){
+  const url=String(process.env.SPARKS_SUPABASE_AUTH_URL||"").replace(/\/$/,"");
+  const key=String(process.env.SPARKS_SUPABASE_PUBLISHABLE_KEY||"");
+  if(!key||!url.startsWith("https://"))throw Object.assign(Error("Maintenance cloud unavailable"),{status:503});
+  const reading=operation==="read";
+  const jwt=reading?"":getVerifiedSparksAccessToken();
+  if(!reading&&!jwt)throw Object.assign(Error("Owner verification required"),{status:403});
+  const response=await fetch(url+(reading?"/rest/v1/qa_dashboard_maintenance_cloud?id=eq.global&select=revision,state":"/rest/v1/rpc/qa_dashboard_maintenance_write_v1"),{
+    method:reading?"GET":"POST",cache:"no-store",signal:AbortSignal.timeout(12000),
+    headers:{apikey:key,...(reading?{}:{Authorization:"Bearer "+jwt,"content-type":"application/json"})},
+    ...(reading?{}:{body:JSON.stringify({p_operation:operation,p_revision:revision,p_state:state||null})})
+  });
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok)throw Object.assign(Error(response.status===409?"Maintenance state changed; refresh and retry":"Maintenance cloud request failed"),{status:response.status===400?400:response.status===401||response.status===403?403:response.status===409?409:503});
+  const result=reading?(Array.isArray(payload)&&payload.length===1?payload[0]:null):payload;
+  if(!result||!Number.isSafeInteger(result.revision)||result.revision<0||!("state" in result))throw Object.assign(Error("Maintenance cloud response invalid"),{status:503});
+  return result;
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, private");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -62,6 +84,7 @@ export default async function handler(req, res) {
         });
         return res.status(200).json(result);
       }
+      if (action === "qa-maintenance-state") return res.status(200).json(await dashboardMaintenanceCloud("read"));
       if (action === "access") return res.status(200).json(await getSparksAccessState());
       if (action === "maintenance-compensation") {
         const incidents=await withSparksRequest(req,res,async()=>{
@@ -89,6 +112,19 @@ export default async function handler(req, res) {
     }
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+      if (body.action === "qa-maintenance-state") {
+        const origin=String(req.headers?.origin||"");
+        const host=String(req.headers?.host||"");
+        if(!origin||!host||origin!=="https://"+host)return res.status(403).json({error:"Same-origin owner request required"});
+        if(!["start","restore","cancel"].includes(body.operation)||!Number.isSafeInteger(body.revision)||body.revision<0)
+          return res.status(400).json({error:"Invalid maintenance operation"});
+        return await withSparksRequest(req,res,async()=>{
+          const actor=await getSparksRequestActor();
+          if(actor.username!=="songpon"||actor.role!=="Quality Assurance"||actor.status!=="Active")
+            return res.status(403).json({error:"Owner only"});
+          return res.status(200).json(await dashboardMaintenanceCloud(body.operation,body.revision,body.state));
+        });
+      }
       if (body.action === "maintenance-compensation") {
         const origin=String(req.headers?.origin||"");
         const host=String(req.headers?.host||"");
