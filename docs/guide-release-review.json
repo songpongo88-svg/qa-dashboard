@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-10T06:11:13.464Z",
-  "reason": "Reviewed separate verified owner emergency maintenance controls, personal cache identity isolation and explicit missing-data state; no changes to original QA role grants.",
+  "reason": "Integrate reviewed session refresh recovery with emergency maintenance and personal cache recovery without reverting either change.",
   "contentChanged": true,
   "reviewedChapters": [
     "system-setup",
@@ -465,7 +465,7 @@
     "scripts/test-qa-sparks-ui.mjs": "899f815ddd9320ab07708ffbb617461ee938a8ae2b1d9b710b99c43ce7342117",
     "scripts/test-qa-typing-gate.mjs": "e87d95162a5396f04d3027a7b44a3c41c281027643496d4e2272beac625b6352",
     "scripts/test-quick-access-excel-groups.mjs": "caef1943eb7d9fb9bbc544f0c6edf1895966316e41001b6a26048be91b28e669",
-    "scripts/test-quick-access-session.mjs": "9553a029bb4fd1c85c066481b714cd0c4314e0932f7edc17130947049239eada",
+    "scripts/test-quick-access-session.mjs": "7c8dad8b73a3efd3f5f337af4b577ecbda64c489534974ce7d3ecdbbe82e7873",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
     "scripts/test-report-team-directory.mjs": "2b362534ef7be70be23b33ddf047f458813edf8dfc43038ae740fe241579fa99",
@@ -559,7 +559,7 @@
     "src/AnnouncementDetail.tsx": "a1d50e3977f13337b86bd4a935d484ceba1f91f7d116e875f62fd177378f2c4c",
     "src/AnnouncementHub.tsx": "5ded6aed48a9d660151cb2a07651ba37d56b94c8c26b083fba1b53437d37d474",
     "src/AnnouncementShieldItem.tsx": "00dad867643cdda564c0767fa596d3fb8d15e4ee7f77597c05c86eff200382d8",
-    "src/App.tsx": "c96cdce54d22d4cbbac3dec7b1577c6211af453bde71fa95d1f53e7fed27c357",
+    "src/App.tsx": "7cf4d4f2e55f657a35771973e03acb73a407491d3913b49266262bdc3e4f71e6",
     "src/AppealActionTimeline.tsx": "1c576ba639acfb7e54092f1dbbcf6996673cf5d063a41456d28b33dbfcd8a10c",
     "src/AppealEvidence.tsx": "7a63d83cf08d3ac9f9890aafe0b5c1a6349ef91a3f5ac2d9ca528baa3246008e",
     "src/AppealInformationCard.tsx": "1a73400a6f4a30b2a2c06a9d0f040bb6a0dd6d69b3b839e3acad32d5824d27a6",
