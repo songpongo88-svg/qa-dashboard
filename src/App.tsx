@@ -7394,7 +7394,7 @@ export default function App() {
 
   useEffect(() => {
     if (!offlineQa) return;
-    let alive=true, checking=false, lastCheckAt=0;
+    let alive=true, checking=false, lastCheckAt=0; let lastQuotaProbeAt=0;
     const check=async()=>{
       if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
       checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
@@ -7408,9 +7408,13 @@ export default function App() {
         const identity=await response.json().catch(()=>null);
         if(!alive||!offlineQaRef.current)return;
         const actor=identity?.actor;
-        if(identity?.ok!==true||actor?.status!=="Active"||String(actor?.username||"").trim().toLowerCase()!==currentUser?.username.trim().toLowerCase()||normalizeRoleName(actor?.role)!==currentUser?.role){handleLogout();setLoginError("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return;}
+        if(identity?.ok!==true||typeof actor?.username!=="string"||typeof actor?.role!=="string"||typeof actor?.status!=="string")return;
+        if(actor.status!=="Active"||actor.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase()||normalizeRoleName(actor.role)!==currentUser?.role){handleLogout();setLoginError("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return;}
         ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
         setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);
+        // Keep the quota probe on its own cooldown; identity remains valid even if it fails.
+        if(Date.now()-lastQuotaProbeAt<5*60_000)return;
+        lastQuotaProbeAt=Date.now();
         const {denied,result}=await (currentUser?.personalRecovery ? verifyPersonalRecovery() : verifyOwnerRecovery());
         if(!alive||!offlineQaRef.current)return;
         // A definite server denial is different from a temporary connection error.
