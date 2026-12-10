@@ -174,7 +174,9 @@ try {
   assert.equal(personal.result.directory,undefined,"personal mode must never receive owner directory");
   assert.equal(directoryReads,1);
   quotaStatus=200;
-  assert.deepEqual((await recover(true,"same-origin","qa-personal-recovery")).result,{ok:true,recovery:false});
+  const healthyPersonal=(await recover(true,"same-origin","qa-personal-recovery")).result;
+  assert.equal(healthyPersonal.recovery,false);
+  assert.equal(healthyPersonal.actor.username,"agent.demo");
   quotaStatus=403;
   assert.equal((await recover(true,"same-origin","qa-personal-recovery")).status,503);
   recoveryIdentity="";quotaStatus=429;
