@@ -258,15 +258,15 @@ const recoveryCheckEnd=recoveryUi.indexOf("const resumeCentralWorkspace",recover
 assert.ok(recoveryCheckStart>=0&&recoveryCheckEnd>recoveryCheckStart);
 const recoveryCheck=recoveryUi.slice(recoveryCheckStart,recoveryCheckEnd);
 assert.match(recoveryCheck,/if\(denied\)\{handleLogout\(\)/);
-assert.match(recoveryCheck,/setRecoveryVerificationPaused\(true\)/);
-assert.match(recoveryCheck,/setRecoveryVerificationPaused\(false\)/);
+assert.match(recoveryCheck,/beginQuotaReauthentication\(name\)/);
+assert.match(recoveryCheck,/const isCurrent=\(\)=>recoveryAutoAttemptRef\.current===request/);
 assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
 assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
 assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
-assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && recoveryRestoreHintIsRecent\(\) && await enterOwnerRecovery\("songpon"\)/);
+assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && recoveryRestoreHintIsRecent\(\) && await enterOwnerRecovery\("songpon",undefined,\(\)=>!cancelled\)/);
 assert.match(recoveryUi,/Date\.now\(\)-last<INACTIVITY_LIMIT_MS/);
 assert.match(recoveryUi,/const clearLocalSession = \(message = ""\) => \{\s*clearRecoveryRestoreHint\(\)/);
-assert.match(recoveryUi,/if \(offlineQa && recoveryVerificationPaused\)/);
+assert.doesNotMatch(recoveryUi,/กำลังตรวจสอบ Session สำรอง|if \(offlineQa && recoveryVerificationPaused\)/);
 console.log("PASS recovery session: no destructive logout on transient expiry, foreground verification, independently verified reload hint and normal inactivity policy");
 
 // Evidence services are independent of Firestore; central submission stays blocked.
@@ -342,13 +342,15 @@ console.log("PASS emergency owner controls and stable-username cache fallback");
 
 // Regression: refresh prefers a real central session and a paused recovery always offers a non-destructive sign-in.
 assert.match(recoveryUi,/const hasCentralCandidate = Boolean\(storedUser\?\.sessionId && storedUser\.sessionPolicyVersion === SESSION_POLICY_VERSION\)/);
-assert.match(recoveryUi,/if \(!hasCentralCandidate && personalCandidate && await enterPersonalRecovery\(personalCandidate\)\)/);
+assert.match(recoveryUi,/if \(!hasCentralCandidate && personalCandidate && await enterPersonalRecovery\(personalCandidate,undefined,\(\)=>!cancelled\)\)/);
 assert.match(recoveryCheck,/signal:AbortSignal\.timeout\(55_000\)/);
-assert.match(recoveryCheck,/setRecoveryVerificationError\(/);
-const pausedRecoveryScreen=recoveryUi.slice(recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)"),recoveryUi.indexOf("if (individualPermissionError) {",recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)")));
-assert.match(pausedRecoveryScreen,/onClick=\{\(\)=>beginQuotaReauthentication\(currentUser\.username\)\}/);
-assert.match(pausedRecoveryScreen,/recoveryVerificationError/);
-console.log("PASS refresh uses central session first; bounded recovery verification and non-destructive reauthentication even while busy");
+assert.match(recoveryCheck,/enterOwnerRecovery\(name,undefined,isCurrent\)/);
+assert.match(recoveryCheck,/enterPersonalRecovery\(name,undefined,isCurrent\)/);
+assert.doesNotMatch(recoveryUi,/กำลังตรวจสอบ Session สำรอง/);
+assert.match(recoveryUi,/if \(!currentUser\) \{\s*return \(\s*<>\s*<ForgotPasswordModal/);
+assert.match(recoveryUi,/\+\+recoveryAutoAttemptRef\.current;\s*setPassword\(value\)/);
+assert.match(recoveryUi,/if \(!isCurrent\(\)\) return false/);
+console.log("PASS no recovery interstitial; expired verification uses original login and one guarded server-cookie recovery; manual input cancels stale recovery");
 
 // Exercise real state transitions without writing any production data.
 const {nextMaintenanceBackupState}=await import("../api/sparks-auth.js");
