@@ -159,3 +159,13 @@ assert.match(app,/if \(individualPermissionError\) \{/);
 const roleStore = readFileSync(new URL("../src/userRoleStore.ts",import.meta.url),"utf8");
 assert.equal((roleStore.match(/if \(options.requireFresh\) throw error/g)||[]).length,2);
 console.log("PASS quota recovery: distinct 429, no default authorization on error, limited shell, rate-limited retries, fresh central role checks");
+
+// Retain verified in-memory permissions only for the exact active session on quota.
+assert.match(load,/individual\.quota && retainVerifiedAccess\(\)/);
+assert.match(load,/quota && retainVerifiedAccess\(\)/);
+assert.match(load,/verified\.identity !== identity/);
+assert.match(load,/Date\.now\(\) - verified\.verifiedAt >= INACTIVITY_LIMIT_MS/);
+assert.match(load,/individual\.snapshot\.status === "Active"/);
+assert.match(app,/if \(verifiedAccessRef\.current\?\.identity !== permissionActorRef\.current\) verifiedAccessRef\.current = null/);
+assert.match(app,/if \(Date\.now\(\) - lastCheck < 60_000 \|\| firestoreReadWaitMs\(\) > 0\) return/);
+console.log("PASS retained access remains session-scoped, quota-only and time-bounded");
