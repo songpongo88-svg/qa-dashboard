@@ -1,7 +1,7 @@
 import CaseHistoryDrawer from "./CaseHistoryDrawer";
 import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
-import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
+import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, saveDashboardRecoverySnapshot, readPersonalDashboardRecovery } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold } from "./evaluationActivity";
 import { assertEvaluationCaseVisible, assertEvaluationScopeComplete } from "./evaluationEditingStore";
@@ -6660,7 +6660,9 @@ export default function DashboardMockup({
       try {
         // Large complete snapshots live only in IndexedDB. Web Storage may
         // still contain a smaller, older copy: check both before reusing it.
-        const persisted = await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
+        const persisted = currentUser?.personalRecovery
+          ? await readPersonalDashboardRecovery<CaseItem,StoredEvaluation>(String(currentUser.username||""))
+          : await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
         if (cancelled) return;
         if (persisted && (!cached || persisted.cachedAt > cached.cachedAt ||
           (persisted.cachedAt === cached.cachedAt && persisted.cases.length > cached.cases.length))) {
