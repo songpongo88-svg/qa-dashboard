@@ -176,7 +176,59 @@ export function readCachedMaintenanceReasonTemplates(): MaintenanceReasonTemplat
   return safeReadLocal(TEMPLATE_CACHE_KEY, DEFAULT_MAINTENANCE_REASONS);
 }
 
+
+// Supabase control is independent of the Firestore quota and is empty until
+// the owner explicitly starts/restores/cancels a window.
+export type CloudMaintenanceSnapshot={revision:number;state:MaintenanceControlState|null;previous?:MaintenanceControlState|null};
+let cloudRead:Promise<CloudMaintenanceSnapshot>|null=null;
+let lastCloud:CloudMaintenanceSnapshot|null=null;
+let cloudReadAt=0;
+export async function fetchCloudMaintenanceState(force=false):Promise<CloudMaintenanceSnapshot>{
+  if(!force && lastCloud && Date.now()-cloudReadAt<15_000)return lastCloud;
+  if(cloudRead)return cloudRead;
+  cloudRead=(async()=>{
+    const response=await fetch("/api/sparks-auth?action=qa-maintenance-state",{cache:"no-store",signal:AbortSignal.timeout(15000)});
+    const value=await response.json();
+    if(!response.ok || !Number.isSafeInteger(value?.revision) || !("state" in value))throw Error("Maintenance cloud unavailable");
+    const next:CloudMaintenanceSnapshot={revision:value.revision,state:value.state?normalizeState(value.state):null};
+    if(!lastCloud || next.revision>=lastCloud.revision)lastCloud=next;
+    cloudReadAt=Date.now();
+    return lastCloud;
+  })().finally(()=>{cloudRead=null;});
+  return cloudRead;
+}
+export async function writeCloudMaintenanceState(operation:"start"|"restore"|"cancel",revision:number,state?:MaintenanceControlState):Promise<CloudMaintenanceSnapshot>{
+  const response=await fetch("/api/sparks-auth",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"qa-maintenance-state",operation,revision,state}),signal:AbortSignal.timeout(20000)});
+  const value=await response.json().catch(()=>null);
+  if(!response.ok||!value?.state||!Number.isSafeInteger(value.revision))throw Error(response.status===409?"สถานะ Maintenance เปลี่ยนแล้ว กรุณาเปิดหน้าใหม่และตรวจสอบ":response.status===403?"กรุณายืนยันตัวตน Owner ก่อนดำเนินการ":"บันทึก Maintenance ผ่าน Cloud ไม่สำเร็จ");
+  const next={revision:value.revision,state:normalizeState(value.state),previous:value.previous?normalizeState(value.previous):null};
+  lastCloud=next;cloudReadAt=Date.now();
+  window.dispatchEvent(new CustomEvent("qa-maintenance-cloud-changed"));
+  return next;
+}
+export function preferMaintenanceCloud(firebase:MaintenanceControlState,cloud:CloudMaintenanceSnapshot|null):MaintenanceControlState{
+  if(!cloud?.state)return firebase;
+  const cloudTime=Date.parse(cloud.state.updatedAt);
+  const firebaseTime=Date.parse(firebase.updatedAt);
+  return Number.isFinite(firebaseTime)&&firebaseTime>cloudTime?firebase:cloud.state;
+}
+export function isCloudMaintenanceState(state:MaintenanceControlState):boolean{
+  return Boolean(lastCloud?.state && state.updatedAt===lastCloud.state.updatedAt);
+}
+
 export async function fetchMaintenanceControlState() {
+  const cloud=await fetchCloudMaintenanceState().catch(()=>lastCloud);
+  if(cloud?.state){
+    // The independent notice remains authoritative if Firebase cannot be read.
+    // A more recent verified Firebase update retains normal admin behavior.
+    try{
+      const firebase=await sharedFirestoreRead("maintenance:global",60_000,async()=>{
+        const snapshot=await getDoc(doc(firebaseDb,SYSTEM_SETTINGS_COLLECTION,GLOBAL_MAINTENANCE_DOCUMENT));
+        return snapshot.exists()&&!snapshot.metadata.fromCache?normalizeState(snapshot.data()):DEFAULT_MAINTENANCE_CONTROL_STATE;
+      });
+      return maintenanceStateAt(preferMaintenanceCloud(firebase,cloud));
+    }catch{return maintenanceStateAt(cloud.state);}
+  }
   try {
     return await sharedFirestoreRead("maintenance:global", 60_000, async () => {
       const snapshot = await getDoc(doc(firebaseDb, SYSTEM_SETTINGS_COLLECTION, GLOBAL_MAINTENANCE_DOCUMENT));
@@ -198,16 +250,37 @@ export function subscribeMaintenanceControlState(
   onChange: (state: MaintenanceControlState) => void,
   onError?: (error: unknown) => void
 ) {
-  return onSnapshot(doc(firebaseDb, SYSTEM_SETTINGS_COLLECTION, GLOBAL_MAINTENANCE_DOCUMENT), snapshot => {
-    const state = snapshot.exists() ? normalizeState(snapshot.data()) : DEFAULT_MAINTENANCE_CONTROL_STATE;
-    safeWriteLocal(STATE_CACHE_KEY, state);
-    invalidateFirestoreReads("maintenance:global");
-    onChange(state);
-  }, error => {
-    noteFirestoreReadError(error);
-    onChange(safeReadLocal(STATE_CACHE_KEY, DEFAULT_MAINTENANCE_CONTROL_STATE));
-    onError?.(error);
-  });
+  let disposed=false;
+  let firebase=readCachedMaintenanceControlState();
+  let verifiedFirebase:MaintenanceControlState|null=null;
+  let cloud=lastCloud;
+  let stopFirebase:(()=>void)|undefined;
+  let retryAt=0;
+  const publish=()=>{if(!disposed)onChange(preferMaintenanceCloud(cloud?.state?(verifiedFirebase||DEFAULT_MAINTENANCE_CONTROL_STATE):firebase,cloud));};
+  const refreshCloud=async(force=false)=>{
+    if(disposed)return;
+    try{cloud=await fetchCloudMaintenanceState(force);publish();}catch{/* Keep the last verified notice. */}
+  };
+  const connect=()=>{
+    if(disposed||Date.now()<retryAt)return;
+    stopFirebase?.();
+    stopFirebase=onSnapshot(doc(firebaseDb,SYSTEM_SETTINGS_COLLECTION,GLOBAL_MAINTENANCE_DOCUMENT),snapshot=>{
+      firebase=snapshot.exists()?normalizeState(snapshot.data()):DEFAULT_MAINTENANCE_CONTROL_STATE;
+      if(!snapshot.metadata.fromCache)verifiedFirebase=firebase;
+      safeWriteLocal(STATE_CACHE_KEY,firebase);invalidateFirestoreReads("maintenance:global");publish();
+    },error=>{
+      retryAt=Date.now()+300_000;
+      noteFirestoreReadError(error);publish();onError?.(error);
+    });
+  };
+  const tick=()=>{if(document.visibilityState==="visible"&&navigator.onLine!==false){void refreshCloud();if(retryAt&&Date.now()>=retryAt){retryAt=0;connect();}}};
+  const changed=()=>void refreshCloud(true);
+  connect();void refreshCloud();
+  const interval=window.setInterval(tick,30_000);
+  window.addEventListener("focus",tick);window.addEventListener("online",tick);
+  window.addEventListener("qa-maintenance-cloud-changed",changed);
+  document.addEventListener("visibilitychange",tick);
+  return()=>{disposed=true;stopFirebase?.();window.clearInterval(interval);window.removeEventListener("focus",tick);window.removeEventListener("online",tick);window.removeEventListener("qa-maintenance-cloud-changed",changed);document.removeEventListener("visibilitychange",tick);};
 }
 
 export function maintenanceStateAt(state: MaintenanceControlState, now = Date.now()): MaintenanceControlState {
