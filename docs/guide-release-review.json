@@ -1,11 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-10T06:45:36.261Z",
-  "reason": "Remove the full-screen backup-session interstitial, preserve the verified lease, and use normal login with one guarded server-cookie retry after expiry; suppress the passive recovery banner.",
-  "contentChanged": true,
+  "reviewedAt": "2026-12-10T08:10:00Z",
+  "reason": "Preserve original appeal events in the QA review list when the evaluation-source lookup is unavailable; show same-account saved history with an explicit unverified state and keep all review mutations server-verified.",
+  "contentChanged": false,
   "reviewedChapters": [
-    "system-setup",
-    "getting-started"
+    "appeals"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -565,7 +564,7 @@
     "src/AppealIssueTags.tsx": "62fa947120cc314ebf3b8153a2fada6ad07aac32fc74a7ebb7fdc432e8a8c4a5",
     "src/AppealMockup.tsx": "51c18c49309053e817d3799ba65ca1d1f9eb81424b70c3b4b7d67d1021364899",
     "src/AppealOverrideMockup.tsx": "e7cd300596eb1818bbf4a25a336ec2eb157d3edea1418ed57a4211f427c30ad9",
-    "src/AppealRequestsMockup.tsx": "6a0857c93843a33866b2f616668a494b31193892fb210c81a89afa4c7aaa29be",
+    "src/AppealRequestsMockup.tsx": "e2cd16a384f858853e015071a4eac606af85aa622365031f7cc89d5151834f6d",
     "src/AppealReviewDialog.tsx": "2c1d310dee8a226cc08b93d5803430283156921090efff6d8d5efe029fad55bf",
     "src/AppealScoreHoldNotice.tsx": "ba361b42cd1b2eb0f2433a80971ecafb7075f8675036f145daf1a27f2d7047e1",
     "src/AppealWorkflowNotice.tsx": "75271a29ec8207943e1fb4bb714137328efe092455ade632acb1ea0a4f655855",
@@ -692,7 +691,7 @@
     "src/appealDiscussionTasks.ts": "8aaaa0c84e950fcaa76d81300e015125d0ddfd04153d2361911164b043370d89",
     "src/appealEvidenceNaming.ts": "f1df5fd693446869bbc55978119c61c946d6d63847973b9cc86d8a195d861177",
     "src/appealReview.ts": "75f7add042ee34d0da4b9e8adef5d15f039ab1fe316dca2d80d1e6adebc5e147",
-    "src/appealStore.ts": "bfd0b3925c185f9d19c56a1be5928523eb3bede037e958217813a40adebfa1ff",
+    "src/appealStore.ts": "0b942a6668e307a41f012e9f9db953d03dcff0669258e9b24590bf7adb32609e",
     "src/appealSummaryPdf.ts": "281b526f2c3e2aad3de6d582ba219bd03419a25fb361fac204f36cb06a3f1d16",
     "src/appealWorkflow.ts": "6dabf7e718303138bee1ec087ef8912964dc4ed532e2bd2383bef9c9f02baa9f",
     "src/audioRecordingNames.d.ts": "441f5ce589e03de019e64ff2b6a275f758ebbb0dad5e2caf08ebf33c17ccbbd3",
