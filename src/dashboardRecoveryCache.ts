@@ -113,3 +113,39 @@ export function saveDashboardRecoverySnapshot<C, N>(accountScope: string, data: 
     // Storage is optional (e.g., private browsing or quota reached).
   }
 }
+
+
+// A verified personal recovery account may have a different team key than its
+// previous normal session. Read only its own username's prior snapshots, and
+// discard every case that does not carry the exact stable target username.
+export async function readPersonalDashboardRecovery<C extends {targetUsername?:string},N extends {targetUsername?:string}>(username:string):Promise<DashboardRecoverySnapshot<C,N>|null> {
+  const user=username.trim().toLowerCase();
+  if(!user||typeof window==="undefined")return null;
+  const prefix=PREFIX+encodeURIComponent(user+"|");
+  const owns=(item:{targetUsername?:string})=>String(item.targetUsername||"").trim().toLowerCase()===user;
+  let latest:DashboardRecoverySnapshot<C,N>|null=null;
+  const accept=(value:unknown)=>{
+    if(!validSnapshot<C,N>(value,VIEW_MAX_AGE_MS))return;
+    const cases=value.cases.filter(owns), noCaseEvaluations=value.noCaseEvaluations.filter(owns);
+    if(!cases.length&&!noCaseEvaluations.length)return;
+    latest=preferRecoverySnapshot({...value,cases,noCaseEvaluations,appealMergeCount:cases.filter(item=>(item as C & {hasAppealHistory?:boolean}).hasAppealHistory).length},latest);
+  };
+  for(const name of ["sessionStorage","localStorage"] as const)try{
+    const storage=window[name];
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i);
+      if(key?.startsWith(prefix))try{accept(JSON.parse(storage.getItem(key)||"null"));}catch{}
+    }
+  }catch{}
+  const db=await recoveryDb();
+  if(!db)return latest;
+  try{
+    await new Promise<void>(resolve=>{
+      const tx=db.transaction("snapshots","readonly");
+      const req=tx.objectStore("snapshots").openCursor(IDBKeyRange.bound(prefix,prefix+"\uffff"));
+      req.onsuccess=()=>{const cursor=req.result;if(cursor){accept(cursor.value);cursor.continue();}else resolve();};
+      req.onerror=()=>resolve();tx.onabort=()=>resolve();
+    });
+  }catch{}finally{db.close();}
+  return latest;
+}
