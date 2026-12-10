@@ -4067,7 +4067,7 @@ function CaseDetailContent({
 
   const appealOverrideAllowed = isLateAppealOpen(appealOverrideExpiresAt,appealClockNowV32);
   const isOwnAppealCase = isCurrentUserCaseOwner(currentUser, caseItem.agent);
-  const isAppealObserverRoleV32 = isQualityAssuranceRole(currentUser?.role) && !isOwnAppealCase;
+  const isAppealObserverRoleV32 = (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) && !isOwnAppealCase;
   const isAppealWindowOpenLive = !!appealDeadline && appealClockNowV32 <= appealDeadline.getTime();
   const appealCountdownV32 = formatAppealCountdownV32(appealDeadline, appealClockNowV32);
   const additionalExpiryTime = Date.parse(appealAdditionalRound?.expiresAt || "");
@@ -5137,7 +5137,7 @@ function CaseDetailContent({
                 /> : null}
                 {String(caseItem.caseImageUrl || "").trim() ? <CaseHeaderAction label="Preview Image" tooltip={evidencePreviewBusy ? "กำลังเตรียมภาพหลักฐาน…" : "ดูภาพหลักฐานพร้อมลายน้ำ"} icon="image" tone="sky" disabled={evidencePreviewBusy} onClick={() => void openStandardEvidencePreview()} /> : null}
                 {availablePdfUrls.filter(item => !String(item.label || "").toLowerCase().includes("original pdf")).map(item => <CaseHeaderAction key={item.label} label={item.label} tooltip={`เปิด ${item.label}`} icon="pdf" tone="amber" onClick={() => setPreviewAsset({ type: "pdf", url: item.url, title: item.label, downloadUrl: item.url })} />)}
-                {isQualityAssuranceRole(currentUser?.role) ? <button type="button" className="inline-flex h-9 items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-bold text-violet-800" onClick={() => setHistoryOpen(true)}>Case History</button> : null}
+                {(!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? <button type="button" className="inline-flex h-9 items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-bold text-violet-800" onClick={() => setHistoryOpen(true)}>Case History</button> : null}
                 <CaseHeaderAction label="Close Tab" tooltip="ปิดแท็บ Case Detail" icon="close" onClick={onClose} />
               </div>
             </div>
@@ -5157,7 +5157,7 @@ function CaseDetailContent({
           </div>
         </div>
 
-        {historyOpen && isQualityAssuranceRole(currentUser?.role) ? <CaseHistoryDrawer key={caseItem.caseId + ":" + (caseItem.audioEvaluationId || "")} caseItem={caseItem} onClose={() => setHistoryOpen(false)} /> : null}
+        {historyOpen && (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? <CaseHistoryDrawer key={caseItem.caseId + ":" + (caseItem.audioEvaluationId || "")} caseItem={caseItem} onClose={() => setHistoryOpen(false)} /> : null}
         <div className={embedded ? "space-y-3 p-3 lg:p-4" : "flex-1 overflow-y-auto space-y-3 p-3 lg:p-4"}>
           {!appealRequestExists && !isAppealWindowOpenLive && appealOverrideExpiresAt ? (
             <section data-late-appeal-access="true" role="status" className="mx-auto flex w-full max-w-[1460px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -6235,13 +6235,22 @@ export default function DashboardMockup({
     String(currentUser?.role || "").trim().toLowerCase(),
     String(currentUser?.teamName || currentUser?.team || "").trim().toLowerCase(),
   ].join("|");
+  // Personal recovery has no verified team/role overrides. Match stable target
+  // usernames only, never infer an entitlement from a name or browser role.
+  const ownRecoveryResult = <T extends {cases: CaseItem[];noCaseEvaluations: StoredEvaluation[];appealMergeCount:number}>(result:T):T => {
+    if (!currentUser?.personalRecovery) return result;
+    const username = String(currentUser.username || "").trim().toLowerCase();
+    const owns = (item:{targetUsername?:string}) => Boolean(username) && String(item.targetUsername || "").trim().toLowerCase() === username;
+    const cases = result.cases.filter(owns);
+    return {...result,cases,noCaseEvaluations:result.noCaseEvaluations.filter(owns),appealMergeCount:cases.filter(item=>item.hasAppealHistory).length};
+  };
   const [initialDashboardCache] = useState<DashboardWorkbookCacheV155 | null>(() => {
-    if (dashboardWorkbookCacheV155?.accountScope === dashboardAccountScope) return dashboardWorkbookCacheV155;
+    if (dashboardWorkbookCacheV155?.accountScope === dashboardAccountScope) return ownRecoveryResult(dashboardWorkbookCacheV155);
     if (!String(currentUser?.username || "").trim()) return null;
     const saved = readDashboardRecoverySnapshot<CaseItem, StoredEvaluation>(dashboardAccountScope);
     if (!saved) return null;
     // JSON restores timestamps as strings. The case date filters require Date objects.
-    return {
+    return ownRecoveryResult({
       accountScope: dashboardAccountScope,
       cacheKey: String(dataRefreshKey ?? "default"),
       cachedAt: saved.cachedAt,
@@ -6251,7 +6260,7 @@ export default function DashboardMockup({
       })),
       noCaseEvaluations: saved.noCaseEvaluations,
       appealMergeCount: saved.appealMergeCount,
-    };
+    });
   });
   const initialDashboardCacheKey = useRef(String(dataRefreshKey ?? "default"));
   const [sourceCases, setAllCases] = useState<CaseItem[]>(() => initialDashboardCache?.cases || []);
@@ -6343,12 +6352,12 @@ export default function DashboardMockup({
   }, []);
   // bulk-case-pdf-permission-v1
   const [bulkCasePdfPermissionEnabled, setBulkCasePdfPermissionEnabled] = useState(() =>
-    isQualityAssuranceRole(currentUser?.role)
+    (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role))
   );
 
   useEffect(() => {
     let active = true;
-    const fallback = !recoveryOnly && isQualityAssuranceRole(currentUser?.role);
+    const fallback = !recoveryOnly && (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role));
     setBulkCasePdfPermissionEnabled(fallback);
     if (recoveryOnly) return;
     const roleKey = String(currentUser?.role || "")
@@ -6664,7 +6673,7 @@ export default function DashboardMockup({
         if (recoveryOnly) {
           // Independent owner verification is required before this component mounts.
           // Never refresh live case data or promote a stale snapshot to live data.
-          const recovered = cached || await loadCanonicalReportData({cachedEvaluations: isQualityAssuranceRole(currentUser?.role) ? readCachedEvaluationsForDisplay() : []});
+          const recovered = ownRecoveryResult(cached || (currentUser?.personalRecovery ? {cases:[],noCaseEvaluations:[],appealMergeCount:0} : await loadCanonicalReportData({cachedEvaluations: (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? readCachedEvaluationsForDisplay() : []})));
           if (cancelled) return;
           const cases = recovered.cases.map(item => ({...item, auditDateObj:item.auditDateObj ? new Date(String(item.auditDateObj)) : null}));
           setAllCases(cases);
@@ -6672,7 +6681,7 @@ export default function DashboardMockup({
           setAppealMergeCount(recovered.appealMergeCount);
           if (cached) setLastLoadedAt(cached.cachedAt);
           setReadOnlyRecovery(true);
-          setLoadError(cached ? "Emergency access · ข้อมูลสำรองล่าสุดของบัญชีนี้ (ดูอย่างเดียว)" : "Emergency access · ข้อมูลจากไฟล์อ้างอิงในระบบเท่านั้น ไม่ใช่ข้อมูล Firebase ล่าสุด");
+          setLoadError(currentUser?.personalRecovery ? (cases.length ? "ข้อมูลสำรองล่าสุดของคุณ · ดูอย่างเดียว" : "ยังไม่มีข้อมูลสำรองที่ยืนยันว่าเป็นของบัญชีนี้ในเครื่อง") : cached ? "Emergency access · ข้อมูลสำรองล่าสุดของบัญชีนี้ (ดูอย่างเดียว)" : "Emergency access · ข้อมูลจากไฟล์อ้างอิงในระบบเท่านั้น ไม่ใช่ข้อมูล Firebase ล่าสุด");
           if (cases.length && !cases.some(item => item.monthKey === selectedMonthKey)) {
             const latestMonth=cases.map(item=>item.monthKey).filter(Boolean).sort().at(-1);
             if(latestMonth){setSelectedMonthKey(latestMonth);setSelectedYear(latestMonth.slice(0,4));onSelectedMonthKeyChange?.(latestMonth);}
@@ -6744,7 +6753,7 @@ export default function DashboardMockup({
           try {
             const saved = cached || await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
             const recovered = saved || await loadCanonicalReportData({cachedEvaluations:
-              isQualityAssuranceRole(currentUser?.role) ? readCachedEvaluationsForDisplay() : []});
+              (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? readCachedEvaluationsForDisplay() : []});
             if (cancelled) return;
             const cases = recovered.cases.map(item=>({...item,
               auditDateObj:item.auditDateObj?new Date(String(item.auditDateObj)):null}));
@@ -7521,7 +7530,7 @@ export default function DashboardMockup({
   const handleGenerateMyCasePdf = async () => handleGenerateCasePdf("my");
 
   const qaCanBrowseMonthlyKpiAgents =
-    isQualityAssuranceRole(currentUser?.role) &&
+    (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) &&
     overviewCanSelectAgents;
   const qaMonthlyKpiAgentOptions = useMemo(
     () => isMonthlyView && qaCanBrowseMonthlyKpiAgents
@@ -8119,7 +8128,7 @@ export default function DashboardMockup({
             พักการอ่านข้อมูลเพื่อประหยัดโควต้า · ลองใหม่ได้ในอีกประมาณ {Math.max(1,Math.ceil(quotaReadWaitMs/60_000))} นาที
           </span>
         ) : null}
-        {isQualityAssuranceRole(currentUser?.role) ? (
+        {(!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? (
           <button type="button" onClick={() => { setReadDiagnosticsOpen(value => !value); setReadDiagnostics(getFirestoreReadDiagnostics()); }}
             className="rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700">ตรวจ Reads</button>
         ) : null}
@@ -8128,7 +8137,7 @@ export default function DashboardMockup({
           onClick={() => { loadRetriesRef.current.count = 0; if (onRefreshData) onRefreshData(); else setLoadRetryNonce((value) => value + 1); }}
           className="rounded-lg border border-sky-200 px-3 py-1.5 font-bold text-sky-700 disabled:opacity-50">อัปเดตข้อมูล</button>
       </div>
-      {readDiagnosticsOpen && isQualityAssuranceRole(currentUser?.role) ? (
+      {readDiagnosticsOpen && (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? (
         <div data-firestore-read-diagnostics="true" className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <strong>ตรวจ Reads เฉพาะแท็บนี้</strong>
@@ -9481,7 +9490,7 @@ export default function DashboardMockup({
                                 </div>
                               ) : null}
                               <div className="mt-4 grid gap-2">
-                                {isQualityAssuranceRole(currentUser?.role) ? (
+                                {(!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? (
                                   <button
                                     type="button"
                                     onClick={() => onOpenEvaluationEdit?.(activeSelectedCase.caseId, activeSelectedCase.agent)}
