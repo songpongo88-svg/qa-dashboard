@@ -26,6 +26,19 @@ async function compensationRpc(action,{key="",startAt=null,plannedEndAt=null,aut
   return payload;
 }
 
+// Independent QA Dashboard emergency gate. The table has owner-only UPDATE RLS.
+async function emergencyMaintenanceRpc(jwt="", patch=null, expected=null) {
+  const url=String(process.env.SPARKS_SUPABASE_AUTH_URL||"").replace(/\/$/,"");
+  const key=String(process.env.SPARKS_SUPABASE_PUBLISHABLE_KEY||"");
+  if(!url.startsWith("https://")||!key)throw Object.assign(Error("Emergency maintenance unavailable"),{status:503});
+  const path="/rest/v1/qa_dashboard_emergency_maintenance?id=eq.global&select=enabled,message,updated_at,ends_at"+(expected?"&updated_at=eq."+encodeURIComponent(expected):"");
+  const response=await fetch(url+path,{method:patch?"PATCH":"GET",cache:"no-store",signal:AbortSignal.timeout(10000),headers:{apikey:key,...(jwt?{Authorization:"Bearer "+jwt}:{}),...(patch?{"content-type":"application/json",Prefer:"return=representation"}:{})},...(patch?{body:JSON.stringify(patch)}:{})});
+  const rows=await response.json().catch(()=>null);
+  if(!response.ok)throw Object.assign(Error("Emergency maintenance request failed"),{status:response.status===403?403:503});
+  if(!Array.isArray(rows)||rows.length!==1)throw Object.assign(Error("Maintenance state changed; refresh before retrying"),{status:409});
+  return rows[0];
+}
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, private");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -36,6 +49,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") {
       const action = String(req.query?.action || "");
+      if (action === "qa-emergency-maintenance") return res.status(200).json(await emergencyMaintenanceRpc());
       if (action === "qa-personal-recovery") {
         // Independent verified identity, not a substitute for QA role overrides.
         // Only the account's own already-cached results are available in this mode.
@@ -89,6 +103,20 @@ export default async function handler(req, res) {
     }
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+      if(body.action==="qa-emergency-maintenance"){
+        const origin=String(req.headers?.origin||"");
+        if(!origin||origin!=="https://"+String(req.headers?.host||""))return res.status(403).json({error:"Same-origin owner request required"});
+        if(typeof body.enabled!=="boolean"||typeof body.expected!=="string"||!Number.isFinite(Date.parse(body.expected)))return res.status(400).json({error:"Invalid maintenance state"});
+        return withSparksRequest(req,res,async()=>{
+          const actor=await getSparksRequestActor();
+          if(actor.username!=="songpon"||actor.role!=="Quality Assurance"||actor.status!=="Active")return res.status(403).json({error:"Owner only"});
+          const now=Date.now();
+          const message=String(body.message||"").trim().slice(0,500);
+          if(body.enabled&&!message)return res.status(400).json({error:"Maintenance message required"});
+          const updated=await emergencyMaintenanceRpc(getVerifiedSparksAccessToken(),{enabled:body.enabled,message:body.enabled?message:"",updated_at:new Date(now).toISOString(),ends_at:body.enabled?new Date(now+24*60*60_000).toISOString():null},body.expected);
+          return res.status(200).json(updated);
+        });
+      }
       if (body.action === "maintenance-compensation") {
         const origin=String(req.headers?.origin||"");
         const host=String(req.headers?.host||"");
