@@ -323,3 +323,16 @@ assert.match(quotaReauth,/ownerQuotaLoginRef\.current=true/);
 assert.doesNotMatch(quotaReauth,/clearCurrentUserStorage\(|revokeAllStoredUserSessions\(|clearLocalSession\(|handleLogout\(/);
 assert.match(recoveryUi,/onReauthenticate=\{\(\) => beginQuotaReauthentication\(currentUser\?\.username\)\}/);
 console.log("PASS all-role automatic central resume, valid existing session required, preserve evaluation workspace, non-destructive password reauthentication");
+
+
+// Emergency maintenance is independent of Firestore, but never a bypass of owner identity.
+const emergencyApi=readFileSync(new URL("../api/sparks-auth.js",import.meta.url),"utf8");
+assert.match(emergencyApi,/body\.action==="qa-emergency-maintenance"/);
+assert.match(emergencyApi,/actor\.username!=="songpon"\|\|actor\.role!=="Quality Assurance"\|\|actor\.status!=="Active"/);
+assert.match(emergencyApi,/emergencyMaintenanceRpc\(getVerifiedSparksAccessToken\(\)/);
+assert.match(emergencyApi,/ends_at:body\.enabled\?new Date\(now\+24\*60\*60_000\)/);
+assert.match(recoveryUi,/maintenanceBlocked = Boolean\(currentUser\) && \(emergencyActive/);
+assert.match(recoveryUi,/Start Emergency Maintenance \(24h\)/);
+assert.match(recoveryDashboard,/readPersonalDashboardRecovery<CaseItem,StoredEvaluation>/);
+assert.match(recoveryDashboard,/readCachedEvaluationsForDisplay\(\)\.filter\(record=>Boolean\(ownUsername\)&&String\(record\.targetUsername/);
+console.log("PASS emergency owner controls and stable-username cache fallback");
