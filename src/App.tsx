@@ -4219,7 +4219,43 @@ export default function App() {
           : activeThemePreviewOption.label;
 
   // data-create-evaluation-multitab-v5
-  const [maintenanceState, setMaintenanceState] = useState<MaintenanceState>(DEFAULT_MAINTENANCE_STATE);
+  const [normalMaintenanceState, setMaintenanceState] = useState<MaintenanceState>(DEFAULT_MAINTENANCE_STATE);
+  const [emergencyMaintenance,setEmergencyMaintenance]=useState<{enabled:boolean;message:string;updated_at:string;ends_at:string|null}|null>(null);
+  const [emergencyClock,setEmergencyClock]=useState(Date.now());
+  const [emergencyBusy,setEmergencyBusy]=useState(false);
+  const [emergencyError,setEmergencyError]=useState("");
+  const [emergencyMessage,setEmergencyMessage]=useState("ระบบอยู่ระหว่างปรับปรุง QA Dashboard กรุณากลับมาใช้งานภายหลัง");
+  const emergencyActive=Boolean(emergencyMaintenance?.enabled && Date.parse(emergencyMaintenance.ends_at||"")>emergencyClock);
+  const maintenanceState:MaintenanceState=emergencyActive?{...normalMaintenanceState,enabled:true,message:emergencyMaintenance!.message,updatedAt:emergencyMaintenance!.updated_at}:normalMaintenanceState;
+  useEffect(()=>{
+    let cancelled=false,checking=false;
+    const refresh=async()=>{
+      if(checking||navigator.onLine===false)return;
+      checking=true;
+      try{
+        const res=await fetch("/api/sparks-auth?action=qa-emergency-maintenance",{cache:"no-store",signal:AbortSignal.timeout(12000)});
+        if(!res.ok)return;
+        const row=await res.json();
+        if(!cancelled&&typeof row.enabled==="boolean"&&typeof row.updated_at==="string")setEmergencyMaintenance(old=>!old||Date.parse(row.updated_at)>=Date.parse(old.updated_at)?row:old);
+      }catch{}finally{checking=false;}
+    };
+    const tick=()=>{setEmergencyClock(Date.now());if(document.visibilityState==="visible")void refresh();};
+    tick();const timer=window.setInterval(tick,15000);
+    window.addEventListener("focus",tick);window.addEventListener("online",tick);
+    return()=>{cancelled=true;window.clearInterval(timer);window.removeEventListener("focus",tick);window.removeEventListener("online",tick);};
+  },[]);
+  const changeEmergencyMaintenance=async(enabled:boolean)=>{
+    if(emergencyBusy||!emergencyMaintenance)return;
+    if(!window.confirm(enabled?"ยืนยันปิด QA Dashboard 24 ชั่วโมง ผ่านระบบสำรอง (ไม่ปิด QA Sparks แยก)":"ยืนยันยกเลิก Emergency Maintenance"))return;
+    setEmergencyBusy(true);setEmergencyError("");
+    try{
+      const res=await fetch("/api/sparks-auth",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:JSON.stringify({action:"qa-emergency-maintenance",enabled,message:emergencyMessage,expected:emergencyMaintenance.updated_at}),signal:AbortSignal.timeout(15000)});
+      const row=await res.json().catch(()=>null);
+      if(!res.ok||row?.enabled!==enabled)throw Error(row?.error||"บันทึกไม่สำเร็จ กรุณายืนยันบัญชี Owner และตรวจสถานะอีกครั้ง");
+      setEmergencyMaintenance(row);setEmergencyClock(Date.now());
+    }catch(error){setEmergencyError(error instanceof Error?error.message:"บันทึกไม่สำเร็จ");}
+    finally{setEmergencyBusy(false);}
+  };
   const [userAdminSection, setUserAdminSection] = useState<UserAdminSection>(() => {
     try {
       return normalizeUserAdminSection(new URL(window.location.href).searchParams.get("adminSection"));
@@ -5222,7 +5258,7 @@ export default function App() {
     userDirectoryAllowed || roleManagementAllowed || maintenanceAdminAllowed
   );
   const teamChatAllowed = Boolean(currentUser && CHAT_FEATURE_ENABLED && hasRolePermission(currentUser, rolePermissions, "useTeamChat"));
-  const maintenanceBlocked = !offlineQa && Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
+  const maintenanceBlocked = Boolean(currentUser) && (emergencyActive ? !(verifiedOwnerRecovery || (!offlineQa && canBypassMaintenance(currentUser))) : !offlineQa && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance"));
   const canUseAdminAccountMenu = Boolean(currentUser) && (
     usageLogAllowed || roleAdminAllowed || passwordResetShortcutAllowed
   );
@@ -8728,6 +8764,14 @@ export default function App() {
         {!offlineQa && individualPermissionQuota && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Firestore quota · ใช้สิทธิ์ล่าสุดของ Session นี้ · ข้อมูลกลางบางรายการอาจยังไม่พร้อม <button type="button" disabled={individualPermissionRefreshing} onClick={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }} className="ml-3 rounded border border-amber-300 px-2 py-1">ตรวจสอบอีกครั้ง</button></div>}
         {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนสิทธิ์ปกติ (Save Draft ก่อน)"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
 
+        {activeTab==="user-roles" && userAdminSection==="maintenance" && (verifiedOwnerRecovery || (!offlineQa && canBypassMaintenance(currentUser))) && <section className="mx-4 mt-4 rounded-xl border border-amber-200 bg-white p-4">
+          <div className="text-sm font-semibold">Emergency Maintenance · Supabase</div>
+          <p className="mt-1 text-xs text-slate-600">ปิด QA Dashboard ได้แม้ Firestore ติดโควต้า · 24 ชั่วโมง · แยกจาก Maintenance ปกติและ QA Sparks · ไม่จ่ายชดเชยอัตโนมัติ</p>
+          <p className="mt-2 text-sm font-medium">{!emergencyMaintenance?"ยังตรวจสอบสถานะไม่ได้":emergencyActive?"Emergency Maintenance Active · "+new Date(emergencyMaintenance.ends_at!).toLocaleString("th-TH",{timeZone:"Asia/Bangkok"}):"Emergency Maintenance Off"}</p>
+          {!emergencyActive && <textarea value={emergencyMessage} onChange={e=>setEmergencyMessage(e.target.value)} maxLength={500} className="mt-2 w-full rounded-lg border border-slate-300 p-2 text-sm" aria-label="Emergency maintenance message"/>}
+          <button type="button" disabled={emergencyBusy||!emergencyMaintenance||(!emergencyActive&&!emergencyMessage.trim())} onClick={()=>void changeEmergencyMaintenance(!emergencyActive)} className="mt-2 rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">{emergencyBusy?"กำลังบันทึก":emergencyActive?"Restore Emergency Access":"Start Emergency Maintenance (24h)"}</button>
+          {emergencyError&&<p role="alert" className="mt-2 text-sm text-rose-700">{emergencyError}</p>}
+        </section>}
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
             <div className="flex flex-col gap-3 rounded-[24px] border border-violet-200 bg-white px-4 py-3 shadow-[0_14px_36px_rgba(88,28,135,0.10)] sm:flex-row sm:items-center sm:justify-between">
