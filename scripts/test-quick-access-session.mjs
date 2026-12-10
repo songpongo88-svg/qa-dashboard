@@ -138,9 +138,9 @@ globalThis.fetch=async(input,init={})=>{
   }
   throw new Error("Unexpected recovery request");
 };
-async function recover(cookie=true,site="same-origin"){
+async function recover(cookie=true,site="same-origin",action="qa-owner-recovery"){
   let status=200,result={};
-  await recoveryHandler({method:"GET",query:{action:"qa-owner-recovery"},headers:{"sec-fetch-site":site,...(cookie?{cookie:"__Host-qa_sparks_access="+"mock-access-token-".repeat(3)}:{})}},
+  await recoveryHandler({method:"GET",query:{action},headers:{"sec-fetch-site":site,...(cookie?{cookie:"__Host-qa_sparks_access="+"mock-access-token-".repeat(3)}:{})}},
     {setHeader(){},status(n){status=n;return this;},json(data){result=data;return this;}});
   return {status,result};
 }
@@ -165,6 +165,23 @@ try {
   recoveryIdentity="";
   assert.equal((await recover()).status,403,"unverified or inactive roster cannot reopen recovery");
   assert.equal(directoryReads,1);
+  recoveryIdentity="agent.demo";
+  quotaStatus=429;
+  const personal=await recover(true,"same-origin","qa-personal-recovery");
+  assert.equal(personal.status,200);
+  assert.equal(personal.result.actor.username,"agent.demo");
+  assert.equal(personal.result.recovery,true);
+  assert.equal(personal.result.directory,undefined,"personal mode must never receive owner directory");
+  assert.equal(directoryReads,1);
+  quotaStatus=200;
+  assert.deepEqual((await recover(true,"same-origin","qa-personal-recovery")).result,{ok:true,recovery:false});
+  quotaStatus=403;
+  assert.equal((await recover(true,"same-origin","qa-personal-recovery")).status,503);
+  recoveryIdentity="";quotaStatus=429;
+  assert.equal((await recover(true,"same-origin","qa-personal-recovery")).status,403);
+  assert.equal((await recover(false,"same-origin","qa-personal-recovery")).status,401);
+  recoveryIdentity="songpon";
+  assert.equal((await recover(true,"same-origin","qa-personal-recovery")).status,403);
 }finally{globalThis.fetch=beforeRecoveryFetch;}
 const recoveryUi=readFileSync(new URL("../src/App.tsx",import.meta.url),"utf8");
 const mainUi=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
@@ -186,7 +203,13 @@ const readStoredUserBody=recoveryUi.slice(recoveryUi.indexOf("function readStore
 assert.doesNotMatch(readStoredUserBody,/draftOnly/,"untrusted browser storage cannot grant recovery");
 const recoveryDashboard=readFileSync(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
 assert.match(recoveryDashboard,/if \(recoveryOnly\) \{/);
-assert.match(recoveryDashboard,/const recovered = cached \|\| await loadCanonicalReportData\(\{cachedEvaluations: isQualityAssuranceRole/);
+assert.match(recoveryDashboard,/const recovered = ownRecoveryResult\(cached \|\|/);
+assert.match(recoveryDashboard,/targetUsername \|\| ""\)\.trim\(\)\.toLowerCase\(\) === username/);
+assert.match(recoveryDashboard,/noCaseEvaluations:result\.noCaseEvaluations\.filter\(owns\)/);
+assert.match(recoveryUi,/if \(user\.personalRecovery\) return key === "viewQaSparks"/);
+assert.match(recoveryUi,/draftOnly:true,personalRecovery:true/);
+assert.match(recoveryUi,/clearCurrentUserStorage\(\);clearRecoveryRestoreHint\(\)/);
+assert.match(recoveryUi,/currentUser\?\.personalRecovery && !\["dashboard","qa-sparks","user-guide"\]/);
 const recoveryEvaluation=readFileSync(new URL("../src/CreateEvaluationMockup.tsx",import.meta.url),"utf8");
 assert.match(recoveryEvaluation,/async function submitEvaluation\(\) \{\s*if \(draftOnly\)/);
 assert.match(recoveryEvaluation,/async function confirmSubmitEvaluation\(\) \{\s*if \(draftOnly\)/);
@@ -237,7 +260,7 @@ assert.match(recoveryCheck,/setRecoveryVerificationPaused\(false\)/);
 assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
 assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
 assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
-assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && await enterOwnerRecovery\("songpon"\)/);
+assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && recoveryRestoreHintIsRecent\(\) && await enterOwnerRecovery\("songpon"\)/);
 assert.match(recoveryUi,/Date\.now\(\)-last<INACTIVITY_LIMIT_MS/);
 assert.match(recoveryUi,/const clearLocalSession = \(message = ""\) => \{\s*clearRecoveryRestoreHint\(\)/);
 assert.match(recoveryUi,/if \(offlineQa && recoveryVerificationPaused\)/);
@@ -253,3 +276,9 @@ assert.match(quotaEvidencePdf,/await uploadEvidenceFileToDrive\(/);
 assert.doesNotMatch(quotaEvidencePdf,/if \(draftOnly\)/);
 assert.match(recoveryEvaluation,/if \(draftOnly\) throw new Error\("Firestore unavailable: use existing independent Drive fallback"\)/);
 console.log("PASS independent evidence upload remains available in verified quota Draft workspace");
+
+const {qaSessionPredatesReset,QA_SESSION_RESET_BEFORE_MS}=await import("../src/lib/qaSessionReset.mjs");
+assert.equal(qaSessionPredatesReset(new Date(QA_SESSION_RESET_BEFORE_MS).toISOString()),true);
+assert.equal(qaSessionPredatesReset(new Date(QA_SESSION_RESET_BEFORE_MS+1000).toISOString()),false);
+assert.equal(qaSessionPredatesReset(""),true);
+console.log("PASS personal recovery authentication, stable-username scope and owner-requested one-time QA session reset");
