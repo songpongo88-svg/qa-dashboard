@@ -4569,15 +4569,15 @@ export default function App() {
       const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
       // Owner-requested reset: only clear QA session metadata. Drafts and cached
       // evaluations are intentionally untouched. No old browser token creates a session.
-      let resetNeeded = false;
+      let browserResetSeen = false, tabResetSeen = false, hadRecoveryHint = false;
+      try { browserResetSeen = window.localStorage.getItem(QA_SESSION_RESET_MARKER) === "1"; } catch {}
       try {
-        resetNeeded = window.localStorage.getItem(QA_SESSION_RESET_MARKER) !== "1";
-        writeLocalStorageSafely(QA_SESSION_RESET_MARKER,"1");
-      } catch { /* Fall back to cutoff and per-tab marker. */ }
-      try {
-        if (window.sessionStorage.getItem(RECOVERY_RESTORE_HINT) && window.sessionStorage.getItem(QA_SESSION_RESET_MARKER) !== "1") resetNeeded=true;
-        writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
+        tabResetSeen = window.sessionStorage.getItem(QA_SESSION_RESET_MARKER) === "1";
+        hadRecoveryHint = Boolean(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT));
       } catch {}
+      const resetNeeded = (!browserResetSeen && !tabResetSeen) || (hadRecoveryHint && !tabResetSeen);
+      writeLocalStorageSafely(QA_SESSION_RESET_MARKER,"1");
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       if (resetNeeded || (storedUser && qaSessionPredatesReset(storedUser.loginAt))) {
         clearCurrentUserStorage();clearRecoveryRestoreHint();
         const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");window.history.replaceState({},"",url.toString());
