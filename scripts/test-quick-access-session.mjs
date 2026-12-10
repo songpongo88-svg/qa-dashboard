@@ -114,3 +114,142 @@ legacySession.expiresAt = new Date(Date.now()-1000).toISOString();
 assert.equal((await request("songpon.qa",adminId,"create")).status,401,"expired session must fail");
 assert.match(quickUi,/mode === "grid" \|\| mode === "group" \|\| ready/,"one status panel shared by grid and group management");
 console.log("PASS Quick Access legacy active-session compatibility, denial cases and single status alert");
+
+
+// Exercise independent recovery authentication using real handler logic and fake providers.
+process.env.SPARKS_SUPABASE_AUTH_URL="https://auth.example.invalid";
+process.env.SPARKS_SUPABASE_PUBLISHABLE_KEY="test-publishable-key";
+const {default: recoveryHandler}=await import("../api/sparks-auth.js");
+const beforeRecoveryFetch=globalThis.fetch;
+let recoveryIdentity="songpon", quotaStatus=429, authStatus=200;
+let directoryReads=0, firestoreProbes=0;
+const recoveryJson=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}});
+globalThis.fetch=async(input,init={})=>{
+  const url=String(input);
+  if(url.endsWith("/auth/v1/user")) return recoveryJson({id:"mock-user",email:"owner@example.invalid",email_confirmed_at:"2026-12-01"},authStatus);
+  if(url.endsWith("/rest/v1/rpc/sparks_verified_identity_v1"))
+    return recoveryJson(recoveryIdentity?[{username:recoveryIdentity,display_name:"Test User",role:"Quality Assurance",status:"Active"}]:[]);
+  if(url.endsWith("/rest/v1/rpc/sparks_admin_directory_v1")) {
+    directoryReads++; return recoveryJson([{username:"agent.demo",display_name:"Agent Demo",role:"Admin Live Chat"}]);
+  }
+  if(url==="https://oauth2.googleapis.com/token") return recoveryJson({access_token:"mock-token",expires_in:3600});
+  if(url.startsWith("https://firestore.googleapis.com/")) {
+    firestoreProbes++;return recoveryJson({},quotaStatus);
+  }
+  throw new Error("Unexpected recovery request");
+};
+async function recover(cookie=true,site="same-origin"){
+  let status=200,result={};
+  await recoveryHandler({method:"GET",query:{action:"qa-owner-recovery"},headers:{"sec-fetch-site":site,...(cookie?{cookie:"__Host-qa_sparks_access="+"mock-access-token-".repeat(3)}:{})}},
+    {setHeader(){},status(n){status=n;return this;},json(data){result=data;return this;}});
+  return {status,result};
+}
+try {
+  assert.equal((await recover(false)).status,401,"no local identity grants access");
+  assert.equal((await recover(true,"cross-site")).status,403);
+  recoveryIdentity="another.qa";
+  assert.equal((await recover()).status,403,"another QA account cannot use owner recovery");
+  assert.equal(firestoreProbes,0,"unauthorized callers must not probe Firestore");
+  recoveryIdentity="songpon";
+  quotaStatus=200;
+  assert.deepEqual((await recover()).result,{ok:true,recovery:false});
+  assert.equal(directoryReads,0);
+  quotaStatus=403;
+  assert.equal((await recover()).status,503,"permission errors are not quota recovery");
+  quotaStatus=429;
+  const granted=await recover();
+  assert.equal(granted.status,200);
+  assert.equal(granted.result.recovery,true);
+  assert.equal(granted.result.actor.username,"songpon");
+  assert.equal(granted.result.directory.length,1);
+  recoveryIdentity="";
+  assert.equal((await recover()).status,403,"unverified or inactive roster cannot reopen recovery");
+  assert.equal(directoryReads,1);
+}finally{globalThis.fetch=beforeRecoveryFetch;}
+const recoveryUi=readFileSync(new URL("../src/App.tsx",import.meta.url),"utf8");
+const mainUi=readFileSync(new URL("../src/main.tsx",import.meta.url),"utf8");
+assert.doesNotMatch(mainUi,/QaOwnerRecoveryWorkspace/);
+assert.match(recoveryUi,/result\.actor\?\.username !== "songpon"/);
+assert.match(recoveryUi,/result\.recovery !== true/);
+assert.match(recoveryUi,/draftOnly:true/);
+assert.match(recoveryUi,/recoveryOnly=\{offlineQa\}/);
+assert.match(recoveryUi,/if \(sessionValidationPending \|\| offlineQa\) return/);
+assert.match(recoveryUi,/qa-global-sidebar-v39/);
+assert.match(recoveryUi,/data-login-flow-v4/);
+assert.match(recoveryUi,/currentUser\?\.draftOnly && !\["dashboard","create-evaluation","summary","qa-sparks","user-guide"\]\.includes\(tab\)/);
+assert.match(recoveryUi,/if \(user\.draftOnly\) return \["createEvaluation"/);
+assert.match(recoveryUi,/if \(typedPassword\) await signInSparksWithQaPassword/);
+assert.match(recoveryUi,/ownerRecoveryGrantRef\.current = Date\.now\(\)\+120_000/);
+assert.match(recoveryUi,/if\(denied\)\{handleLogout\(\);setLoginError/);
+assert.doesNotMatch(recoveryUi,/window\.location\.replace\("\/\?qa-recovery/);
+const readStoredUserBody=recoveryUi.slice(recoveryUi.indexOf("function readStoredUser("),recoveryUi.indexOf("function readPasswordOverrides("));
+assert.doesNotMatch(readStoredUserBody,/draftOnly/,"untrusted browser storage cannot grant recovery");
+const recoveryDashboard=readFileSync(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
+assert.match(recoveryDashboard,/if \(recoveryOnly\) \{/);
+assert.match(recoveryDashboard,/const recovered = cached \|\| await loadCanonicalReportData\(\{cachedEvaluations: isQualityAssuranceRole/);
+const recoveryEvaluation=readFileSync(new URL("../src/CreateEvaluationMockup.tsx",import.meta.url),"utf8");
+assert.match(recoveryEvaluation,/async function submitEvaluation\(\) \{\s*if \(draftOnly\)/);
+assert.match(recoveryEvaluation,/async function confirmSubmitEvaluation\(\) \{\s*if \(draftOnly\)/);
+assert.match(recoveryEvaluation,/await persistDrafts\(nextDrafts\)/);
+console.log("PASS verified owner recovery: real quota only, no non-owner access, preserved Dashboard cache and local Draft actions, no live Submit");
+
+
+// Execute the actual early login branch, before any Firebase profile/session
+// calls. Known quota must pass the typed password to the independent provider
+// exactly once and must not loop back through Firebase on auth failure.
+const loginStart=recoveryUi.indexOf("const handleLoginAsync = async () => {");
+const loginEnd=recoveryUi.indexOf("// Direct Firebase profile login first.",loginStart);
+assert.ok(loginStart>=0&&loginEnd>loginStart);
+const earlyLoginBody=recoveryUi.slice(loginStart+"const handleLoginAsync = async () => {".length,loginEnd);
+const earlyLogin=new Function("username","password","ownerQuotaLoginRef","firestoreReadWaitMs","enterOwnerRecovery","ownerRecoveryFailureRef","setLoginError","return (async()=>{"+earlyLoginBody+"return 'firebase';})();");
+async function exerciseQuotaLogin({user="Songpon",known=true,backoff=0,success=false,healthy=false}={}){
+  const flag={current:known},failure={current:""},attempts=[],errors=[];
+  const outcome=await earlyLogin(user,"test-only-password",flag,()=>backoff,async(u,p)=>{
+    attempts.push([u,p]);if(healthy)flag.current=false;else if(!success)failure.current="mock verification error";return success;
+  },failure,e=>errors.push(e));
+  return {outcome,attempts,errors};
+}
+assert.deepEqual(await exerciseQuotaLogin({success:true}),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin(),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:["mock verification error"]});
+assert.deepEqual(await exerciseQuotaLogin({healthy:true}),{outcome:"firebase",attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({known:false,backoff:100,success:true}),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({user:"other.qa"}),{outcome:"firebase",attempts:[],errors:[]});
+assert.deepEqual(await exerciseQuotaLogin({known:false}),{outcome:"firebase",attempts:[],errors:[]});
+console.log("PASS quota password login: direct independent verification, explicit error, healthy Firebase fallback, other roles unchanged");
+
+assert.match(recoveryUi,/const visibleItems = group\.items;/);
+assert.doesNotMatch(recoveryUi,/offlineQa \? group\.items\.map/);
+assert.match(recoveryUi,/verifiedSparksActor=\{offlineQa \? recoverySparksActor : null\}/);
+assert.match(recoveryUi,/repository=\{offlineQa \? bundledGuideRepository : undefined\}/);
+assert.match(recoveryUi,/const permission=await fetchIndividualPermissions\(stored\)/);
+assert.match(recoveryUi,/const validation=await validateStoredUserSession\(stored\.sessionId,stored\.username\)/);
+assert.match(recoveryUi,/if\(!validation\.valid\)throw Error/);
+assert.match(recoveryUi,/freshAccessRequiredRef\.current=true/);
+console.log("PASS quota availability is distinct from role denial; independent Sparks and local manual; current session verification required before restoring permissions");
+
+const recoveryCheckStart=recoveryUi.indexOf("let alive=true, checking=false, lastCheckAt=0;");
+const recoveryCheckEnd=recoveryUi.indexOf("const resumeCentralWorkspace",recoveryCheckStart);
+assert.ok(recoveryCheckStart>=0&&recoveryCheckEnd>recoveryCheckStart);
+const recoveryCheck=recoveryUi.slice(recoveryCheckStart,recoveryCheckEnd);
+assert.match(recoveryCheck,/if\(denied\)\{handleLogout\(\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationPaused\(true\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationPaused\(false\)/);
+assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
+assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
+assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
+assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && await enterOwnerRecovery\("songpon"\)/);
+assert.match(recoveryUi,/Date\.now\(\)-last<INACTIVITY_LIMIT_MS/);
+assert.match(recoveryUi,/const clearLocalSession = \(message = ""\) => \{\s*clearRecoveryRestoreHint\(\)/);
+assert.match(recoveryUi,/if \(offlineQa && recoveryVerificationPaused\)/);
+console.log("PASS recovery session: no destructive logout on transient expiry, foreground verification, independently verified reload hint and normal inactivity policy");
+
+// Evidence services are independent of Firestore; central submission stays blocked.
+const quotaEvidencePaste = recoveryEvaluation.slice(recoveryEvaluation.indexOf("async function pasteAssessmentImage("), recoveryEvaluation.indexOf("async function submitEvaluation("));
+assert.match(quotaEvidencePaste,/if \(!draftOnly\) \{/);
+assert.match(quotaEvidencePaste,/await uploadAppealImage\(/);
+assert.doesNotMatch(quotaEvidencePaste,/if \(draftOnly\) throw/);
+const quotaEvidencePdf = recoveryEvaluation.slice(recoveryEvaluation.indexOf("async function createAndUploadEvidencePdfV2("), recoveryEvaluation.indexOf("async function moveEvidenceSourceFile("));
+assert.match(quotaEvidencePdf,/await uploadEvidenceFileToDrive\(/);
+assert.doesNotMatch(quotaEvidencePdf,/if \(draftOnly\)/);
+assert.match(recoveryEvaluation,/if \(draftOnly\) throw new Error\("Firestore unavailable: use existing independent Drive fallback"\)/);
+console.log("PASS independent evidence upload remains available in verified quota Draft workspace");

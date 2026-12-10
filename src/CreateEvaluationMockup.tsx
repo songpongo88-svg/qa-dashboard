@@ -57,6 +57,7 @@ import {
   fetchEvaluationIssueTags,
   subscribeEvaluationIssueTags,
   normalizeEvaluationIssueTagName,
+  readCachedIssueTags,
   type EvaluationIssueTag,
 } from "./evaluationTagStore";
 import {
@@ -153,6 +154,7 @@ export type EvaluationAgentOption = {
 };
 
 type EvaluationCurrentUser = {
+  draftOnly?: boolean;
   username: string;
   displayName: string;
   role: string;
@@ -1033,6 +1035,7 @@ export default function CreateEvaluationMockup({
   onSubmitEvaluation?: (payload: EvaluationSubmitPayload) => void | Promise<void>;
 }) {
   const stickyNoteOwner = currentUser?.username || currentUser?.email || "anonymous";
+  const draftOnly = currentUser?.draftOnly === true;
   const [agentName, setAgentName] = useState(() => readEvaluateTabMemory()?.agentName || "");
   const [auditDate, setAuditDate] = useState(() => readEvaluateTabMemory()?.auditDate || todayInputValue());
   const [waitingTime, setWaitingTime] = useState(() => readEvaluateTabMemory()?.waitingTime || "");
@@ -1113,7 +1116,7 @@ export default function CreateEvaluationMockup({
       }
   );
   const evaluatorName = currentUser?.displayName || currentUser?.agentName || currentUser?.username || "Songpon Phothong";
-  const canOpenExportReport = currentUser?.role === "Quality Assurance";
+  const canOpenExportReport = !draftOnly && currentUser?.role === "Quality Assurance";
 
   const activeRubric = useMemo(() => getRubricForDate(auditDate), [auditDate]);
   const topics = activeRubric.topics;
@@ -1200,7 +1203,7 @@ export default function CreateEvaluationMockup({
     [agentName, availableAgentOptions]
   );
   const selectedMonthKey = useMemo(() => getEvaluationMonthKey(auditDate) || todayInputValue().slice(0, 7), [auditDate]);
-  const monthlyResult = useMonthlyResultLock(agentName, selectedMonthKey);
+  const monthlyResult = useMonthlyResultLock(draftOnly ? "" : agentName, draftOnly ? "" : selectedMonthKey);
   useEffect(() => {
     if (selectedAgentOption && agentName !== selectedAgentOption.agentName) {
       setAgentName(selectedAgentOption.agentName);
@@ -1223,6 +1226,7 @@ export default function CreateEvaluationMockup({
   }, [agentName, agentQuotaRecords, selectedAgentOption, selectedMonthKey]);
   const agentQuotaStatus = useMemo(() => {
     if (!agentName.trim()) return null;
+    if (draftOnly) return { text: "Offline Draft · จำนวนเคสยังไม่ได้ตรวจสอบ", className: "border-amber-200 bg-amber-50 text-amber-800" };
     if (agentQuotaLoading) {
       return {
         text: "Checking Evaluation Count",
@@ -1249,6 +1253,7 @@ export default function CreateEvaluationMockup({
 
   useEffect(() => {
     let cancelled = false;
+    if (draftOnly) return;
     setAgentQuotaLoading(true);
     fetchStoredEvaluations(500)
       .then((records) => {
@@ -1268,6 +1273,7 @@ export default function CreateEvaluationMockup({
 
   useEffect(() => {
     let cancelled = false;
+    if (draftOnly) { setIssueTagCatalog(readCachedIssueTags()); return; }
     const unsubscribe = subscribeEvaluationIssueTags(({ tags, conflicts }) => {
       if (cancelled) return;
       setIssueTagCatalog(tags);
@@ -1331,6 +1337,7 @@ export default function CreateEvaluationMockup({
     setStickyNoteTabToClose(null);
     setStickyNoteMessage("");
 
+    if (draftOnly) { setStickyNoteReady(true); return; }
     void fetchStoredStickyNotes(stickyNoteOwner).then((stored) => {
       if (cancelled) return;
       if (!stickyNoteDirtyRef.current) setStickyNotes(stored);
@@ -1343,7 +1350,7 @@ export default function CreateEvaluationMockup({
   }, [stickyNoteOwner]);
 
   useEffect(() => {
-    if (!stickyNoteReady || !stickyNoteDirtyRef.current) return;
+    if (draftOnly || !stickyNoteReady || !stickyNoteDirtyRef.current) return;
     const timeoutId = window.setTimeout(() => {
       void saveStoredStickyNotes(stickyNoteOwner, stickyNotes).then((backedUp) => {
         setStickyNoteMessage(backedUp ? "บันทึกอัตโนมัติแล้ว" : "บันทึกไว้ในเครื่องแล้ว");
@@ -1353,7 +1360,7 @@ export default function CreateEvaluationMockup({
   }, [stickyNotes, stickyNoteOwner, stickyNoteReady]);
 
   useEffect(() => {
-    if (workspaceView === "report") {
+    if (!draftOnly && workspaceView === "report") {
       void loadSubmittedRecords();
     }
   }, [workspaceView]);
@@ -1654,11 +1661,11 @@ export default function CreateEvaluationMockup({
       return;
     }
     let editToken = "";
-    if (normalizedDraft.activeSubmittedRecordId) {
+    if (normalizedDraft.activeSubmittedRecordId && !draftOnly) {
       try { editToken = await startEditingWorkflow(normalizedDraft.activeSubmittedRecordId, normalizedDraft.agentName, normalizedDraft.caseId, getEvaluationMonthKey(normalizedDraft.auditDate), Boolean(normalizedDraft.isTestCase), normalizedDraft.editingWorkflowToken); }
       catch (error) { setDraftMessage(error instanceof Error ? error.message : "Edit status could not be verified."); return; }
     }
-    setActiveEditToken(editToken);
+    setActiveEditToken(draftOnly ? normalizedDraft.editingWorkflowToken || "" : editToken);
     callRecordingUploads.current.clear();
     setAgentName(canonicalizeAgentName(normalizedDraft.agentName));
     setAuditDate(normalizedDraft.auditDate || todayInputValue());
@@ -1717,6 +1724,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function cancelSubmittedEdit() {
+    if (draftOnly) { setDraftMessage("การยกเลิก Edit Lock ต้องรอระบบกลางพร้อมใช้งาน"); return; }
     const editingCaseId = caseId || "current case";
     try { await cancelEvaluationEdit(activeSubmittedRecordId, activeEditToken, currentUser?.username || ""); }
     catch (error) { setDraftMessage(error instanceof Error ? error.message : "Cancel Edit failed. Please retry."); return; }
@@ -1817,15 +1825,21 @@ export default function CreateEvaluationMockup({
   };
 
   async function pasteAssessmentImage(file: File, topicCode: string) {
+    // Recovery is independently verified; Drive uploads do not use Firestore.
     const imageCaseId = normalizeCaseId(caseId).toUpperCase();
     if (!imageCaseId || !agentName) throw new Error("เลือก Agent และกรอก Case ID ก่อนวางรูป");
-    if (!monthlyResult.editable) throw new Error(monthlyResult.message || "กรุณารอการตรวจสอบผลประจำเดือน");
-    await prepareMonthlyResultReferences([{ agentName, monthKey: selectedMonthKey }]);
+    // Monthly locks remain mandatory for central submission. A local Draft may
+    // attach evidence without fetching or modifying the unavailable monthly result.
+    if (!draftOnly) {
+      if (!monthlyResult.editable) throw new Error(monthlyResult.message || "กรุณารอการตรวจสอบผลประจำเดือน");
+      await prepareMonthlyResultReferences([{ agentName, monthKey: selectedMonthKey }]);
+    }
     const image = await uploadAppealImage(file, imageCaseId, topicCode, "qa");
     return { ...image, caseId: imageCaseId };
   }
 
   async function submitEvaluation() {
+    if (draftOnly) { setDraftMessage("Offline Draft: กรุณาบันทึก Draft เท่านั้น"); return; }
     if (activeSubmittedRecordId && !activeEditToken) { setDraftMessage("Checking Edit Status. Please reopen the saved case before submitting."); return; }
     if (!validateAssessmentImages()) return;
     if (!validateAgentSelected("submitting the evaluation")) return;
@@ -2016,6 +2030,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function confirmSubmitEvaluation() {
+    if (draftOnly) { setSubmitPreview(null); setDraftMessage("Offline Draft: ยังไม่สามารถ Submit ได้"); return; }
     if (!submitPreview || submitInProgress) return;
     if (!validateAssessmentImages()) return;
     const { record, draftId } = submitPreview;
@@ -2218,7 +2233,7 @@ export default function CreateEvaluationMockup({
   async function saveStickyNoteNow() {
     cacheStickyNotes(stickyNoteOwner, stickyNotes);
     setStickyNoteMessage("กำลังบันทึก...");
-    const backedUp = await saveStoredStickyNotes(stickyNoteOwner, stickyNotes);
+    const backedUp = draftOnly ? false : await saveStoredStickyNotes(stickyNoteOwner, stickyNotes);
     setStickyNoteMessage(backedUp ? "บันทึกแล้ว ข้อความจะกลับมาเมื่อเข้าใช้งานครั้งถัดไป" : "บันทึกไว้ในเครื่องแล้ว");
   }
 
@@ -2311,6 +2326,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function changeIssueTagAvailability(topic: RubricTopic, tag: EvaluationIssueTag, active: boolean) {
+    if (draftOnly) { setIssueTagMessages(current => ({...current, [topic.code]: "ยังแก้ไข Tag กลางไม่ได้ในโหมด Offline Draft"})); return; }
     if (issueTagChanging[tag.id]) return;
     const key = `${activeRubric.code}:${topic.code}`;
     setIssueTagChanging((current) => ({ ...current, [tag.id]: true }));
@@ -2339,6 +2355,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function addIssueTag(topic: RubricTopic) {
+    if (draftOnly) { setIssueTagMessages(current => ({...current, [topic.code]: "ยังเพิ่ม Tag กลางไม่ได้ในโหมด Offline Draft"})); return; }
     const key = `${activeRubric.code}:${topic.code}`;
     if (issueTagSaving[key]) return;
     const tagName = String(issueTagDrafts[key] || "").trim().replace(/\s+/g, " ");
@@ -2463,6 +2480,7 @@ export default function CreateEvaluationMockup({
       try {
         let recordingUrl: string;
         try {
+          if (draftOnly) throw new Error("Firestore unavailable: use existing independent Drive fallback");
           recordingUrl = await uploadCallRecordingFile(uploadFile, caseId || "draft-case", (uploadProgress) => updateRecordingUpload(id, file, { uploadProgress }));
         } catch (primaryError) {
           updateRecordingUpload(id, file, { uploadProgress: 0, uploadError: "กำลังลองอัปโหลดไฟล์เสียงผ่านช่องทางสำรอง..." });
@@ -2829,6 +2847,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function loadSubmittedRecords() {
+    if (draftOnly) return;
     setSubmittedRecordsLoading(true);
     try {
       const [stored, rawRecords] = await Promise.all([
@@ -2846,6 +2865,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function startEditingWorkflow(id: string, name: string, editingCaseId: string, month: string, test: boolean, token?: string) {
+    if (draftOnly) throw new Error("Offline Draft: ไม่สามารถเปิด Edit Lock กลาง");
     if (openingEditRef.current || submitInProgress || (activeSubmittedRecordId && activeSubmittedRecordId !== id)) {
       throw new Error("กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคสอื่น");
     }
@@ -2859,6 +2879,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function inspectEditLocks() {
+    if (draftOnly) { setEditLockMessage("ยังไม่สามารถตรวจสอบ Edit Lock ในโหมด Offline Draft"); return; }
     if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy) return;
     setEditLockBusy(true);
     setEditLockMessage("");
@@ -2877,6 +2898,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function releaseOwnEditLock(row: EvaluationActivity) {
+    if (draftOnly) return;
     if (currentUser?.role !== "Quality Assurance" || !currentUser.username || editLockBusy || openingEditRef.current || submitInProgress ||
       row.evaluationId === activeSubmittedRecordId || row.evaluatorUsername.toLowerCase() !== currentUser.username.toLowerCase()) return;
     if (!window.confirm(`ยืนยันว่าไม่ได้แก้ไขเคส ${row.caseId || row.evaluationId} อยู่ในหน้าหรืออุปกรณ์อื่น?\nการยกเลิก Lock จะไม่เปลี่ยนคะแนนที่บันทึกแล้ว แต่ Draft แก้ไขเดิมอาจใช้ Submit ต่อไม่ได้`)) return;
@@ -2895,6 +2917,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function openSubmittedRecord(record: EvaluationRecord) {
+    if (draftOnly) return;
     if (openingEditRef.current || submitInProgress || activeSubmittedRecordId) {
       const message = "กำลังแก้ไขเคสเดิม กรุณา Submit Evaluation หรือ Cancel Edit ก่อนเปิดเคส";
       setReportMessage(message);
@@ -2953,6 +2976,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function deleteSubmittedRecord(record: EvaluationRecord) {
+    if (draftOnly) return;
     const recordLabel =
       record.evaluationType === "no_case_month"
         ? `No Case result for ${record.agentName} (${record.evaluationMonthKey || getEvaluationMonthKey(record.auditDate)})`
@@ -3018,6 +3042,7 @@ export default function CreateEvaluationMockup({
   }
 
   async function exportEvaluationRowData() {
+    if (draftOnly) return;
     setReportMessage("Loading RawData and submitted evaluations...");
     const [stored, rawRecords] = await Promise.all([
       fetchStoredEvaluations(500),
@@ -3405,7 +3430,7 @@ export default function CreateEvaluationMockup({
             </div>
             <div className="p-5">
               <div role="note" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
-                Firestore quota emergency: Drafts are saved only in this browser, not submitted centrally. Use Backup Draft JSON to keep a full private copy and Export Draft Excel for an offline work summary. Keep original pending attachments separately.
+                Firestore quota emergency: Drafts are saved only in this browser, not submitted centrally. Use Backup Draft JSON to keep a full private copy and Export Draft Excel for an offline work summary. Images and PDF evidence can be uploaded through Google Drive while Firestore is unavailable. Keep original pending attachments separately until upload succeeds.
               </div>
               {draftQueueLoading ? (
                 <div className="rounded-[20px] border border-sky-200 bg-sky-50 px-5 py-8 text-center text-sm font-semibold text-slate-700">Loading Saved Drafts...</div>

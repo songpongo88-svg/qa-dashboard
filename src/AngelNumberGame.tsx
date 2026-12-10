@@ -4,6 +4,8 @@ import "./angelNumberGame.css";
 
 type Pick = {number:number;bonus:number;at:string};
 type AngelState = {status:string;roundId?:string;startsAt?:string;jackpot:number;picks:Pick[];
+  dailyLimit?:number;dailyPlayed?:number;dailyRemaining?:number;dailyDate?:string;
+  rulesVersion?:string;remainingNumbers?:number;finalFive?:boolean;initialAngelNumber?:number;
   cooldownUntil?:number;winner?:string;payoutStatus?:string;ownWon?:boolean;angelNumber?:number;
   distributed?:{username:string;amount:number;percent:number}[]};
 type Friend = {username:string;displayName:string};
@@ -68,7 +70,12 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
   },[refresh]);
   const opened=useMemo(()=>new Set((state.picks||[]).map(p=>p.number)),[state.picks]);
   const cooldown=Math.max(0,(state.cooldownUntil||0)-now);
-  const canPlay=state.status==="open"&&cooldown===0&&!busy&&username!=="songpon";
+  const dailyLimit=state.dailyLimit??5;
+  const dailyRemaining=state.dailyRemaining;
+  const dailyExhausted=dailyRemaining===0;
+  const remaining=state.remainingNumbers??(101-opened.size);
+  const finalFive=remaining<=5;
+  const canPlay=state.status==="open"&&cooldown===0&&!busy&&!dailyExhausted&&typeof dailyRemaining==="number"&&state.rulesVersion==="final-five-v1"&&username.trim().toLowerCase()!=="songpon";
   const ended=state.status==="finished";
   const mustAllocate=ended&&state.ownWon&&state.payoutStatus==="pending"&&!prizePaid;
   const canNewRound=state.status==="not-configured"||(ended&&state.payoutStatus==="paid");
@@ -77,7 +84,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
   const start=async()=>{
     const n=Number(adminNumber);
     if(!/^(0|[1-9]\d?|100)$/.test(adminNumber)||!Number.isInteger(n))return setError("กรุณากำหนดเลขนางฟ้า 0–100");
-    if(!window.confirm(`ยืนยันล็อกเลขนางฟ้า ${n} สำหรับรอบนี้หรือไม่?\n\nหลังยืนยันจะเปลี่ยนเลขไม่ได้ระหว่างรอบ และผู้เล่นจะเริ่มเปิดเลขได้วันที่ 6 ธันวาคม 2569 เวลา 00:00 น. (ประเทศไทย)`))return;
+    if(!window.confirm(`ยืนยันเลขนางฟ้าเริ่มต้น ${n} สำหรับรอบนี้หรือไม่?\n\nระบบจะย้ายเลขลับอัตโนมัติเมื่อถูกเปิดก่อนเข้าสู่ 5 หมายเลขสุดท้าย จากนั้นล็อกเลขจนพบผู้ชนะ`))return;
     setBusy(true);setError("");try{
       const data=await request("angel-admin-create",{angelNumber:n});
       setState(data);setAdminNumber("");setNotice("สร้างรอบกิจกรรมแล้ว ระบบจะแสดงเลขนางฟ้าต่อผู้ดูแลเท่านั้น");
@@ -85,11 +92,11 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
     finally{setBusy(false);}
   };
   const open=async()=>{
-    if(selected===null||busy)return;
+    if(selected===null||!canPlay)return;
     if(!requestId.current)requestId.current=crypto.randomUUID();
     setBusy(true);setError("");
     try{
-      const data=await request("angel-open",{number:selected,requestId:requestId.current});
+      const data=await request("angel-open",{number:selected,requestId:requestId.current,rulesVersion:state.rulesVersion});
       requestId.current="";setState(data.state);setResult(data);
       window.dispatchEvent(new Event("qa:sparks-updated"));
     }catch(e){setError(e instanceof Error?e.message:"เปิดหมายเลขไม่สำเร็จ");await refresh(true);}
@@ -123,7 +130,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
       <div className="an-hero-copy"><span className="an-eyebrow">QA SPARKS · MINI GAMES</span>
         <h2>เลขนางฟ้า <small>Angel Number</small></h2>
         <p>นางฟ้า 101 คาแรกเตอร์ กับหมายเลขลับหนึ่งเดียว เปิดเลข ลุ้นโบนัส และตามหา Jackpot!</p>
-        <div className="an-hero-chips"><span>ค่าเปิด <b>5 Sparks</b></span><span>โบนัสสุ่ม <b>5–50 Sparks</b></span><span>คูลดาวน์ <b>5 นาที</b></span></div>
+        <div className="an-hero-chips"><span>ค่าเปิด <b>5 Sparks</b></span><span>โบนัสสุ่ม <b>5–50 Sparks</b></span><span>คูลดาวน์ <b>5 นาที</b></span><span>เล่นได้ <b>5 ครั้ง/วัน</b></span><span>Jackpot <b>5 เลขสุดท้าย</b></span></div>
       </div>
       <div className="an-hero-art"><AngelArt number={8} large/><span className="an-stars">✦ ✧ ✨ ✦</span></div>
       <div className="an-jackpot"><span>✦ JACKPOT สะสม ✦</span><strong>{fmt(state.jackpot)} <small>Sparks</small></strong></div>
@@ -131,21 +138,23 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
     <div className="an-toolbar">
       <div><b>{state.status==="open"?"เปิดให้เล่น":state.status==="scheduled"?"รอวันเริ่ม":
         ended?"สิ้นสุดรอบ":state.status==="not-configured"?"รอ Admin เปิดรอบ":"กำลังโหลด"}</b>
-        <span>เปิดแล้ว {opened.size} / 101 หมายเลข · เลขที่เปิดแล้วจะเลือกซ้ำไม่ได้</span></div>
+        <span>เปิดแล้ว {opened.size} / 101 หมายเลข · เลขที่เปิดแล้วจะเลือกซ้ำไม่ได้</span>{username.trim().toLowerCase()!=="songpon"&&typeof dailyRemaining==="number"?<span>สิทธิ์วันนี้: {Math.max(0,dailyRemaining)} / {dailyLimit} ครั้ง · เล่นแล้ว {state.dailyPlayed??0} ครั้ง</span>:null}</div>
       <div className="an-toolbar-right">
-        {cooldown>0&&state.status==="open"?<span className="an-cooldown">เปิดเลขอีกครั้งใน <Countdown until={state.cooldownUntil||0} now={now}/></span>:null}
-        {showAdminSettings?<button type="button" className="an-refresh" data-sparks-angel-admin-toggle="true" aria-controls="an-admin-settings" aria-expanded={adminPanelOpen} onClick={()=>{setAdminPanelOpen(open=>!open);setError("");}} style={{background:"#6e35a3",color:"#fff",borderColor:"#6e35a3",fontWeight:800}}>{canNewRound?"กำหนดเลขนางฟ้า":"ดูเลขลับที่ล็อกไว้"}</button>:null}
+        {!dailyExhausted&&cooldown>0&&state.status==="open"?<span className="an-cooldown">เปิดเลขอีกครั้งใน <Countdown until={state.cooldownUntil||0} now={now}/></span>:null}
+        {showAdminSettings?<button type="button" className="an-refresh" data-sparks-angel-admin-toggle="true" aria-controls="an-admin-settings" aria-expanded={adminPanelOpen} onClick={()=>{setAdminPanelOpen(open=>!open);setError("");}} style={{background:"#6e35a3",color:"#fff",borderColor:"#6e35a3",fontWeight:800}}>{canNewRound?"กำหนดเลขนางฟ้า":"ดูเลขลับปัจจุบัน"}</button>:null}
         <button type="button" className="an-refresh" onClick={()=>void refresh()} disabled={loading}>รีเฟรช</button>
       </div>
     </div>
+    {state.status==="open"?<div className="an-alert" role="status"><strong>{finalFive?"เข้าสู่ช่วงลุ้น Jackpot":"ช่วงสะสม Jackpot"}</strong> · เหลือ {remaining} หมายเลข<br/>กติกาใหม่: ก่อนเหลือ 5 หมายเลข หากเปิดตรงเลขลับ ระบบจะสุ่มย้ายเลขลับไปยังเลขที่ยังไม่เปิดและจ่ายโบนัสตามปกติ เมื่อเหลือ 5 หมายเลข ระบบจะล็อกเลขลับและสามารถพบ Jackpot ได้</div>:null}
+    {dailyExhausted&&state.status==="open"?<div role="status" className="an-alert">ใช้สิทธิ์ครบ 5 ครั้งแล้ววันนี้ · เล่นใหม่ได้ตั้งแต่ 00:00 น. วันถัดไป (เวลาไทย)</div>:null}
     {error?<div role="alert" className="an-alert an-alert--danger">{error}</div>:null}
     {notice?<div role="status" className="an-alert">{notice}</div>:null}
     {showAdminSettings&&adminPanelOpen?<div className="an-admin" id="an-admin-settings" data-sparks-angel-admin-settings="true">
-      <div><strong>ตั้งค่าเลขนางฟ้า (เจ้าของระบบเท่านั้น)</strong><p>กรอกเลขลับ 0–100 และยืนยันเพื่อล็อกเลขสำหรับรอบนี้ · เปลี่ยนไม่ได้ระหว่างรอบ · เริ่มเล่น 6 ธันวาคม 2569 เวลา 00:00 น. (ไทย) · ผู้เล่นไม่เห็นเลขลับ</p></div>
+      <div><strong>ตั้งค่าเลขนางฟ้า (เจ้าของระบบเท่านั้น)</strong><p>กำหนดเลขเริ่มต้น 0–100 · ระบบย้ายเลขอัตโนมัติเฉพาะเมื่อเปิดตรงเลขลับก่อนเข้าสู่ 5 หมายเลขสุดท้าย · จากนั้นล็อกเลขจนจบรอบ · ผู้เล่นไม่เห็นเลขลับ</p></div>
       {canNewRound?<div className="an-admin-controls">
         <input aria-label="เลขนางฟ้าที่กำหนดโดย Admin" type="number" min="0" max="100" placeholder="เลขลับ 0–100" value={adminNumber} onChange={e=>setAdminNumber(e.target.value)}/>
-        <button type="button" onClick={()=>void start()} disabled={loading||busy||adminNumber.trim()===""}>ยืนยันและล็อกเลข</button>
-      </div>:<span className="an-admin-secret">เลขลับของรอบนี้: {state.angelNumber??"—"}</span>}
+        <button type="button" onClick={()=>void start()} disabled={loading||busy||adminNumber.trim()===""}>ยืนยันเลขเริ่มต้น</button>
+      </div>:<span className="an-admin-secret">เลขเริ่มต้น: {state.initialAngelNumber??"—"} · เลขลับปัจจุบัน: {state.angelNumber??"—"} · {finalFive?"ล็อกเลขแล้ว":"เคลื่อนที่ได้อัตโนมัติ"}</span>}
     </div>:null}
     {state.status==="not-configured"||state.status==="scheduled"?<div className="an-message">
       <AngelArt number={0}/><strong>{state.status==="scheduled"?"กิจกรรมเริ่มวันที่ 6 ธันวาคม 2569":"รอผู้ดูแลเปิดกิจกรรม"}</strong>
@@ -171,7 +180,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         </button>;
       })}
     </div>
-    <p className="an-fineprint">ทุกครั้งที่ไม่เจอเลขนางฟ้า: คืนค่าเปิด 5 Sparks + ได้โบนัสสุ่ม 5–50 Sparks เข้าบัญชี พร้อมเพิ่มโบนัสที่สุ่มได้เป็นยอด Jackpot กลาง · ระบบล็อกเลขที่มีผู้เปิดแล้วสำหรับทุกคน</p>
+    <p className="an-fineprint">ทุกครั้งที่ไม่เจอเลขนางฟ้า: คืนค่าเปิด 5 Sparks + ได้โบนัสสุ่ม 5–50 Sparks เข้าบัญชี พร้อมเพิ่มโบนัสที่สุ่มได้เป็นยอด Jackpot กลาง · ระบบล็อกเลขที่มีผู้เปิดแล้วสำหรับทุกคน · Jackpot เปิดให้ชนะเมื่อเหลือ 5 หมายเลขสุดท้าย · จำกัด 5 ครั้งต่อวันต่อบัญชี (รวมทุกรอบ) รีเซ็ตเวลา 00:00 น. ตามเวลาไทย</p>
     {loading?<div className="an-loading" role="status">กำลังโหลดสถานะรอบกิจกรรม…</div>:null}
     {selected!==null?<div className="an-overlay" role="dialog" aria-modal="true" aria-label="ยืนยันเปิดเลขนางฟ้า">
       <div className="an-dialog"><button className="an-x" type="button" disabled={busy} onClick={()=>{setSelected(null);requestId.current="";}}>×</button>
@@ -179,14 +188,14 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         <p>{ANGEL_CAPTIONS[selected]}</p>
         <div className="an-price"><span>ค่าเปิดหมายเลข</span><strong>5 Sparks</strong></div>
         <div className="an-price"><span>Sparks ของคุณ (ล่าสุดที่โหลด)</span><strong>{fmt(balance)}</strong></div>
-        <p className="an-note">หากเปิดไม่เจอ รับคืน 5 Sparks พร้อมโบนัสสุ่ม 5–50 Sparks · หากเจอเลขนางฟ้า เกมจะสิ้นสุดทันทีและคุณได้สิทธิ์ Jackpot</p>
+        <p className="an-note">{finalFive?"ช่วง 5 หมายเลขสุดท้าย: หากเปิดตรงเลขลับ จะชนะ Jackpot ทันที":"ช่วงสะสม Jackpot: ยังไม่สามารถชนะ Jackpot ได้ หากเปิดตรงเลขลับ ระบบจะย้ายเลขลับไปยังเลขที่ยังไม่เปิด"} · หากไม่ชนะ รับคืน 5 Sparks พร้อมโบนัสสุ่ม 5–50 Sparks</p>
         <div className="an-actions"><button type="button" disabled={busy} onClick={()=>setSelected(null)}>ยกเลิก</button>
-          <button type="button" className="an-primary" disabled={busy||balance<5} onClick={()=>void open()}>{busy?"กำลังเปิด…":"ยืนยัน (ใช้ 5 Sparks)"}</button></div>
+          <button type="button" className="an-primary" disabled={!canPlay||balance<5} onClick={()=>void open()}>{busy?"กำลังเปิด…":"ยืนยัน (ใช้ 5 Sparks)"}</button></div>
       </div></div>:null}
     {result?<div className="an-overlay" role="dialog" aria-modal="true" aria-label={result.hit?"พบเลขนางฟ้า":"โบนัสที่ได้รับ"}>
       <div className={"an-dialog "+(result.hit?"an-dialog--win":"an-dialog--bonus")}>
         {!result.hit?<><AngelArt number={Math.min(100,(state.picks||[]).slice(-1)[0]?.number||0)} large/>
-          <h3>ยังไม่ใช่เลขนางฟ้า</h3><p>แต่คุณได้รับโบนัส!</p>
+          <h3>ยังไม่ได้รับ Jackpot</h3><p>แต่คุณได้รับโบนัส!</p>
           <div className="an-win-value">+{fmt(result.bonus)} Sparks</div>
           <p>คืนค่าเปิด {fmt(result.refund)} Sparks + โบนัส {fmt(result.bonus)} Sparks · เพิ่ม Jackpot กลางอีก {fmt(result.bonus)} Sparks</p>
           <button type="button" className="an-primary" onClick={()=>setResult(null)}>กลับไปดูกระดาน</button>

@@ -23,7 +23,7 @@ export function qaEvaluationProgressPatch() {
           );
         }
 
-        const quotaEffectAnchor = `  useEffect(() => {\n    let cancelled = false;\n    setAgentQuotaLoading(true);`;
+        const quotaEffectAnchor = `  useEffect(() => {\n    let cancelled = false;\n    if (draftOnly) return;\n    setAgentQuotaLoading(true);`;
         if (!next.includes(quotaEffectAnchor)) {
           this.error("QA evaluation progress patch could not find Agent quota loading effect.");
         }
@@ -35,7 +35,7 @@ export function qaEvaluationProgressPatch() {
     catch { qaEvaluationProgressContextRef.current = crypto.randomUUID(); }
   }
   const qaEvaluationProgressContext = qaEvaluationProgressContextRef.current + "|" + selectedAgentOption?.username + "|" + selectedMonthKey + "|" + activeSubmittedRecordId;
-  const qaEvaluationProgressEnabled = Boolean(selectedAgentOption?.username) && monthlyResult.editable && workspaceView === "form" && evaluationStatus !== "Submitted";
+  const qaEvaluationProgressEnabled = !draftOnly && Boolean(selectedAgentOption?.username) && monthlyResult.editable && workspaceView === "form" && evaluationStatus !== "Submitted";
   const qaEvaluationLeaseRef = useRef("");
   const qaEvaluationProgressSnapshotRef = useRef({ completedCount: selectedAgentCaseCount, mode: "evaluation" as "edit" | "evaluation", statusText: "", isTestCase: false, enabled: false });
   qaEvaluationProgressSnapshotRef.current = { completedCount: selectedAgentCaseCount, mode: activeSubmittedRecordId ? "edit" : "evaluation", statusText: agentQuotaStatus?.text || "", isTestCase, enabled: qaEvaluationProgressEnabled };

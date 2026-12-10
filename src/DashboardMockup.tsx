@@ -6162,6 +6162,7 @@ export default function DashboardMockup({
   currentUser,
   caseAgentDirectory = [],
   dashboardSubTab,
+  recoveryOnly = false,
   caseDetailWorkspaceMode = false,
   externalSelectedAgent,
   externalSelectedMonthKey,
@@ -6194,6 +6195,7 @@ export default function DashboardMockup({
   currentUser: any;
   caseAgentDirectory?: CaseAgentDirectoryEntry[];
   dashboardSubTab: "overview" | "case-detail";
+  recoveryOnly?: boolean;
   caseDetailWorkspaceMode?: boolean;
   externalSelectedAgent?: string;
   externalSelectedMonthKey?: string;
@@ -6277,7 +6279,7 @@ export default function DashboardMockup({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [readOnlyRecovery, setReadOnlyRecovery] = useState(false);
+  const [readOnlyRecovery, setReadOnlyRecovery] = useState(recoveryOnly);
   const [lastLoadedAt, setLastLoadedAt] = useState(() => initialDashboardCache?.cachedAt || 0);
   const [loadRetryNonce, setLoadRetryNonce] = useState(0);
   const [quotaReadWaitMs, setQuotaReadWaitMs] = useState(() => firestoreReadWaitMs());
@@ -6346,8 +6348,9 @@ export default function DashboardMockup({
 
   useEffect(() => {
     let active = true;
-    const fallback = isQualityAssuranceRole(currentUser?.role);
+    const fallback = !recoveryOnly && isQualityAssuranceRole(currentUser?.role);
     setBulkCasePdfPermissionEnabled(fallback);
+    if (recoveryOnly) return;
     const roleKey = String(currentUser?.role || "")
       .trim()
       .toLowerCase()
@@ -6658,6 +6661,24 @@ export default function DashboardMockup({
               auditDateObj:item.auditDateObj?new Date(String(item.auditDateObj)):null})),
           };
         }
+        if (recoveryOnly) {
+          // Independent owner verification is required before this component mounts.
+          // Never refresh live case data or promote a stale snapshot to live data.
+          const recovered = cached || await loadCanonicalReportData({cachedEvaluations: isQualityAssuranceRole(currentUser?.role) ? readCachedEvaluationsForDisplay() : []});
+          if (cancelled) return;
+          const cases = recovered.cases.map(item => ({...item, auditDateObj:item.auditDateObj ? new Date(String(item.auditDateObj)) : null}));
+          setAllCases(cases);
+          setNoCaseEvaluations(recovered.noCaseEvaluations);
+          setAppealMergeCount(recovered.appealMergeCount);
+          if (cached) setLastLoadedAt(cached.cachedAt);
+          setReadOnlyRecovery(true);
+          setLoadError(cached ? "Emergency access · ข้อมูลสำรองล่าสุดของบัญชีนี้ (ดูอย่างเดียว)" : "Emergency access · ข้อมูลจากไฟล์อ้างอิงในระบบเท่านั้น ไม่ใช่ข้อมูล Firebase ล่าสุด");
+          if (cases.length && !cases.some(item => item.monthKey === selectedMonthKey)) {
+            const latestMonth=cases.map(item=>item.monthKey).filter(Boolean).sort().at(-1);
+            if(latestMonth){setSelectedMonthKey(latestMonth);setSelectedYear(latestMonth.slice(0,4));onSelectedMonthKeyChange?.(latestMonth);}
+          }
+          return;
+        }
         const hasVisibleSnapshot = sourceCases.length > 0 || Boolean(cached?.cases.length);
         const currentQuotaWaitMs = firestoreReadWaitMs();
         // A refresh event can be emitted by several mounted Dashboard helpers.
@@ -6737,7 +6758,7 @@ export default function DashboardMockup({
             console.warn("Dashboard display recovery is unavailable",recoveryError);
           }
         }
-        if (!isFirestoreQuotaError(error) && loadRetriesRef.current.count < 2 && navigator.onLine !== false) {
+        if (!recoveryOnly && !isFirestoreQuotaError(error) && loadRetriesRef.current.count < 2 && navigator.onLine !== false) {
           loadRetriesRef.current.count += 1;
           retryTimer = window.setTimeout(() => setLoadRetryNonce((value) => value + 1), 15_000);
         }
@@ -6753,7 +6774,7 @@ export default function DashboardMockup({
       cancelled = true;
       window.clearTimeout(retryTimer);
     };
-  }, [dataRefreshKey, loadRetryNonce, dashboardAccountScope]);
+  }, [dataRefreshKey, loadRetryNonce, dashboardAccountScope, recoveryOnly]);
 
   const visibleAgentList = useMemo(() => {
     const scopedCases = overviewAgentScopeList.length
@@ -7351,7 +7372,7 @@ export default function DashboardMockup({
     [monthlyKpiCases]
   );
 
-  const qaCanGenerateAllCasePdf = bulkCasePdfPermissionEnabled && !readOnlyRecovery;
+  const qaCanGenerateAllCasePdf = bulkCasePdfPermissionEnabled && !readOnlyRecovery && !recoveryOnly;
   const normalizedBulkCasePdfRole = String(currentUser?.role || "")
     .trim()
     .toLowerCase()

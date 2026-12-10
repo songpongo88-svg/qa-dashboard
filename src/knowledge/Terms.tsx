@@ -41,9 +41,15 @@ function SignaturePad({ onChange }: { onChange: (image: string) => void }) {
   </div>;
 }
 
-export function TermsAccessBoundary({ user, onLogout, children, repository = termsRepository }: {
-  user: KnowledgeUser; onLogout: () => void; children: React.ReactNode; repository?: TermsRepository;
+export function TermsAccessBoundary({ user, onLogout, children, repository = termsRepository, localRecovery = false }: {
+  user: KnowledgeUser; onLogout: () => void; children: React.ReactNode; repository?: TermsRepository; localRecovery?: boolean;
 }) {
+  // Independently verified owner recovery only exposes local cached reads/drafts.
+  // It does not create or represent a T&C acceptance; normal access is still gated.
+  if (localRecovery) return <>{children}</>;
+  return <LiveTermsAccessBoundary user={user} onLogout={onLogout} repository={repository}>{children}</LiveTermsAccessBoundary>;
+}
+function LiveTermsAccessBoundary({user,onLogout,children,repository}:{user:KnowledgeUser;onLogout:()=>void;children:React.ReactNode;repository:TermsRepository}) {
   const [state, setState] = useState<"loading" | "required" | "accepted" | "error">("loading");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);

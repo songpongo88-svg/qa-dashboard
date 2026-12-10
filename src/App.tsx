@@ -36,7 +36,7 @@ import * as XLSX from "xlsx";
 import DashboardMockup from "./DashboardMockup";
 import QASparks from "./QASparks";
 import SparksMining from "./SparksMining";
-import { syncSparksQaPasswordChange } from "./sparksQaPasswordLogin";
+import { syncSparksQaPasswordChange, signInSparksWithQaPassword } from "./sparksQaPasswordLogin";
 import SparksAccessGate, { SparksEnabledOnly } from "./SparksAccessGate";
 import HiddenTreasure from "./HiddenTreasure";
 import { DailyCheckinLoginPrompt } from "./DailyCheckinQuest";
@@ -51,6 +51,7 @@ import AppealOverrideMockup, { buildAppealCaseOverrides } from "./AppealOverride
 import QARubricMockup from "./QARubricMockup";
 import SummaryMockup from "./SummaryMockup";
 import ReportCenterMockup from "./ReportCenterMockup";
+import { WeeklySongponWorkspace } from "./WeeklySongponReview";
 import SignatureCenterMockup from "./SignatureCenterMockup";
 import PresentationMockup from "./PresentationMockup";
 import CoachingMockup from "./CoachingMockup";
@@ -69,7 +70,7 @@ import { upsertStoredEvaluation, isTestCaseEvaluation, invalidateStoredEvaluatio
 import { useDeletedEvaluationRecovery } from "./useDeletedEvaluationRecovery";
 import { useDashboardAutoRefresh } from "./useDashboardAutoRefresh";
 import { fetchDashboardRevision } from "./dashboardRevision";
-import { firestoreReadWaitMs, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
+import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs } from "./firestoreReadPolicy";
 import PageHero from "./PageHero";
 import TeamChatMockup, { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
 import CallHistoryMockup from "./CallHistoryMockup";
@@ -100,6 +101,7 @@ import { clearStoredProfilePhoto, fetchStoredProfilePhoto, upsertStoredProfilePh
 import { appendUserProfileHistory } from "./profileHistoryStore";
 import TermsWorkspace, { TermsAccessBoundary } from "./knowledge/Terms";
 import UserGuide, { GuideDrawer } from "./knowledge/UserGuide";
+import { bundledGuideRepository } from "./knowledge/guideStore";
 
 // data-password-history-v83
 import {
@@ -197,6 +199,7 @@ type UserProfileSnapshot = {
 };
 
 type CurrentUser = {
+  draftOnly?: boolean;
   username: string;
   displayName: string;
   role: UserRole;
@@ -279,6 +282,7 @@ type AppTab =
   | "call-history"
   | "summary"
   | "report-center"
+  | "weekly-operations"
   | "signature-center"
   | "presentation-builder"
   | "coaching"
@@ -431,6 +435,12 @@ const QA_THEME_OPTIONS: QaThemeOption[] = [
   { id: LINE_DRAWING_THEME.id as QaThemeId, label: LINE_DRAWING_THEME.label, swatches: LINE_DRAWING_THEME.swatches as [string,string,string], sceneImage: LINE_DRAWING_THEME.image, description: LINE_DRAWING_THEME.description },
 ];
 const INACTIVITY_LIMIT_MS = SESSION_INACTIVITY_MS;
+const RECOVERY_RESTORE_HINT = "qa:owner-recovery:last-activity:v1";
+// This is only a hint to reverify the server cookie, never an authorization grant.
+function recoveryRestoreHintIsRecent() {
+  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>0 && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
+}
+function clearRecoveryRestoreHint() { try {window.sessionStorage.removeItem(RECOVERY_RESTORE_HINT);} catch {} }
 const WARNING_BEFORE_MS = 1 * 60 * 1000;
 const WARNING_TIME_MS = INACTIVITY_LIMIT_MS - WARNING_BEFORE_MS;
 // Match the existing production quota-protection cadence while also
@@ -772,6 +782,7 @@ const VALID_APP_TABS = new Set<AppTab>([
   "call-history",
   "summary",
   "report-center",
+  "weekly-operations",
   "signature-center",
   "presentation-builder",
   "coaching",
@@ -816,6 +827,7 @@ const WORKSPACE_TAB_LABELS: Record<AppTab | "case-detail", string> = {
   "call-history": "Calls",
   summary: "Analytics",
   "report-center": "Report Center",
+  "weekly-operations": "Weekly Operations Review",
   "signature-center": "Signatures",
   "presentation-builder": "QA Slides",
   coaching: "Coaching",
@@ -1376,6 +1388,7 @@ function buildRolePermissionOverrides(logs: UsageLogEvent[]) {
 
 function hasRolePermission(user: CurrentUser | null, permissions: RolePermissionMap, key: RolePermissionKey) {
   if (!user) return false;
+  if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary","viewQaSparks"].includes(key);
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
 
@@ -3964,11 +3977,87 @@ function ThemePickerModal({
   );
 }
 
+// No account details, cached cases or privileged workspace actions are mounted
+// while the authoritative permission/session read is unavailable.
+function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, ownerCandidate }: {
+  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void; ownerCandidate?: string;
+}) {
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const nextAutoRetry = useRef(Date.now() + 300_000);
+  const nextManualRetry = useRef(0);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setClock(now);
+      if (quota && !busyRef.current && document.visibilityState === "visible" && navigator.onLine !== false && now >= nextAutoRetry.current) {
+        nextAutoRetry.current = now + 300_000;
+        nextManualRetry.current = now + 60_000;
+        retryRef.current();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [quota]);
+  const manualRetry = () => {
+    const now = Date.now();
+    if (busyRef.current || now < nextManualRetry.current) return;
+    nextManualRetry.current = now + 60_000;
+    nextAutoRetry.current = now + 300_000;
+    setClock(now);
+    retryRef.current();
+  };
+  const cooldown = Math.max(0, Math.ceil((nextManualRetry.current - clock) / 1000));
+  const sparksAvailable = ["supabase", "hybrid"].includes(String(import.meta.env?.VITE_SPARKS_AUTH_MODE || ""));
+  return (
+    <main data-qa-access-recovery="true" className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900" style={{ fontFamily: "var(--qa-web-font)" }}>
+      <div className="mx-auto max-w-3xl">
+        <header className="flex items-center gap-3 border-b border-slate-200 pb-5">
+          <img src="/robinhood-logo.png" alt="" className="h-10 w-10 object-contain" />
+          <div><div className="text-lg font-semibold">Robinhood QA Operations</div><div className="text-xs text-slate-500">Limited Access</div></div>
+        </header>
+        <section className="mt-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm" aria-live="polite">
+          <div className="text-xs font-semibold uppercase tracking-wider text-amber-700">{quota ? "Firestore quota limit" : "Access verification unavailable"}</div>
+          <h1 className="mt-2 text-xl font-semibold">{quota ? "ฐานข้อมูลจำกัดการใช้งานชั่วคราว" : "ตรวจสอบสิทธิ์ไม่สำเร็จ"}</h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600">{quota ? "ระบบยังเปิดอยู่ แต่ไม่สามารถตรวจสอบสิทธิ์และโหลดข้อมูล QA จากฐานข้อมูลได้ในขณะนี้ ไม่จำเป็นต้องออกจากระบบเพื่อทดลองเชื่อมต่อใหม่" : message}</p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">ข้อมูลเคส คะแนน รายงาน และการแก้ไขสิทธิ์ยังไม่เปิดให้ใช้งาน จนกว่าจะตรวจสอบสิทธิ์กับระบบกลางสำเร็จ</p>
+          {quota && <p className="mt-3 text-xs text-slate-500">ระบบตรวจสอบการเชื่อมต่อใหม่อัตโนมัติทุก 5 นาทีขณะเปิดหน้านี้และออนไลน์</p>}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" disabled={busy || cooldown > 0} onClick={manualRetry} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? "กำลังตรวจสอบ..." : cooldown > 0 ? "ลองใหม่ได้ใน " + cooldown + " วินาที" : "ตรวจสอบการเชื่อมต่อใหม่"}</button>
+            <button type="button" disabled={busy} onClick={onLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">ออกจากระบบ</button>
+          </div>
+        </section>
+        {sparksAvailable && <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold">QA Sparks</h2><p className="mt-1 text-sm leading-6 text-slate-600">เปิดระบบแยกและยืนยันตัวตนผ่านอีเมล โดยไม่ใช้สิทธิ์ QA Dashboard ที่ยังตรวจสอบไม่ได้</p>
+          <a href="/?sparks=1" className="mt-3 inline-flex rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium">เปิด QA Sparks</a>
+        </section>}
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const [globalSidebarCollapsed, setGlobalSidebarCollapsed] = useState(false);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [storedUserCandidate] = useState<CurrentUser | null>(() => readStoredUser());
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const offlineQa = currentUser?.draftOnly === true;
+  const offlineQaRef = useRef(false);
+  offlineQaRef.current = offlineQa;
+  const ownerRecoveryGrantRef = useRef(0);
+  const recoveryActivityWriteRef = useRef(0);
+  const recoveryRecheckRef = useRef<() => void>(()=>{});
+  const [recoveryVerificationPaused,setRecoveryVerificationPaused] = useState(false);
+  const [recoveryVerificationBusy,setRecoveryVerificationBusy] = useState(false);
+  const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
+  const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
+  const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
+  const [ownerRecoveryDirectory, setOwnerRecoveryDirectory] = useState<Array<{username:string;displayName:string;agentName:string;role:string}>>([]);
+  const [ownerRecoveryNotice, setOwnerRecoveryNotice] = useState("");
+  const ownerQuotaLoginRef = useRef(false);
+  const ownerRecoveryFailureRef = useRef("");
   const characterVersion = useCharacterCollectionAccount(currentUser?.username);
   const lineDrawingVersion = useLineDrawingCollectionAccount(currentUser?.username);
   const specialUsage = useSpecialThemeUsage(currentUser?.username);
@@ -3978,8 +4067,11 @@ export default function App() {
   const [coachingRecords, setCoachingRecords] = useState<StoredCoachingRecord[]>([]);
   const [coachingAppointmentsOpen, setCoachingAppointmentsOpen] = useState(false);
   const [sessionValidationPending, setSessionValidationPending] = useState(
-    () => Boolean(storedUserCandidate)
+    () => Boolean(storedUserCandidate) || recoveryRestoreHintIsRecent() || new URLSearchParams(window.location.search).get("qa-recovery") === "1"
   );
+  const [sessionRestoreQuota, setSessionRestoreQuota] = useState(false);
+  const freshAccessRequiredRef = useRef(false);
+  const [sessionRestoreAttempt, setSessionRestoreAttempt] = useState(0);
   const [username, setUsername] = useState(
     () => readLocalStorageSafely(REMEMBERED_USERNAME_KEY) || ""
   );
@@ -4036,6 +4128,9 @@ export default function App() {
   const [rolePermissions, setRolePermissions] = useState<RolePermissionMap>(() => buildRolePermissionOverrides([]));
   const [accessRulesReady, setAccessRulesReady] = useState(false);
   const [individualPermissionError, setIndividualPermissionError] = useState("");
+  const [individualPermissionQuota, setIndividualPermissionQuota] = useState(false);
+  const permissionActorRef = useRef("");
+  permissionActorRef.current = currentUser ? currentUser.username + ":" + (currentUser.sessionId || "") : "";
   const [individualPermissionRefreshing, setIndividualPermissionRefreshing] = useState(false);
   const [buildMeta, setBuildMeta] = useState<BuildMeta>(() => ({
     ...DEFAULT_BUILD_META,
@@ -4132,6 +4227,7 @@ export default function App() {
   const [qaDataCheckedAt, setQaDataCheckedAt] = useState(0);
 
   const refreshQaDashboardData = useCallback(() => {
+    if(offlineQaRef.current) return Date.now();
     const nextKey = Date.now();
     invalidateStoredEvaluationCache();
     clearAppealEventReadCache();
@@ -4330,6 +4426,51 @@ export default function App() {
     window.history.replaceState({}, "", cleanUrl.toString());
   };
 
+  // Only the independently verified active owner may open local-only QA.
+  // Never persist a synthetic Firestore session or derive access from browser roles.
+  const verifyOwnerRecovery = async () => {
+    const response = await fetch("/api/sparks-auth?action=qa-owner-recovery", {cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(35000)});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return { denied: response.status === 401 || response.status === 403, result:null };
+    return {denied:false,result};
+  };
+  const enterOwnerRecovery = async (candidate: string, typedPassword?: string) => {
+    if (candidate.trim().toLowerCase() !== "songpon") return false;
+    ownerRecoveryFailureRef.current = "";
+    try {
+      if (typedPassword) await signInSparksWithQaPassword(candidate, typedPassword);
+      const verification = await verifyOwnerRecovery();
+      const result = verification.result;
+      if (result?.ok === true && result.recovery === false) { ownerQuotaLoginRef.current=false; return false; }
+      if (result?.ok !== true || result.recovery !== true || result.actor?.username !== "songpon" ||
+          result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) {
+        ownerRecoveryFailureRef.current = "ตรวจสอบสิทธิ์สำรองไม่สำเร็จ กรุณายืนยันตัวตนอีกครั้ง";return false;
+      }
+      const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
+      ownerRecoveryGrantRef.current = Date.now()+120_000;
+      recoveryActivityWriteRef.current=Date.now();
+      writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
+      setRecoveryVerificationPaused(false);
+      setRecoverySparksActor(result.actor);
+      setRecoveryCentralReady(false);
+      setOwnerRecoveryDirectory(result.directory.filter((row:any)=>row?.status==="Active" && typeof row.username==="string" && typeof row.displayName==="string" && !["Quality Assurance","SKY CC"].includes(row.role)).map((row:any)=>({username:row.username,displayName:row.displayName,agentName:row.displayName,role:String(row.role||"")})));
+      offlineQaRef.current=true;
+      setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
+      setAccessRulesReady(true);setSessionValidationPending(false);setCurrentUser(next);
+      setShowChangePasswordModal(false);setShowResetPasswordModal(false);setPassword("");setLoginError("");
+      setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");
+      const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");
+      const tab=url.searchParams.get("tab")==="create-evaluation"?"create-evaluation":"dashboard";
+      url.searchParams.set("tab",tab);url.searchParams.delete("workspace");url.searchParams.delete("editCaseId");
+      window.history.replaceState({}, "", url.toString());
+      setActiveTab(tab);setActiveWorkspaceTab(tab);setOpenWorkspaceTabs(tab==="dashboard"?["dashboard"]:["dashboard","create-evaluation"]);
+      return true;
+    } catch (error) {
+      ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนสำรองได้";
+      return false;
+    }
+  };
+
   const activateUserSession = async (user: CurrentUser) => {
     try {
       const session = await createStoredUserSession(user);
@@ -4354,6 +4495,11 @@ export default function App() {
       return authenticatedUser;
     } catch (error) {
       console.error("Secure session creation failed", error);
+      if (isFirestoreQuotaError(error) && user.username.trim().toLowerCase()==="songpon") {
+        ownerQuotaLoginRef.current=true;
+        if(await enterOwnerRecovery(user.username,password.trim())) return null;
+        setLoginError(ownerRecoveryFailureRef.current || "ไม่สามารถยืนยันสิทธิ์สำรองได้");return null;
+      }
       setLoginError("Unable to create a secure session. Please try signing in again.");
       return null;
     }
@@ -4363,8 +4509,11 @@ export default function App() {
     let cancelled = false;
 
     async function restoreSecureSession() {
-      const storedUser = storedUserCandidate;
+      const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
+      const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
+      if ((legacyRecovery || recoveryRestoreHintIsRecent()) && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
+        setSessionRestoreQuota(false);
         setSessionValidationPending(false);
         return;
       }
@@ -4407,6 +4556,7 @@ export default function App() {
           if (!validation.valid) {
             clearCurrentUserStorage();
             if (!cancelled) {
+              setSessionRestoreQuota(false);
               setCurrentUser(null);
               setLoginError(
                 validation.reason === "expired"
@@ -4426,10 +4576,23 @@ export default function App() {
 
         if (!cancelled) {
           lastSessionTouchRef.current = Date.now();
+          setSessionRestoreQuota(false);
           setCurrentUser(restoredUser);
         }
       } catch (error) {
+        if (isFirestoreQuotaError(error) && storedUser.sessionId && storedUser.sessionPolicyVersion === SESSION_POLICY_VERSION) {
+          noteFirestoreReadError(error);
+          freshAccessRequiredRef.current = true;
+          // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
+          if (!cancelled && await enterOwnerRecovery(storedUser.username)) return;
+          if (!cancelled) {
+            if(storedUser.username.trim().toLowerCase()==="songpon") {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
+            else setSessionRestoreQuota(true);
+          }
+          return;
+        }
         console.error("Secure session restore failed", error);
+        if (!cancelled) setSessionRestoreQuota(false);
         clearCurrentUserStorage();
         if (!cancelled) {
           setCurrentUser(null);
@@ -4447,7 +4610,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [storedUserCandidate]);
+  }, [storedUserCandidate, sessionRestoreAttempt]);
 
   const welcomeName = useMemo(() => {
     if (!currentUser) return "";
@@ -4693,6 +4856,7 @@ export default function App() {
     let cancelled = false;
 
     async function loadWorkspaceProfilePhoto() {
+      if (offlineQa) return;
       if (!currentUser?.username) {
         setWorkspaceProfilePhoto("");
         setWorkspaceProfilePhotoError("");
@@ -4751,7 +4915,7 @@ export default function App() {
       if (coachingCheckInFlight || (!forceRefresh && now - lastCoachingCheckAt < coachingCheckIntervalMs)) return;
       coachingCheckInFlight = true;
       lastCoachingCheckAt = now;
-      if (!currentUser) {
+      if (!currentUser || offlineQa) {
         if (active) setCoachingAssignmentAllowed(false);
         coachingCheckInFlight = false;
         return;
@@ -4797,7 +4961,7 @@ export default function App() {
       window.removeEventListener("focus", pollIfVisible);
       if (timer) window.clearInterval(timer);
     };
-  }, [currentUser?.username, currentUser?.displayName, currentUser?.agentName, currentUser?.role]);
+  }, [currentUser?.username, currentUser?.displayName, currentUser?.agentName, currentUser?.role, offlineQa]);
 
   const dashboardCoachingAppointments = useMemo(() => {
     if (!currentUser) return [];
@@ -4883,9 +5047,11 @@ export default function App() {
         "exportPdf"
       )
     : false;
+  const weeklyOperationsAllowed = reportCenterAllowed && analyticsAllowed && analyticsExportAllowed && analyticsAllAgentsAllowed && analyticsAllTeamsAllowed && roleScopedAgentNames.length === 0;
   // data-overview-agent-permission-v94-app
   // data-analytics-permission-scope-v95-app
   const qaEvaluationAgentOptions = useMemo(() => {
+    if (offlineQa) return ownerRecoveryDirectory;
     return effectiveUserAccounts
       .filter((account) => account.status !== "Suspended")
       .filter((account) => Boolean((rolePermissions[account.role] || getDefaultRolePermissions(account.role)).qaEvaluationTarget))
@@ -4896,7 +5062,7 @@ export default function App() {
         role: account.role,
         email: account.email,
       }));
-  }, [effectiveUserAccounts, rolePermissions]);
+  }, [effectiveUserAccounts, rolePermissions, offlineQa, ownerRecoveryDirectory]);
   const currentUsernameKey = currentUser?.username?.trim().toLowerCase() || "";
   const currentDisplayNameKey = currentUser?.displayName?.trim().toLowerCase() || "";
 
@@ -4908,7 +5074,7 @@ export default function App() {
   const usageLogAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "viewUsageLog") : false;
   const createEvaluationAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "createEvaluation") : false;
   const deletedEvaluationRecovery = useDeletedEvaluationRecovery(
-    Boolean(currentUser && accessRulesReady && !sessionValidationPending && createEvaluationAllowed),
+    Boolean(currentUser && !offlineQa && accessRulesReady && !individualPermissionError && !sessionValidationPending && createEvaluationAllowed),
     refreshQaDashboardData
   );
   const takePreTestAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "takePreTest") : false;
@@ -4928,7 +5094,7 @@ export default function App() {
   const appealReviewActionAllowed = currentUser?.role === "Quality Assurance" && hasRolePermission(currentUser, rolePermissions, "reviewAppeals");
   const appealRawdataExportAllowed = appealReviewActionAllowed && hasRolePermission(currentUser, rolePermissions, "exportAppealRawdata");
   // Every signed-in role can track its scoped cases. Decisions remain QA-only.
-  const appealRequestsAllowed = Boolean(currentUser);
+  const appealRequestsAllowed = !offlineQa && Boolean(currentUser);
   const appealSeniorAgentNames = useMemo(() => {
     if (!["Senior", "Supervisor"].includes(String(currentUser?.role || ""))) return null;
     const seniorAccount = effectiveUserAccounts.find(account =>
@@ -4963,7 +5129,7 @@ export default function App() {
   const rubricAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "viewRubric") : false;
   const rubricManageAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "manageRubric") : false;
   const passwordResetAdminAllowed = currentUser ? hasRolePermission(currentUser, rolePermissions, "resetPassword") : false;
-  const passwordResetShortcutAllowed = Boolean(currentUser) && (
+  const passwordResetShortcutAllowed = !offlineQa && Boolean(currentUser) && (
     passwordResetAdminAllowed ||
     PASSWORD_RESET_ADMIN_USERNAMES.has(currentUsernameKey) ||
     PASSWORD_RESET_ADMIN_DISPLAY_NAMES.has(currentDisplayNameKey)
@@ -4973,7 +5139,7 @@ export default function App() {
       request.status === "Pending" &&
       request.username.trim().toLowerCase() !== currentUsernameKey
   ).length;
-  const userDirectoryAllowed = Boolean(currentUser);
+  const userDirectoryAllowed = !offlineQa && Boolean(currentUser);
   const roleManagementAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageRoles");
   const termsManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageUsers");
   const guideManageAllowed = Boolean(currentUser) && hasRolePermission(currentUser, rolePermissions, "manageRubric");
@@ -4983,7 +5149,7 @@ export default function App() {
     userDirectoryAllowed || roleManagementAllowed || maintenanceAdminAllowed
   );
   const teamChatAllowed = Boolean(currentUser && CHAT_FEATURE_ENABLED && hasRolePermission(currentUser, rolePermissions, "useTeamChat"));
-  const maintenanceBlocked = Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
+  const maintenanceBlocked = !offlineQa && Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
   const canUseAdminAccountMenu = Boolean(currentUser) && (
     usageLogAllowed || roleAdminAllowed || passwordResetShortcutAllowed
   );
@@ -5054,9 +5220,11 @@ export default function App() {
   }
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
+    if (currentUser?.draftOnly && !["dashboard","create-evaluation","summary","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
     if (workspacePermission && !hasRolePermission(currentUser, rolePermissions, workspacePermission)) return `missing ${workspacePermission} permission`;
+    if (tab === "weekly-operations" && !weeklyOperationsAllowed) return "missing full-scope weekly operations permission";
     if (tab === "summary" && !analyticsAllowed) return "missing viewSummary permission";
     if (tab === "coaching" && !coachingAllowed) return "missing viewCoaching permission";
     if (tab === "usage-log" && !usageLogAllowed) return "missing viewUsageLog permission";
@@ -5073,6 +5241,7 @@ export default function App() {
     accessRulesReady,
     rolePermissions,
     analyticsAllowed,
+    weeklyOperationsAllowed,
     appealOverrideAllowed,
     appealRequestsAllowed,
     coachingAllowed,
@@ -5370,6 +5539,7 @@ export default function App() {
   };
 
   const handleAccountMenuChange = (value: string) => {
+    if (offlineQa && value !== "logout") {setSidebarPermissionNotice(value);return;}
     setAccountMenuValue(value);
 
     if (value === "change-password") {
@@ -5397,6 +5567,7 @@ export default function App() {
   };
 
   const handleEvaluationSubmitted = async (payload: EvaluationSubmitPayload) => {
+    if (offlineQa) return;
     if (!currentUser) return;
     const submittedAtMs = Date.now();
     const normalizedCaseId = String(payload.caseId || "UNTITLED").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "-");
@@ -5529,6 +5700,7 @@ export default function App() {
   };
 
   const loadInboxTasks = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) {
       setInboxTasks([]);
       return;
@@ -5942,6 +6114,7 @@ export default function App() {
   };
 
   const loadChatData = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) {
       setChatMessages([]);
       setOnlineUsers([]);
@@ -5982,6 +6155,7 @@ export default function App() {
   };
 
   const sendPresence = async () => {
+    if (offlineQaRef.current) return;
     if (!currentUser) return;
     if (!CHAT_SUPABASE_POLLING_ENABLED) return;
     await logUsageEvent(currentUser, "user_presence", {
@@ -6108,8 +6282,28 @@ export default function App() {
   const loadRoleOverrides = async () => {
     // Do not infer Inherit Role from a failed authoritative individual read.
     const actor = currentUser;
-    const individualRequest = actor ? fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "" })).catch(error => ({ snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ") })) : Promise.resolve({ snapshot: null, error: "" });
+    if (actor?.draftOnly) return;
+    const identity = actor ? actor.username + ":" + (actor.sessionId || "") : "";
+    const stillCurrent = () => permissionActorRef.current === identity;
     try {
+      // Verify the inexpensive authoritative permission request before any broad role/profile/log reads.
+      const individual = actor ? await fetchIndividualPermissions(actor).then(snapshot => ({ snapshot, error: "", quota: false })).catch(error => {
+        const quota = isFirestoreQuotaError(error);
+        if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
+        return { snapshot: null, error: String(error?.message || "ตรวจสอบสิทธิ์รายบุคคลไม่สำเร็จ"), quota };
+      }) : { snapshot: null, error: "", quota: false };
+      if (!stillCurrent()) return;
+      if (individual.error) {
+        if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
+          if (await enterOwnerRecovery(actor.username)) return;
+          ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+        }
+        setIndividualPermissionError(individual.error);
+        setIndividualPermissionQuota(individual.quota);
+        setAccessRulesReady(false);
+        return;
+      }
+      const requireFresh = freshAccessRequiredRef.current;
       let nextOverrides: Record<string, UserRole> = {};
       let nextProfiles: Record<string, UserProfileSnapshot> = {};
       let nextPermissions = buildRolePermissionOverrides([]);
@@ -6117,8 +6311,8 @@ export default function App() {
 
       try {
         const [storedProfiles, storedPermissions] = await Promise.all([
-          fetchStoredUserProfiles(),
-          fetchStoredRolePermissions(),
+          fetchStoredUserProfiles({ requireFresh }),
+          fetchStoredRolePermissions({ requireFresh }),
         ]);
         if (storedProfiles.length) {
           nextProfiles = {
@@ -6134,7 +6328,8 @@ export default function App() {
           };
           loadedPersistentStore = true;
         }
-      } catch {
+      } catch (error) {
+        if (requireFresh || isFirestoreQuotaError(error)) throw error;
         // The new persistent tables may not exist yet; legacy logs still keep the app usable.
       }
 
@@ -6145,23 +6340,22 @@ export default function App() {
         nextPermissions = buildRolePermissionOverrides(logs);
       }
 
-      const individual = await individualRequest;
-      if (individual.error) {
-        setIndividualPermissionError(individual.error);
-        return;
-      }
+      if (!stillCurrent()) return;
       if (individual.snapshot) nextPermissions[INDIVIDUAL_PERMISSION_CONTEXT] = individual.snapshot;
       setRoleOverrides(nextOverrides);
       setProfileOverrides(nextProfiles);
       setRolePermissions(nextPermissions);
       setIndividualPermissionError("");
+      setIndividualPermissionQuota(false);
+      freshAccessRequiredRef.current = false;
+      setAccessRulesReady(true);
 
       setCurrentUser((previousUser) => {
         if (!previousUser) return previousUser;
         const normalizedUsername = previousUser.username.trim().toLowerCase();
         const baseAccount = USER_ACCOUNTS.find((account) => account.username.trim().toLowerCase() === normalizedUsername);
         const profile = nextProfiles[normalizedUsername];
-        const nextRole = profile?.role || nextOverrides[normalizedUsername] || baseAccount?.role;
+        const nextRole = individual.snapshot?.role || profile?.role || nextOverrides[normalizedUsername] || baseAccount?.role;
         const nextDisplayName = profile?.displayName || previousUser.displayName;
         const nextAgentName = profile?.agentName || previousUser.agentName;
         const nextEmail = profile?.email || previousUser.email;
@@ -6181,8 +6375,17 @@ export default function App() {
           email: nextEmail,
         };
       });
-    } catch {
+    } catch (error) {
+      if (!stillCurrent()) return;
+      const quota = isFirestoreQuotaError(error);
+      if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
+      if (quota && actor?.username.trim().toLowerCase() === "songpon") {
+        if(await enterOwnerRecovery(actor.username))return;
+        ownerQuotaLoginRef.current=true;setCurrentUser(null);setUsername(actor.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");return;
+      }
+      setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
+      setAccessRulesReady(false);
     }
   };
 
@@ -6260,35 +6463,33 @@ export default function App() {
       setRoleOverrides({});
       setProfileOverrides({});
       setIndividualPermissionError("");
+      setIndividualPermissionQuota(false);
       setAccessRulesReady(false);
       return () => {
         cancelled = true;
       };
     }
 
+    if (currentUser.draftOnly) { setAccessRulesReady(true); return; }
     setAccessRulesReady(false);
 
     void (async () => {
-      try {
-        await loadRoleOverrides();
-      } finally {
-        if (!cancelled) setAccessRulesReady(true);
-      }
+      if (!cancelled) await loadRoleOverrides();
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.username]);
+  }, [currentUser?.username, currentUser?.sessionId, offlineQa]);
 
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || offlineQa || !accessRulesReady || individualPermissionError) return;
     if (maintenanceBlocked) return;
     logUsageEvent(currentUser, "tab_view", {
       tab: activeTab,
       details: { dashboardSubTab },
     });
-  }, [activeTab, dashboardSubTab, currentUser, maintenanceBlocked]);
+  }, [activeTab, dashboardSubTab, currentUser, maintenanceBlocked, accessRulesReady, individualPermissionError]);
 
   const lastInboxPolledAtRef = useRef(0);
   const inboxPollIdentityRef = useRef("");
@@ -6497,7 +6698,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (sessionValidationPending) return;
+    if (sessionValidationPending || offlineQa) return;
     if (currentUser) {
       saveCurrentUserStorage(currentUser);
     }
@@ -6721,6 +6922,7 @@ export default function App() {
   }
 
   const handleWorkspaceProfilePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (offlineQa) return;
     const file = event.target.files?.[0];
     event.target.value = "";
 
@@ -6748,6 +6950,7 @@ export default function App() {
   };
 
   const handleWorkspaceProfilePhotoDefault = async () => {
+    if (offlineQa) return;
     if (!currentUser) return;
 
     setWorkspaceProfilePhotoUploading(true);
@@ -6764,6 +6967,8 @@ export default function App() {
   };
 
   const clearLocalSession = (message = "") => {
+    clearRecoveryRestoreHint();
+    setRecoveryVerificationPaused(false);
     clearSessionTimers();
     resetWorkspaceSessionState();
     setShowSessionWarning(false);
@@ -6823,6 +7028,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (offlineQa) { ownerRecoveryGrantRef.current=0;setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;void fetch("/api/sparks-auth",{method:"DELETE",credentials:"same-origin"});clearLocalSession();return; }
     endSessionEverywhere("manual");
   };
 
@@ -6907,6 +7113,7 @@ export default function App() {
   };
 
   const handleInactivityLogout = () => {
+    if (offlineQa) {handleLogout();return;}
     endSessionEverywhere("inactivity");
   };
 
@@ -6999,6 +7206,10 @@ export default function App() {
     if (!currentUser) return;
 
     const now = Date.now();
+    if (offlineQa && !recoveryVerificationPaused && now-recoveryActivityWriteRef.current>=15_000) {
+      recoveryActivityWriteRef.current=now;
+      writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(now));
+    }
     if (
       currentUser.sessionId &&
       now - lastSessionTouchRef.current >= SESSION_TOUCH_INTERVAL_MS
@@ -7050,7 +7261,7 @@ export default function App() {
   }, [currentUser, showSessionWarning]);
 
   useEffect(() => {
-    if (!currentUser || !currentUserWasRestoredRef.current || restoredLoginLoggedRef.current) return;
+    if (!currentUser || offlineQa || !currentUserWasRestoredRef.current || restoredLoginLoggedRef.current) return;
 
     const marker = `qa-restored-login:${currentUser.username}:${currentUser.loginAt}`;
     if (sessionStorage.getItem(marker)) {
@@ -7068,6 +7279,77 @@ export default function App() {
     });
   }, [activeTab, currentUser]);
 
+  useEffect(() => {
+    if (!offlineQa) return;
+    let alive=true, checking=false, lastCheckAt=0;
+    const check=async()=>{
+      if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
+      checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
+      try{
+        const {denied,result}=await verifyOwnerRecovery();
+        if(!alive||!offlineQaRef.current)return;
+        // A definite server denial is different from a temporary connection error.
+        if(denied){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
+        if(result?.ok===true && (result.recovery===false || (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active"))){
+          ownerRecoveryGrantRef.current=Date.now()+120_000;
+          setRecoveryVerificationPaused(false);
+          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
+          else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
+        }
+      }catch{/* Temporary failure cannot revoke the existing server cookie. */}
+      finally{checking=false;if(alive)setRecoveryVerificationBusy(false);}
+    };
+    recoveryRecheckRef.current=()=>void check();
+    const checkExpiry=()=>{
+      if(!alive||!offlineQaRef.current||document.visibilityState!=="visible")return;
+      if(Date.now()>=ownerRecoveryGrantRef.current){
+        // Pause private content until the server renews the short grant.
+        // Do not clear local session, workspace selections, or server cookies.
+        setRecoveryVerificationPaused(true);
+        if(Date.now()-lastCheckAt>=15_000)void check();
+      }
+    };
+    const onReturn=()=>{
+      if(document.visibilityState!=="visible")return;
+      checkExpiry();
+      if(Date.now()-lastCheckAt>=15_000)void check();
+    };
+    const refresh=window.setInterval(()=>void check(),60_000);
+    const expiry=window.setInterval(checkExpiry,1000);
+    window.addEventListener("focus",onReturn);
+    window.addEventListener("online",onReturn);
+    document.addEventListener("visibilitychange",onReturn);
+    return()=>{
+      alive=false;recoveryRecheckRef.current=()=>{};
+      window.clearInterval(refresh);window.clearInterval(expiry);
+      window.removeEventListener("focus",onReturn);
+      window.removeEventListener("online",onReturn);
+      document.removeEventListener("visibilitychange",onReturn);
+    };
+  },[offlineQa]);
+
+  const resumeCentralWorkspace = async () => {
+    if (!offlineQa || !recoveryCentralReady || recoveryResumeBusy) return;
+    setRecoveryResumeBusy(true);
+    try {
+      const stored=readStoredUser();
+      if(!stored?.sessionId || stored.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase() || stored.sessionPolicyVersion!==SESSION_POLICY_VERSION) {
+        setOwnerRecoveryNotice("Firebase พร้อมแล้ว · Save Draft ก่อน Login ใหม่เพื่อคืนสิทธิ์ปกติ");return;
+      }
+      // The server independently checks the real existing session and its current permissions.
+      const permission=await fetchIndividualPermissions(stored);
+      if(!permission.profileAvailable || permission.status!== "Active" || permission.username.trim().toLowerCase()!==stored.username.trim().toLowerCase()) throw Error("Current session unavailable");
+      const validation=await validateStoredUserSession(stored.sessionId,stored.username);
+      if(!validation.valid)throw Error("Current session expired");
+      freshAccessRequiredRef.current=true;
+      setAccessRulesReady(false);setIndividualPermissionError("");setIndividualPermissionQuota(false);
+      clearRecoveryRestoreHint();setRecoveryVerificationPaused(false);
+      setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
+      setCurrentUser({...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt});
+    }catch{setOwnerRecoveryNotice("ยังคืน Session ปกติไม่ได้ · Draft เดิมยังอยู่ กรุณา Save Draft ก่อน Login ใหม่เมื่อพร้อม");}
+    finally{setRecoveryResumeBusy(false);}
+  };
+
   const handleLogin = () => {
     void handleLoginAsync();
   };
@@ -7075,6 +7357,18 @@ export default function App() {
   const handleLoginAsync = async () => {
     const normalizedUsername = username.trim().toLowerCase();
     const normalizedPassword = password.trim();
+
+    // A known quota outage must not attempt a normal Firebase session first:
+    // cached profile reads can succeed while the authoritative permission read fails.
+    // Verify the entered password with the independent provider before clearing it.
+    if (normalizedUsername === "songpon" && (ownerQuotaLoginRef.current || firestoreReadWaitMs()>0)) {
+      ownerQuotaLoginRef.current=true;
+      if (await enterOwnerRecovery(normalizedUsername,normalizedPassword)) return;
+      if(ownerQuotaLoginRef.current) {
+        setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;
+      }
+      // The recovery API confirmed Firebase is healthy; use normal login below.
+    }
 
     // Direct Firebase profile login first.
     // This makes generated password from qa_user_profiles the source of truth.
@@ -7162,6 +7456,11 @@ export default function App() {
         return;
       }
     } catch (error) {
+      if (isFirestoreQuotaError(error) && normalizedUsername==="songpon") {
+        ownerQuotaLoginRef.current=true;
+        if(await enterOwnerRecovery(normalizedUsername,normalizedPassword))return;
+        setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;
+      }
       setLoginError(`Login check failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
@@ -7694,6 +7993,10 @@ export default function App() {
     await loadPasswordResetRequests();
   };
 
+  if (sessionRestoreQuota) {
+    return <QaAccessRecoveryScreen quota ownerCandidate={storedUserCandidate?.username} busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
+  }
+
   if (sessionValidationPending) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4">
@@ -7828,8 +8131,21 @@ export default function App() {
     );
   }
 
+  if (offlineQa && recoveryVerificationPaused) {
+    return <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4" role="status">
+      <div className="rounded-[28px] border border-violet-100 bg-white px-8 py-7 text-center shadow-sm">
+        <div className="text-base font-semibold text-slate-900">กำลังตรวจสอบ Session สำรอง</div>
+        <p className="mt-2 text-sm text-slate-600">ยังไม่ได้ออกจากระบบ · Draft ที่บันทึกไว้ยังคงอยู่</p>
+        <button type="button" disabled={recoveryVerificationBusy} onClick={()=>recoveryRecheckRef.current()} className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white">{recoveryVerificationBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบอีกครั้ง"}</button>
+        <button type="button" onClick={handleLogout} className="ml-3 text-sm text-slate-600">Sign Out</button>
+      </div>
+    </div>;
+  }
+
   if (individualPermissionError) {
-    return <div className="flex min-h-screen items-center justify-center bg-slate-50 p-5"><section className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm"><h2 className="text-lg font-semibold text-slate-900">ตรวจสอบสิทธิ์ไม่สำเร็จ</h2><p className="mt-2 text-sm text-slate-600">{individualPermissionError}</p><p className="mt-1 text-xs text-slate-500">ระบบจะไม่ใช้สิทธิ์สำรองที่อาจไม่ตรงกับการตั้งค่าปัจจุบัน</p><div className="mt-5 flex justify-center gap-2"><button type="button" disabled={individualPermissionRefreshing} onClick={async () => { setIndividualPermissionRefreshing(true); try { await loadRoleOverrides(); } finally { setIndividualPermissionRefreshing(false); setAccessRulesReady(true); } }} className="rounded-xl bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">ลองใหม่</button><button type="button" onClick={handleLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm">ออกจากระบบ</button></div></section></div>;
+    return <QaAccessRecoveryScreen quota={individualPermissionQuota} ownerCandidate={currentUser?.username} busy={individualPermissionRefreshing} message={individualPermissionError}
+      onRetry={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }}
+      onLogout={handleLogout} />;
   }
 
   // access-rules-ready-gate-v1
@@ -7863,6 +8179,14 @@ export default function App() {
       description: "ภาพรวม วิเคราะห์ผล และตรวจรายละเอียดเคสในหน้าเดียว",
       items: [
         { key: "dashboard", label: "QA Dashboard", description: "ดู KPI วิเคราะห์แนวโน้ม ค้นหาเคสทุกเดือน และเปิด Case Detail ในพื้นที่เดียว", icon: "chart", allowed: true, active: activeTab === "dashboard", onClick: () => activateWorkspaceTab("dashboard") },
+      ],
+    },
+    {
+      id: "operations",
+      title: "Operations",
+      description: "Weekly Business & Operations Review · Songpon",
+      items: [
+        { key: "weekly-operations", label: "Weekly Operations Review", description: "QA, Coaching, SCH และ Export Excel เฉพาะ Songpon", icon: "chart", allowed: weeklyOperationsAllowed, active: activeWorkspaceTab === "weekly-operations", onClick: () => activateWorkspaceTab("weekly-operations") },
       ],
     },
     {
@@ -7966,8 +8290,8 @@ export default function App() {
   ];
 
   return (
-    <EvaluationActivityProvider>
-      <TermsAccessBoundary key={currentUser.username} user={{ ...currentUser, teamName: workspaceTeamName }} onLogout={handleLogout}>
+    <EvaluationActivityProvider localRecovery={offlineQa}>
+      <TermsAccessBoundary localRecovery={offlineQa} key={currentUser.username} user={{ ...currentUser, teamName: workspaceTeamName }} onLogout={handleLogout}>
         <style>{`
           :root { --qa-sidebar-width: ${globalSidebarCollapsed ? "80px" : "296px"}; }
           body { padding-left: var(--qa-sidebar-width); transition: padding-left .22s ease; }
@@ -7987,7 +8311,7 @@ export default function App() {
             <input ref={profilePhotoInputRef} type="file" accept="image/*" onChange={handleWorkspaceProfilePhotoChange} className="hidden" />
             <div className={`flex items-center ${globalSidebarCollapsed ? "justify-center" : "gap-3"}`}>
               <div className="relative shrink-0">
-                <button type="button" onClick={() => profilePhotoInputRef.current?.click()} disabled={workspaceProfilePhotoUploading} className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-[18px] border border-white/30 bg-white/15 text-base font-semibold shadow-[0_8px_20px_rgba(30,14,75,0.18)]" aria-label={"Profile. Deploy Version " + (shortBuildHash || (buildMeta.commitHash ? buildMeta.commitHash.slice(0, 7) : "pending"))}>
+                <button type="button" onClick={() => profilePhotoInputRef.current?.click()} disabled={offlineQa || workspaceProfilePhotoUploading} className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-[18px] border border-white/30 bg-white/15 text-base font-semibold shadow-[0_8px_20px_rgba(30,14,75,0.18)]" aria-label={"Profile. Deploy Version " + (shortBuildHash || (buildMeta.commitHash ? buildMeta.commitHash.slice(0, 7) : "pending"))}>
                   {workspaceProfilePhoto ? <img src={workspaceProfilePhoto} alt={welcomeName ? welcomeName + " profile photo" : "Profile photo"} className="h-full w-full object-cover" /> : <span>{workspaceInitials}</span>}
                 </button>
                 <span className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-violet-900 bg-emerald-400" aria-hidden="true" />
@@ -8002,7 +8326,7 @@ export default function App() {
             {scheduleAllowed ? <ScheduleSidebarCard currentUser={currentUser} collapsed={globalSidebarCollapsed} onOpen={() => activateWorkspaceTab("schedule")} /> : null}
             <button
               type="button"
-              onClick={() => setThemePickerOpen(true)}
+              onClick={() => {if (!offlineQa) setThemePickerOpen(true);}}
               aria-label={`Theme ปัจจุบัน ${sidebarThemeLabel}. กดเพื่อเปลี่ยน Theme`}
               className={`mt-2 flex w-full items-center rounded-xl border border-white/15 bg-white/10 text-white transition hover:bg-white/20 ${
                 globalSidebarCollapsed ? "justify-center px-2 py-2" : "gap-2 px-2.5 py-2 text-left"
@@ -8025,6 +8349,7 @@ export default function App() {
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
               const visibleItems = group.items;
+              const quotaUnavailable = (key:string) => offlineQa && !["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"].includes(key);
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8032,10 +8357,10 @@ export default function App() {
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </button> : null}
                 {(globalSidebarCollapsed || isOpen) ? <div className="space-y-0.5">
-                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (!item.allowed) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={item.allowed ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={!item.allowed} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={item.allowed ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${!item.allowed ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
+                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (quotaUnavailable(item.key) || !item.allowed) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={quotaUnavailable(item.key) ? `${item.label}. ฐานข้อมูลยังไม่พร้อม` : item.allowed ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={quotaUnavailable(item.key) || !item.allowed} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={quotaUnavailable(item.key) ? `${item.label} - ฐานข้อมูลยังไม่พร้อม` : item.allowed ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${quotaUnavailable(item.key) ? "text-white/85 hover:bg-white/10" : !item.allowed ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
                     <SidebarGlyph name={item.icon} />
                     {!globalSidebarCollapsed ? <span className="qa-sidebar-label min-w-0 flex-1 truncate">{item.label}</span> : null}
-                    {!item.allowed ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
+                    {quotaUnavailable(item.key) ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 opacity-75" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> : !item.allowed ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
                     {item.allowed && item.badge ? <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-semibold text-white">{item.badge}</span> : null}
                   </button>)}
                 </div> : null}
@@ -8102,7 +8427,7 @@ export default function App() {
 
         {sidebarPermissionNotice ? <div className="qa-sidebar-permission-toast-v39 fixed right-6 top-24 z-[140] flex w-[min(360px,calc(100vw-2rem))] items-start gap-3 rounded-2xl border border-amber-200 bg-white p-4 text-slate-800 shadow-[0_18px_45px_rgba(30,41,59,0.22)]" role="status" aria-live="polite">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
-          <div className="min-w-0 flex-1"><div className="font-black text-slate-900">ไม่มีสิทธิ์ใช้งาน {sidebarPermissionNotice}</div><div className="mt-1 text-sm text-slate-600">กรุณาติดต่อ Admin หากต้องการเปิดสิทธิ์เมนูนี้</div></div>
+          <div className="min-w-0 flex-1"><div className="font-black text-slate-900">{offlineQa ? "ฐานข้อมูลยังไม่พร้อม: " : "ไม่มีสิทธิ์ใช้งาน "}{sidebarPermissionNotice}</div><div className="mt-1 text-sm text-slate-600">{offlineQa ? "สิทธิ์ของบัญชีไม่ได้ถูกเปลี่ยน ระบบยังตรวจสอบข้อมูลกลางของเมนูนี้ไม่ได้" : "กรุณาติดต่อ Admin หากต้องการเปิดสิทธิ์เมนูนี้"}</div></div>
           <button type="button" onClick={() => setSidebarPermissionNotice("")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Close permission notice">×</button>
         </div> : null}
 
@@ -8111,7 +8436,7 @@ export default function App() {
       <ReleaseNotesModal open={showReleaseNotesModal} onClose={() => setShowReleaseNotesModal(false)} meta={buildMeta} />
 
       <ThemePickerModal
-        open={themePickerOpen}
+        open={!offlineQa && themePickerOpen}
         selectedTheme={selectedTheme}
         lineRelease={lineDrawingRelease}
         lineVersion={lineDrawingVersion}
@@ -8122,7 +8447,7 @@ export default function App() {
       />
 
       <ChangePasswordModal
-        open={showChangePasswordModal}
+        open={!offlineQa && showChangePasswordModal}
         onClose={() => { setShowChangePasswordModal(false); resetChangePasswordState(); }}
         currentPasswordInput={currentPasswordInput}
         setCurrentPasswordInput={setCurrentPasswordInput}
@@ -8137,7 +8462,7 @@ export default function App() {
       />
 
       <ResetPasswordModal
-        open={showResetPasswordModal}
+        open={!offlineQa && showResetPasswordModal}
         onClose={() => { setShowResetPasswordModal(false); resetPasswordModalState(); }}
         selectedUsername={resetTargetUsername}
         setSelectedUsername={setResetTargetUsername}
@@ -8157,7 +8482,7 @@ export default function App() {
 
       <div data-qa-theme-surface-v1="true" className="min-h-screen bg-slate-100">
         {/* data-announcement-hub-v2 */}
-        <AnnouncementHub
+        {!offlineQa && <AnnouncementHub
           currentUser={currentUser}
           users={effectiveUserAccounts}
           shortcutVisible={dashboardShortcutsVisible}
@@ -8167,7 +8492,7 @@ export default function App() {
             setCoachingAppointmentsOpen(false);
           }}
           onNavigateToSparks={() => navigateToTab("qa-sparks")}
-        />
+        />}
 
         <div data-workspace-tabs-draggable-v46="true" data-case-workspace-tabs-v54="true" className="qa-workspace-tabs-v36 sticky top-0 z-[70] border-b border-violet-200 bg-gradient-to-r from-white via-violet-50/80 to-fuchsia-50/70 px-3 py-2 shadow-[0_8px_24px_rgba(76,29,149,0.08)] backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2">
@@ -8210,15 +8535,16 @@ export default function App() {
               </div>;
             })}
             </div>
-            <QuickAccessMenu username={currentUser.username} sessionId={currentUser.sessionId || ""} canManage={canAccessUserRoleAdmin(currentUser)}
+            {!offlineQa && <QuickAccessMenu username={currentUser.username} sessionId={currentUser.sessionId || ""} canManage={canAccessUserRoleAdmin(currentUser)}
               onRenewSession={renewQuickAccessSession}
               onReauthenticate={() => {
                 if (window.confirm("Session ของ Quick Access ไม่ถูกต้อง\nกรุณาบันทึกงานที่ยังไม่บันทึกก่อนออกจากระบบ\n\nต้องการออกจากระบบเพื่อ Login ใหม่หรือไม่?")) {
                   handleLogout();
                 }
-              }} />
+              }} />}
           </div>
         </div>
+        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace()} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนการใช้งานปกติ (Save Draft ก่อน)"}</button>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
@@ -8246,29 +8572,30 @@ export default function App() {
           </div>
         ) : null}
 
-        <SparksEnabledOnly>
+        {!offlineQa && <SparksEnabledOnly>
         <HiddenTreasure username={currentUser.username} sessionId={currentUser.sessionId||""}
           caseId={activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))
             ? selectedDashboardCaseId||"" :activeTab==="rubric"&&rubricAllowed?"QA-RUBRIC"
             :activeTab==="coaching"&&coachingAllowed?"QA-COACHING":""}
           active={Boolean((activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))&&selectedDashboardCaseId)
             ||(activeTab==="rubric"&&rubricAllowed)||(activeTab==="coaching"&&coachingAllowed))}/>
-        </SparksEnabledOnly>
+        </SparksEnabledOnly>}
         <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
           {getTabBlockedReason(activeTab) ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน</div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">{offlineQa ? "ฐานข้อมูลยังไม่พร้อมสำหรับเมนูนี้ สิทธิ์บัญชีไม่ได้ถูกเปลี่ยน" : "คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน"}</div>
           ) : activeTab === "user-guide" ? (
-            <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} />
+            <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} repository={offlineQa ? bundledGuideRepository : undefined} />
           ) : activeTab === "terms" ? (
             <TermsWorkspace user={currentUser} />
           ) : activeTab === "terms-management" && termsManageAllowed ? (
             <TermsWorkspace user={currentUser} management canManage={termsManageAllowed} />
           ) : activeTab === "qa-sparks" ? (
-            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} /></SparksAccessGate>
+            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} verifiedSparksActor={offlineQa ? recoverySparksActor : null} /></SparksAccessGate>
           ) : activeTab === "dashboard" ? (
             <>
               <DashboardMockup
               currentUser={currentUser}
+              recoveryOnly={offlineQa}
               caseAgentDirectory={caseAgentDirectory}
               dashboardSubTab={dashboardSubTab}
               caseDetailWorkspaceMode={isCaseWorkspaceTabKey(activeWorkspaceTab)}
@@ -8283,7 +8610,7 @@ export default function App() {
               canViewAgentsInOverview={overviewAgentSelectionAllowed}
               canDownloadCaseAudio={downloadCaseAudioAllowed}
               canViewAnalytics={analyticsAllowed}
-              onRefreshData={refreshQaDashboardData}
+              onRefreshData={offlineQa ? undefined : refreshQaDashboardData}
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
               analyticsContent={analyticsAllowed ? (
@@ -8364,13 +8691,14 @@ export default function App() {
                     agent: agentName || "",
                   },
                 });
-                logUsageEvent(currentUser, "case_detail_open", {
+                if (!offlineQa) logUsageEvent(currentUser, "case_detail_open", {
                   tab: "dashboard",
                   case_id: caseId || "",
                   target_agent: agentName || "",
                 });
               }}
               onOpenAppealCase={(caseId, agentName) => {
+                if (offlineQa) return;
                 logUsageEvent(currentUser, "appeal_case_open", {
                   tab: "appeal",
                   case_id: caseId,
@@ -8387,7 +8715,7 @@ export default function App() {
                 });
               }}
               onGeneratePdf={(caseId, agentName, pdfType) => {
-                logUsageEvent(currentUser, "pdf_generate", {
+                if (!offlineQa) logUsageEvent(currentUser, "pdf_generate", {
                   tab: "dashboard",
                   case_id: caseId,
                   target_agent: agentName || "",
@@ -8490,6 +8818,8 @@ export default function App() {
           />
         ) : activeTab === "schedule" ? (
           <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
+        ) : activeTab === "weekly-operations" && weeklyOperationsAllowed ? (
+          <WeeklySongponWorkspace canExport={weeklyOperationsAllowed} />
         ) : activeTab === "report-center" ? (
           <ReportCenterMockup
             userDirectory={reportUserDirectory}
@@ -8653,7 +8983,7 @@ export default function App() {
           </button>
         </>
       ) : null}
-      {dashboardShortcutsVisible && <button type="button" className="guide-help-button" aria-label="คู่มือหน้านี้" title="คู่มือหน้านี้" aria-haspopup="dialog" aria-expanded={guideDrawerOpen} onClick={() => {
+      {!offlineQa && dashboardShortcutsVisible && <button type="button" className="guide-help-button" aria-label="คู่มือหน้านี้" title="คู่มือหน้านี้" aria-haspopup="dialog" aria-expanded={guideDrawerOpen} onClick={() => {
         setFloatingChatOpen(false);
         setCoachingAppointmentsOpen(false);
         setGuideDrawerOpen(true);
@@ -8663,7 +8993,7 @@ export default function App() {
           <path d="M12 5.5v15M6 8h3M6 11h3M15 8h3M15 11h3" />
         </svg>
       </button>}
-      {dashboardShortcutsVisible && guideDrawerOpen && <GuideDrawer user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} context={dashboardSubTab === "case-detail" ? "case-detail" : activeWorkspaceTab} onClose={closeGuideDrawer} />}
+      {!offlineQa && dashboardShortcutsVisible && guideDrawerOpen && <GuideDrawer user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} context={dashboardSubTab === "case-detail" ? "case-detail" : activeWorkspaceTab} onClose={closeGuideDrawer} />}
       {dashboardShortcutsVisible && teamChatAllowed ? (
         <FloatingChatWidget
           open={floatingChatOpen}
@@ -8698,8 +9028,8 @@ export default function App() {
           }}
         />
       ) : null}
-      <ThankYouSupportPopup key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId||""}/>
-      {import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? <SparksEnabledOnly>
+      {!offlineQa && <ThankYouSupportPopup key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId||""}/> }
+      {!offlineQa && import.meta.env?.VITE_SPARKS_CLOUD_READ_ONLY !== "1" ? <SparksEnabledOnly>
         <SparksMining key={currentUser.username+":"+(currentUser.sessionId||"")} username={currentUser.username} sessionId={currentUser.sessionId || ""} active={true} />
         <DailyCheckinLoginPrompt key={currentUser.username + ":" + (currentUser.sessionId || "")} username={currentUser.username} sessionId={currentUser.sessionId || ""} />
         <ProfileMakeoverAutoClaim key={currentUser.username} username={currentUser.username} sessionId={currentUser.sessionId || ""}/>
