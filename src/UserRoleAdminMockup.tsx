@@ -2777,7 +2777,7 @@ export function MaintenancePanel({
         );
       }
 
-      if (storedState.scheduledEndAt) {
+      if (storedState.scheduledEndAt && (!recoveryReadOnly || Date.parse(storedState.scheduledEndAt)>Date.now())) {
         setScheduledEndAt(
           toLocalDateTimeValue(
             new Date(storedState.scheduledEndAt)
@@ -2806,10 +2806,10 @@ export function MaintenancePanel({
   const usingBackup = recoveryReadOnly && Boolean(onBackupSave && backupControl);
   const backupState:AdvancedMaintenanceState|null = backupControl ? maintenanceStateAt(backupControl.control_state || {
     ...DEFAULT_MAINTENANCE_CONTROL_STATE,
-    enabled:backupControl.enabled && Boolean(backupControl.ends_at && Date.parse(backupControl.ends_at)>now),
-    status:backupControl.enabled && Boolean(backupControl.ends_at && Date.parse(backupControl.ends_at)>now) ? "active" : "open",
+    enabled:backupControl.enabled && (!backupControl.ends_at || Date.parse(backupControl.ends_at)>now),
+    status:backupControl.enabled && (!backupControl.ends_at || Date.parse(backupControl.ends_at)>now) ? "active" : "open",
     message:backupControl.message,updatedAt:backupControl.updated_at,updatedBy:"songpon",
-    scheduledStartAt:backupControl.updated_at,scheduledEndAt:backupControl.ends_at||"",autoOpenEnabled:Boolean(backupControl.ends_at),
+    scheduledStartAt:backupControl.enabled?backupControl.updated_at:"",scheduledEndAt:backupControl.ends_at||"",autoOpenEnabled:Boolean(backupControl.ends_at),
   },now) : null;
   const backupIncident = Boolean(backupState && (backupState.status==="active"||backupState.status==="scheduled"));
   const controlState = usingBackup && backupState ? backupState : primaryControlState;
