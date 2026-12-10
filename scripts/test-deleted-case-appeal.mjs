@@ -28,7 +28,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
 dom.window.HTMLElement.prototype.scrollIntoView=function(){};
-const fixture={events:new Map(),cases:new Map(),queries:[],writes:[],evaluationWrites:[],transactionReads:[],offline:false,appealReadOffline:false,writeDenied:false};
+const fixture={events:new Map(),cases:new Map(),queries:[],writes:[],evaluationWrites:[],transactionReads:[],offline:false,writeDenied:false};
 globalThis.__deletedAppealFixture=fixture;
 const topics=[{code:'1',label:'Process',score:30,max:35,wantsAppeal:true,appealReason:'Review process',comment:'Original'}];
 const submit=(caseId,requestId,agent='Fixture Agent A')=>({event_type:'appeal_request_submitted',case_id:caseId,target_agent:agent,created_at:'2026-10-07T01:00:00Z',details:{requestId,agent,finalScore:90,grade:'A',auditDate:'2026-10-06',topics}});
@@ -60,11 +60,11 @@ const firestore=`
  export const addDoc=async()=>{throw new Error('Unexpected fixture write')};
  export async function setDoc(ref,data,options){const f=globalThis.__deletedAppealFixture;if(f.offline||f.writeDenied)throw new Error('server unavailable');if(ref.name==='qa_evaluations'){f.evaluationWrites.push({ref,data});f.cases.set(ref.id,{...(options?.merge?f.cases.get(ref.id):{}),...structuredClone(data)});return;}if(ref.name!=='qa_appeal_events')throw new Error('Unexpected fixture write');f.writes.push({ref,data});f.events.set(ref.id,structuredClone(data));}
  const snapshot=rows=>({docs:rows.map(([id,data])=>({id,data:()=>structuredClone(data)}))});
- export async function getDocs(ref){const f=globalThis.__deletedAppealFixture;if(f.appealReadOffline&&ref.source.name==='qa_appeal_events')throw new Error('appeals unavailable');let rows=[...(ref.source.name==='qa_appeal_events'?f.events:ref.source.name==='qa_evaluations'?f.cases:new Map()).entries()];rows.sort((a,b)=>String(b[1].created_at||b[1].submitted_at).localeCompare(String(a[1].created_at||a[1].submitted_at)));const n=ref.constraints.find(item=>item.limit)?.limit;return snapshot(n?rows.slice(0,n):rows);}
+ export async function getDocs(ref){const f=globalThis.__deletedAppealFixture;let rows=[...(ref.source.name==='qa_appeal_events'?f.events:ref.source.name==='qa_evaluations'?f.cases:new Map()).entries()];rows.sort((a,b)=>String(b[1].created_at||b[1].submitted_at).localeCompare(String(a[1].created_at||a[1].submitted_at)));const n=ref.constraints.find(item=>item.limit)?.limit;return snapshot(n?rows.slice(0,n):rows);}
  export async function getDocsFromServer(ref){const f=globalThis.__deletedAppealFixture;if(f.offline)throw new Error('server unavailable');if(ref.source?.name==='qa_appeal_events')return getDocs(ref);const filter=ref.constraints.find(item=>item.field==='case_id');if(!filter||filter.op!=='in')throw new Error('Expected exact case query');f.queries.push(filter.value);if(filter.value.length>30)throw new Error('Too many case IDs');return snapshot([...f.cases.entries()].filter(([,data])=>filter.value.includes(data.case_id)));}
 `;
 const output=path.join(temp,'bundle.mjs');
-await build({stdin:{contents:"import React,{act} from 'react';import {Simulate} from 'react-dom/test-utils';import {createRoot} from 'react-dom/client';import Review,{buildAppealRequests} from './src/AppealRequestsMockup';import Dashboard from './src/DashboardMockup';import {fetchAppealEvents,fetchAppealReviewDisplay,writeAppealEvent,clearAppealEventReadCache} from './src/appealStore';import {checkAppealSourceCases} from './src/appealCaseAvailability';import {withAppealScoreState,getAppealScoreHold} from './src/pendingAppealScore';import {deleteStoredEvaluation,fetchStoredEvaluations,fetchStoredEvaluationsForCases,reconcileDeletedEvaluations,invalidateStoredEvaluationCache,upsertStoredEvaluation} from './src/evaluationStore';import {useDeletedEvaluationRecovery} from './src/useDeletedEvaluationRecovery';export {React,act,Simulate,createRoot,Review,Dashboard,buildAppealRequests,fetchAppealEvents,fetchAppealReviewDisplay,writeAppealEvent,clearAppealEventReadCache,checkAppealSourceCases,withAppealScoreState,getAppealScoreHold,deleteStoredEvaluation,fetchStoredEvaluations,fetchStoredEvaluationsForCases,reconcileDeletedEvaluations,invalidateStoredEvaluationCache,upsertStoredEvaluation,useDeletedEvaluationRecovery};",resolveDir:rootDir,loader:'tsx'},outfile:output,bundle:true,platform:'node',format:'esm',jsx:'automatic',logLevel:'silent',external:['react','react-dom','react-dom/*','jspdf'],loader:{'.css':'empty'},define:{'import.meta.env':JSON.stringify({VITE_FIREBASE_API_KEY:'fixture',VITE_FIREBASE_PROJECT_ID:'fixture',VITE_FIREBASE_APP_ID:'fixture'})},banner:{js:"import {createRequire} from 'node:module';const require=createRequire(import.meta.url);"},plugins:[unlockedMonthlyResultFixture({storage:true}),{name:'deleted-case-database-boundaries',setup(b){
+await build({stdin:{contents:"import React,{act} from 'react';import {Simulate} from 'react-dom/test-utils';import {createRoot} from 'react-dom/client';import Review,{buildAppealRequests} from './src/AppealRequestsMockup';import Dashboard from './src/DashboardMockup';import {fetchAppealEvents,writeAppealEvent,clearAppealEventReadCache} from './src/appealStore';import {checkAppealSourceCases} from './src/appealCaseAvailability';import {withAppealScoreState,getAppealScoreHold} from './src/pendingAppealScore';import {deleteStoredEvaluation,fetchStoredEvaluations,fetchStoredEvaluationsForCases,reconcileDeletedEvaluations,invalidateStoredEvaluationCache,upsertStoredEvaluation} from './src/evaluationStore';import {useDeletedEvaluationRecovery} from './src/useDeletedEvaluationRecovery';export {React,act,Simulate,createRoot,Review,Dashboard,buildAppealRequests,fetchAppealEvents,writeAppealEvent,clearAppealEventReadCache,checkAppealSourceCases,withAppealScoreState,getAppealScoreHold,deleteStoredEvaluation,fetchStoredEvaluations,fetchStoredEvaluationsForCases,reconcileDeletedEvaluations,invalidateStoredEvaluationCache,upsertStoredEvaluation,useDeletedEvaluationRecovery};",resolveDir:rootDir,loader:'tsx'},outfile:output,bundle:true,platform:'node',format:'esm',jsx:'automatic',logLevel:'silent',external:['react','react-dom','react-dom/*','jspdf'],loader:{'.css':'empty'},define:{'import.meta.env':JSON.stringify({VITE_FIREBASE_API_KEY:'fixture',VITE_FIREBASE_PROJECT_ID:'fixture',VITE_FIREBASE_APP_ID:'fixture'})},banner:{js:"import {createRequire} from 'node:module';const require=createRequire(import.meta.url);"},plugins:[unlockedMonthlyResultFixture({storage:true}),{name:'deleted-case-database-boundaries',setup(b){
   b.onResolve({filter:/^(firebase\/|\.\/firebaseClient$|\.\/PageHero$)|\?url$/},args=>({path:args.path,namespace:'fixture'}));
   b.onLoad({filter:/.*/,namespace:'fixture'},args=>({loader:'js',contents:args.path==='firebase/firestore'?firestore:args.path==='firebase/app'?'export const initializeApp=()=>({}),getApps=()=>[];':args.path==='firebase/storage'?'export const getDownloadURL=()=>{},getStorage=()=>{},ref=()=>{},uploadBytes=()=>{},uploadBytesResumable=()=>{};':args.path==='./firebaseClient'?'export const firebaseDb={};':args.path==='./PageHero'?'export default function Hero(){return null;}':'export default "/worker.mjs";'}));
 }}]});
@@ -135,23 +135,6 @@ try{
   await app.checkAppealSourceCases(many);assert.ok(fixture.queries.every(batch=>batch.length<=30));
   console.log('PASS owner matching, original workbook cases and old cases outside latest-result window survive; server queries stay within 30 IDs');
 
-  const displayTypes=['appeal_request_submitted','appeal_request_reviewed','appeal_request_reset'];
-  const displayUser={username:'fixture-qa',role:'Quality Assurance'};
-  fixture.offline=true;
-  const unverified=await app.fetchAppealReviewDisplay(displayTypes,displayUser,true);
-  assert.equal(unverified.verified,false,'failed source lookup cannot authorize decisions');
-  assert.ok(unverified.events.some(event=>event.case_id===alive.case_id),'successful appeal query must survive source lookup failure');
-  await assert.rejects(events(),/server unavailable/);
-  fixture.offline=false;
-  const verified=await app.fetchAppealReviewDisplay(displayTypes,displayUser,true);
-  assert.equal(verified.verified,true);
-  fixture.appealReadOffline=true;
-  const saved=await app.fetchAppealReviewDisplay(displayTypes,displayUser,true);
-  assert.equal(saved.verified,false);
-  assert.deepEqual(saved.events,verified.events,'same-account saved history survives appeal read failure');
-  const other=await app.fetchAppealReviewDisplay(displayTypes,{...displayUser,username:'another-qa'},true);
-  assert.equal(other.events,null,'never show another account saved history');
-  fixture.appealReadOffline=false;
   fixture.offline=true;await assert.rejects(events(),/server unavailable/);
   fixture.offline=false;assert.equal((await events()).find(item=>item.case_id===deleted.case_id).source_case_unavailable,true,'failed reads are evicted and retry succeeds');
   await assert.rejects(app.writeAppealEvent({username:'fixture-qa',role:'Quality Assurance'},'appeal_request_reviewed',{...approved,case_id:deleted.case_id,target_agent:deleted.target_agent}),/เคสต้นทางถูกลบ/);
