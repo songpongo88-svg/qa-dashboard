@@ -336,3 +336,13 @@ assert.match(recoveryUi,/Start Emergency Maintenance \(24h\)/);
 assert.match(recoveryDashboard,/readPersonalDashboardRecovery<CaseItem,StoredEvaluation>/);
 assert.match(recoveryDashboard,/readCachedEvaluationsForDisplay\(\)\.filter\(record=>Boolean\(ownUsername\)&&String\(record\.targetUsername/);
 console.log("PASS emergency owner controls and stable-username cache fallback");
+
+// Regression: refresh prefers a real central session and a paused recovery always offers a non-destructive sign-in.
+assert.match(recoveryUi,/const hasCentralCandidate = Boolean\(storedUser\?\.sessionId && storedUser\.sessionPolicyVersion === SESSION_POLICY_VERSION\)/);
+assert.match(recoveryUi,/if \(!hasCentralCandidate && personalCandidate && await enterPersonalRecovery\(personalCandidate\)\)/);
+assert.match(recoveryCheck,/signal:AbortSignal\.timeout\(55_000\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationError\(/);
+const pausedRecoveryScreen=recoveryUi.slice(recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)"),recoveryUi.indexOf("if (individualPermissionError) {",recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)")));
+assert.match(pausedRecoveryScreen,/onClick=\{\(\)=>beginQuotaReauthentication\(currentUser\.username\)\}/);
+assert.match(pausedRecoveryScreen,/recoveryVerificationError/);
+console.log("PASS refresh uses central session first; bounded recovery verification and non-destructive reauthentication even while busy");
