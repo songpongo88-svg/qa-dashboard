@@ -5,6 +5,10 @@ const reads = new Map<string, ReadEntry>();
 export const FIRESTORE_READ_COOLDOWN_MS = 5 * 60_000;
 const MAX_DISPLAY_BACKOFF_MS = 60 * 60_000;
 const READ_BACKOFF_STORAGE_KEY = "qa-dashboard:firestore-display-read-backoff:v2";
+const RECOVERY_PROBE_STORAGE_KEY = "qa-dashboard:firestore-recovery-probe:v1";
+const RECOVERY_PROBE_INTERVAL_MS = 5 * 60_000;
+let lastRecoveryProbeAt = 0;
+let recoveryProbe: Promise<boolean> | null = null;
 type ReadBackoff = { until: number; failures: number; lastFailureAt: number };
 let localBackoff: ReadBackoff = { until: 0, failures: 0, lastFailureAt: 0 };
 
@@ -42,7 +46,7 @@ export function isFirestoreQuotaError(error: unknown): boolean {
 }
 
 export function noteFirestoreReadError(error: unknown): void {
-  if (!isFirestoreQuotaError(error)) return;
+  if (!isFirestoreQuotaError(error) || (error as { localReadCooldown?: boolean } | null)?.localReadCooldown) return;
   const now = Date.now();
   const previous = readBackoff();
   if (previous.until > now) return; // Do not extend the pause for duplicate callbacks.
@@ -69,9 +73,42 @@ export function firestoreReadWaitMs(): number {
 export function assertFirestoreReadAllowed(): void {
   if (firestoreReadWaitMs()) {
     throw Object.assign(new Error("Firestore จำกัดการอ่านข้อมูลชั่วคราว กรุณารอสักครู่แล้วลองอีกครั้ง"), {
-      code: "resource-exhausted", status: 429,
+      code: "resource-exhausted", status: 429, localReadCooldown: true,
     });
   }
+}
+
+// The only early recovery exception: a caller supplies one server-only, limited
+// read. All ordinary display reads and writes still use their existing guards.
+export function hasFirestoreReadBackoff(): boolean {
+  return readBackoff().failures > 0;
+}
+
+export function probeFirestoreReadRecovery(readOneFromServer: () => Promise<unknown>): Promise<boolean> {
+  if (recoveryProbe) return recoveryProbe;
+  const previous = readBackoff();
+  if (!previous.failures) return Promise.resolve(false);
+  const now = Date.now();
+  let storedProbeAt = 0;
+  try {
+    const value = Number(window.localStorage.getItem(RECOVERY_PROBE_STORAGE_KEY) || 0);
+    if (Number.isFinite(value) && value <= now) storedProbeAt = value;
+  } catch { /* In-memory throttle remains active. */ }
+  if (now - Math.max(previous.lastFailureAt, lastRecoveryProbeAt, storedProbeAt) < RECOVERY_PROBE_INTERVAL_MS)
+    return Promise.resolve(false);
+  lastRecoveryProbeAt = now;
+  try { window.localStorage.setItem(RECOVERY_PROBE_STORAGE_KEY, String(now)); } catch {}
+  recoveryProbe = Promise.resolve().then(readOneFromServer).then(() => {
+    const current = readBackoff();
+    // Never clear a newer quota failure observed while this request was in flight.
+    if (current.lastFailureAt !== previous.lastFailureAt || current.until !== previous.until) return false;
+    noteFirestoreDisplayReadSuccess();
+    return true;
+  }, error => {
+    noteFirestoreReadError(error);
+    return false;
+  }).finally(() => { recoveryProbe = null; });
+  return recoveryProbe;
 }
 
 export function invalidateFirestoreReads(prefix: string): void {

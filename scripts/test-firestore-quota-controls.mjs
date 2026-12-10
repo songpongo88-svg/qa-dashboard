@@ -143,6 +143,32 @@ try {
   assert.equal(await policy.sharedFirestoreRead("resume-after-quota", 0, load), beforeBlock + 1);
   assert.equal(policy.firestoreReadWaitMs(), 0, "verified display read resumes normal behavior");
 
+  // A single bounded server-only recovery probe can reopen display reads early.
+  await assert.rejects(policy.sharedFirestoreRead("recovery-first", 0, async () => { throw {code:"resource-exhausted"}; }));
+  clock += 300_001;
+  await assert.rejects(policy.sharedFirestoreRead("recovery-second", 0, async () => { throw {code:"resource-exhausted"}; }));
+  let recoveryCalls = 0;
+  const serverProbe = async () => { recoveryCalls++; };
+  assert.equal(await policy.probeFirestoreReadRecovery(serverProbe), false);
+  assert.equal(recoveryCalls, 0);
+  clock += 300_001;
+  assert.ok(policy.firestoreReadWaitMs() > 0);
+  assert.deepEqual(await Promise.all([policy.probeFirestoreReadRecovery(serverProbe), policy.probeFirestoreReadRecovery(serverProbe)]), [true, true]);
+  assert.equal(recoveryCalls, 1);
+  assert.equal(policy.firestoreReadWaitMs(), 0);
+  assert.equal(policy.hasFirestoreReadBackoff(), false);
+  assert.equal(await policy.probeFirestoreReadRecovery(serverProbe), false);
+  await assert.rejects(policy.sharedFirestoreRead("recovery-failed-first", 0, async () => { throw {code:"resource-exhausted"}; }));
+  clock += 300_001;
+  await assert.rejects(policy.sharedFirestoreRead("recovery-failed-second", 0, async () => { throw {code:"resource-exhausted"}; }));
+  clock += 300_001;
+  assert.equal(await policy.probeFirestoreReadRecovery(async () => { recoveryCalls++; throw {code:"resource-exhausted"}; }), false);
+  assert.ok(policy.firestoreReadWaitMs() > 0);
+  assert.equal(await policy.probeFirestoreReadRecovery(serverProbe), false);
+  assert.equal(recoveryCalls, 2);
+  clock += 600_001;
+  policy.noteFirestoreDisplayReadSuccess();
+
   const appReadPolicy=await readFile(new URL("../src/App.tsx",import.meta.url),"utf8");
   const dashboardReadPolicy=await readFile(new URL("../src/DashboardMockup.tsx",import.meta.url),"utf8");
   assert.match(appReadPolicy,/if \(firestoreReadWaitMs\(\) > 0\) return;/,
@@ -164,8 +190,10 @@ try {
     "Dashboard visibly explains why retry is paused");
   assert.match(dashboardReadPolicy,/data-firestore-read-diagnostics/,
     "QA can identify heavy read paths without sensitive data or new Firestore reads");
-  assert.match(dashboardReadPolicy,/disabled=\{isLoading \|\| isRefreshing \|\| quotaReadWaitMs > 0\}/,
-    "manual refresh cannot bypass the shared display-read cooldown");
+  assert.match(dashboardReadPolicy,/if \(firestoreReadWaitMs\(\) > 0\) \{ window\.dispatchEvent\(new Event\("qa-dashboard:quota-recovery-check"\)\); return; \}/,
+    "manual refresh can request only a bounded recovery probe during cooldown");
+  assert.match(appReadPolicy,/getDocsFromServer\(firestoreProbeQuery\(firestoreCollection\(firebaseDb, name\), firestoreProbeLimit\(1\)\)\)/,
+    "only one server document is read for quota recovery");
   console.log("PASS Firestore quota: cross-tab bounded backoff, no repeated display reads, UI recovery and per-route diagnostics");
   console.log("PASS shared reads: concurrent dedup, TTL, invalidation and recoverable quota cooldown");
 
