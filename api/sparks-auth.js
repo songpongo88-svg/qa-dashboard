@@ -26,17 +26,57 @@ async function compensationRpc(action,{key="",startAt=null,plannedEndAt=null,aut
   return payload;
 }
 
-// Independent QA Dashboard emergency gate. The table has owner-only UPDATE RLS.
+// Independent transport for the existing Maintenance Control Center.
+// Only the verified owner can mutate it. Every write compares the last server revision.
 async function emergencyMaintenanceRpc(jwt="", patch=null, expected=null) {
   const url=String(process.env.SPARKS_SUPABASE_AUTH_URL||"").replace(/\/$/,"");
   const key=String(process.env.SPARKS_SUPABASE_PUBLISHABLE_KEY||"");
-  if(!url.startsWith("https://")||!key)throw Object.assign(Error("Emergency maintenance unavailable"),{status:503});
-  const path="/rest/v1/qa_dashboard_emergency_maintenance?id=eq.global&select=enabled,message,updated_at,ends_at"+(expected?"&updated_at=eq."+encodeURIComponent(expected):"");
+  if(!url.startsWith("https://")||!key)throw Object.assign(Error("Maintenance storage unavailable"),{status:503});
+  const path="/rest/v1/qa_dashboard_emergency_maintenance?id=eq.global&select=enabled,message,updated_at,ends_at,control_state"+(expected?"&updated_at=eq."+encodeURIComponent(expected):"");
   const response=await fetch(url+path,{method:patch?"PATCH":"GET",cache:"no-store",signal:AbortSignal.timeout(10000),headers:{apikey:key,...(jwt?{Authorization:"Bearer "+jwt}:{}),...(patch?{"content-type":"application/json",Prefer:"return=representation"}:{})},...(patch?{body:JSON.stringify(patch)}:{})});
   const rows=await response.json().catch(()=>null);
-  if(!response.ok)throw Object.assign(Error("Emergency maintenance request failed"),{status:response.status===403?403:503});
+  if(!response.ok)throw Object.assign(Error("Maintenance storage request failed"),{status:response.status===403?403:503});
   if(!Array.isArray(rows)||rows.length!==1)throw Object.assign(Error("Maintenance state changed; refresh before retrying"),{status:409});
   return rows[0];
+}
+
+const invalidMaintenance = (message,status=400)=>{throw Object.assign(Error(message),{status});};
+const limitedText=(value,max)=>String(value||"").trim().slice(0,max);
+function effectiveMaintenance(row,now){
+  const old=row.control_state;
+  if(!old){
+    const enabled=row.enabled===true && (!row.ends_at || Date.parse(row.ends_at)>now);
+    return {enabled,status:enabled?"active":"open",message:row.message||"",title:"ระบบอยู่ระหว่างการปรับปรุง",reasonId:"",reasonName:"",severity:"planned",scheduledStartAt:enabled?row.updated_at:"",scheduledEndAt:row.ends_at||"",autoOpenEnabled:Boolean(row.ends_at),updatedAt:row.updated_at,updatedBy:"songpon"};
+  }
+  let next={...old};
+  if(next.status==="scheduled"&&Date.parse(next.scheduledStartAt)<=now)next={...next,status:"active",enabled:true};
+  if(next.enabled&&next.autoOpenEnabled&&Date.parse(next.scheduledEndAt)<=now)next={...next,status:"completed",enabled:false};
+  return next;
+}
+// Pure validation of the same Start, Schedule, Restore and Cancel operations
+// used by the existing Firestore-backed panel.
+export function nextMaintenanceBackupState(row,operation,input,now=Date.now()){
+  const previous=effectiveMaintenance(row,now), stamp=new Date(now).toISOString();
+  if(operation==="save"){
+    if(previous.status==="active"||previous.status==="scheduled")invalidMaintenance("Maintenance already active or scheduled",409);
+    const title=limitedText(input?.title,200),message=limitedText(input?.message,500),reasonId=limitedText(input?.reasonId,120),reasonName=limitedText(input?.reasonName,200);
+    if(!title||!message||!reasonId)invalidMaintenance("Maintenance reason, title and message are required");
+    if(!["active","scheduled"].includes(input?.status))invalidMaintenance("Invalid maintenance status");
+    const scheduled=input.status==="scheduled",start=scheduled?Date.parse(input.scheduledStartAt):now;
+    if(!Number.isFinite(start)||(scheduled&&start<=now))invalidMaintenance("Invalid maintenance start time");
+    const autoOpenEnabled=input.autoOpenEnabled===true,end=autoOpenEnabled?Date.parse(input.scheduledEndAt):null;
+    if(autoOpenEnabled&&(!Number.isFinite(end)||end<=start))invalidMaintenance("Invalid restore time");
+    return {enabled:!scheduled,status:scheduled?"scheduled":"active",message,title,reasonId,reasonName,severity:["planned","important","emergency"].includes(input.severity)?input.severity:"planned",scheduledStartAt:new Date(start).toISOString(),scheduledEndAt:autoOpenEnabled?new Date(end).toISOString():"",autoOpenEnabled,updatedAt:stamp,updatedBy:"songpon"};
+  }
+  if(operation==="cancel"){
+    if(previous.status!=="scheduled"||input?.scheduledStartAt!==previous.scheduledStartAt)invalidMaintenance("Schedule changed or has already started",409);
+    return {...previous,enabled:false,status:"open",scheduledStartAt:"",scheduledEndAt:"",autoOpenEnabled:false,lastCancelledStartAt:previous.scheduledStartAt,lastCancelledAt:stamp,updatedAt:stamp,updatedBy:"songpon"};
+  }
+  if(operation==="restore"){
+    if(previous.status!=="active"||input?.scheduledStartAt!==previous.scheduledStartAt)invalidMaintenance("Maintenance changed or is no longer active",409);
+    return {...previous,enabled:false,status:"completed",updatedAt:stamp,updatedBy:"songpon"};
+  }
+  invalidMaintenance("Invalid maintenance operation");
 }
 
 export default async function handler(req, res) {
@@ -106,14 +146,15 @@ export default async function handler(req, res) {
       if(body.action==="qa-emergency-maintenance"){
         const origin=String(req.headers?.origin||"");
         if(!origin||origin!=="https://"+String(req.headers?.host||""))return res.status(403).json({error:"Same-origin owner request required"});
-        if(typeof body.enabled!=="boolean"||typeof body.expected!=="string"||!Number.isFinite(Date.parse(body.expected)))return res.status(400).json({error:"Invalid maintenance state"});
+        if(!["save","restore","cancel"].includes(body.operation)||typeof body.expected!=="string"||!Number.isFinite(Date.parse(body.expected)))return res.status(400).json({error:"Invalid maintenance state"});
         return withSparksRequest(req,res,async()=>{
           const actor=await getSparksRequestActor();
           if(actor.username!=="songpon"||actor.role!=="Quality Assurance"||actor.status!=="Active")return res.status(403).json({error:"Owner only"});
-          const now=Date.now();
-          const message=String(body.message||"").trim().slice(0,500);
-          if(body.enabled&&!message)return res.status(400).json({error:"Maintenance message required"});
-          const updated=await emergencyMaintenanceRpc(getVerifiedSparksAccessToken(),{enabled:body.enabled,message:body.enabled?message:"",updated_at:new Date(now).toISOString(),ends_at:body.enabled?new Date(now+24*60*60_000).toISOString():null},body.expected);
+          const jwt=getVerifiedSparksAccessToken();
+          const previous=await emergencyMaintenanceRpc(jwt);
+          if(Date.parse(previous.updated_at)!==Date.parse(body.expected))return res.status(409).json({error:"Maintenance state changed; refresh before retrying"});
+          const next=nextMaintenanceBackupState(previous,body.operation,body.state);
+          const updated=await emergencyMaintenanceRpc(jwt,{enabled:next.enabled,message:next.message,updated_at:next.updatedAt,ends_at:next.enabled&&next.autoOpenEnabled?next.scheduledEndAt:null,control_state:next},previous.updated_at);
           return res.status(200).json(updated);
         });
       }
