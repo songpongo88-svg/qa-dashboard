@@ -323,3 +323,13 @@ assert.match(quotaReauth,/ownerQuotaLoginRef\.current=true/);
 assert.doesNotMatch(quotaReauth,/clearCurrentUserStorage\(|revokeAllStoredUserSessions\(|clearLocalSession\(|handleLogout\(/);
 assert.match(recoveryUi,/onReauthenticate=\{\(\) => beginQuotaReauthentication\(currentUser\?\.username\)\}/);
 console.log("PASS all-role automatic central resume, valid existing session required, preserve evaluation workspace, non-destructive password reauthentication");
+
+// Regression: refresh prefers a real central session and a paused recovery always offers a non-destructive sign-in.
+assert.match(recoveryUi,/const hasCentralCandidate = Boolean\(storedUser\?\.sessionId && storedUser\.sessionPolicyVersion === SESSION_POLICY_VERSION\)/);
+assert.match(recoveryUi,/if \(!hasCentralCandidate && personalCandidate && await enterPersonalRecovery\(personalCandidate\)\)/);
+assert.match(recoveryCheck,/signal:AbortSignal\.timeout\(55_000\)/);
+assert.match(recoveryCheck,/setRecoveryVerificationError\(/);
+const pausedRecoveryScreen=recoveryUi.slice(recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)"),recoveryUi.indexOf("if (individualPermissionError) {",recoveryUi.indexOf("if (offlineQa && recoveryVerificationPaused)")));
+assert.match(pausedRecoveryScreen,/onClick=\{\(\)=>beginQuotaReauthentication\(currentUser\.username\)\}/);
+assert.match(pausedRecoveryScreen,/recoveryVerificationError/);
+console.log("PASS refresh uses central session first; bounded recovery verification and non-destructive reauthentication even while busy");
