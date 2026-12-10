@@ -51,5 +51,14 @@ try{
  Object.defineProperty(window,'localStorage',local);Object.defineProperty(window,'sessionStorage',session);
  window.localStorage.setItem(key(other),JSON.stringify({...snapshot('AA555555'),cachedAt:Date.now()+1000}));
  assert.equal(await cache.readDashboardRecoverySnapshotForView(other),null,'future or malformed timestamps cannot enter the view');
+ // A recovery account can lose its team label without losing its own cached cases.
+ const personalScope='agent.demo|admin live chat|team a';
+ const own={caseId:'AA777777',targetUsername:'agent.demo'};
+ cache.saveDashboardRecoverySnapshot(personalScope,{...snapshot('AA777777'),cases:[own,{caseId:'AA888888',targetUsername:'other'},{caseId:'AA999999'}]});
+ cache.saveDashboardRecoverySnapshot('different|admin live chat|team a',{...snapshot('AA666666'),cases:[{caseId:'AA666666',targetUsername:'agent.demo'}]});
+ window.sessionStorage.clear();
+ const personal=await cache.readPersonalDashboardRecovery('AGENT.DEMO');
+ assert.deepEqual(personal.cases,[own],'match only own account keys and explicit stable owner');
+ assert.equal(await cache.readPersonalDashboardRecovery('agent'),null,'no prefix-based or cross-account match');
  console.log('PASS Dashboard recovery cache: account isolation, new tab, stale read-only data, 4 MB complete IndexedDB snapshots, storage failures and no empty overwrite.');
 }finally{dom.window.close();await rm(work,{recursive:true,force:true});}
