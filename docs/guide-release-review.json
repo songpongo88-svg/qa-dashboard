@@ -121,7 +121,7 @@
     "build/teamChatRoomsUiPatch.js": "501acb826a413a49fdd83d1dce939ee15dec6ee539039eec2d26cdaa5af1d1f1",
     "build/teamChatV2Patch.js": "cedc7d00e29e51cdc5aaedd327ee5983a19a4332297e993ef77b8dd272011565",
     "build/userDirectoryPdfUserColumnPatch.js": "116b6ce12e529c82d5c22dd65d6622f4bc37f780ce2124ac6e17c00d5ad86d62",
-    "build/usernameIdentityPolicyPatchV2.js": "98a88d7a22401de4ad16eade40ba79d611da5066ba443faac916d5d7f2e1b348",
+    "build/usernameIdentityPolicyPatchV2.js": "a4a73238096407688d979dfe918682226d072d4455f5fb8e7b3f2cb0ed0285f4",
     "build/usernameMigrationBootstrapBypassPatch.js": "4b943d2a981b391054a944031ef049991f63d273803b25faefda431137144c0e",
     "index.html": "89b672c26a48a70d6960ab8303c7c5d8add012c3132b699f8b35475c765d5f67",
     "package-lock.json": "e79a29e36070ef19af60fd71d0f6edbe4a35414b39329158cfdc4caec6029c67",
