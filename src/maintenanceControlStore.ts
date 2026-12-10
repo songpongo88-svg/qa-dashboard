@@ -168,6 +168,14 @@ function normalizeTemplate(row: any): MaintenanceReasonTemplate | null {
   };
 }
 
+// Read existing cache without starting a blocked Firestore request.
+export function readCachedMaintenanceControlState(): MaintenanceControlState {
+  return safeReadLocal(STATE_CACHE_KEY, DEFAULT_MAINTENANCE_CONTROL_STATE);
+}
+export function readCachedMaintenanceReasonTemplates(): MaintenanceReasonTemplate[] {
+  return safeReadLocal(TEMPLATE_CACHE_KEY, DEFAULT_MAINTENANCE_REASONS);
+}
+
 export async function fetchMaintenanceControlState() {
   try {
     return await sharedFirestoreRead("maintenance:global", 60_000, async () => {
