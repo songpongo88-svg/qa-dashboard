@@ -67,9 +67,16 @@ export function usernameIdentityPolicyPatchV2() {
         const restoreNewQuotaSafe = restoreNew
           .replaceAll("localStorage.removeItem(STORAGE_KEY);", "clearCurrentUserStorage();")
           .replaceAll("localStorage.removeItem(REMEMBERED_USERNAME_KEY);", "writeLocalStorageSafely(REMEMBERED_USERNAME_KEY, null);");
-        next = next.includes(restoreOldQuotaSafe)
-          ? replaceOrThrow(this, next, restoreOldQuotaSafe, restoreNewQuotaSafe, "quota-safe forced session logout block")
-          : replaceOrThrow(this, next, restoreOld, restoreNew, "forced session logout block");
+        // Current source already rejects obsolete browser sessions. Preserve
+        // the exact-username migration logout instead of restoring old logic.
+        const restoreCurrent = `        if (!storedUser.sessionId || storedUser.sessionPolicyVersion !== SESSION_POLICY_VERSION) {\n          // An obsolete browser record cannot create a new central QA session.\n          clearCurrentUserStorage();\n          if (!cancelled) {\n            setCurrentUser(null);\n            setLoginError("The security session was updated. Please sign in again.");\n          }\n          return;\n        } else {`;
+        if (next.includes(restoreCurrent)) {
+          next = replaceOrThrow(this, next, restoreCurrent, restoreNewQuotaSafe, "current secure session logout block");
+        } else if (!next.includes(restoreNewQuotaSafe)) {
+          next = next.includes(restoreOldQuotaSafe)
+            ? replaceOrThrow(this, next, restoreOldQuotaSafe, restoreNewQuotaSafe, "quota-safe forced session logout block")
+            : replaceOrThrow(this, next, restoreOld, restoreNew, "forced session logout block");
+        }
 
         next = replaceOrThrow(
           this,
