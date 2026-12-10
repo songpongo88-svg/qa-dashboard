@@ -4594,35 +4594,17 @@ export default function App() {
         return;
       }
 
-      const isQualityAssurance =
-        normalizeRoleName(storedUser.role) === "Quality Assurance";
-
       try {
         let restoredUser = storedUser;
 
-        if (
-          !storedUser.sessionId ||
-          storedUser.sessionPolicyVersion !== SESSION_POLICY_VERSION
-        ) {
-          if (!isQualityAssurance) {
-            clearCurrentUserStorage();
-            if (!cancelled) {
-              setCurrentUser(null);
-              setLoginError(
-                "The security session was updated. Please sign in again."
-              );
-            }
-            return;
+        if (!storedUser.sessionId || storedUser.sessionPolicyVersion !== SESSION_POLICY_VERSION) {
+          // An obsolete browser record cannot create a new central QA session.
+          clearCurrentUserStorage();
+          if (!cancelled) {
+            setCurrentUser(null);
+            setLoginError("The security session was updated. Please sign in again.");
           }
-
-          const migratedSession = await createStoredUserSession(storedUser);
-          restoredUser = {
-            ...storedUser,
-            sessionId: migratedSession.sessionId,
-            sessionPolicyVersion: SESSION_POLICY_VERSION,
-            sessionExpiresAt: migratedSession.expiresAt,
-          };
-          saveCurrentUserStorage(restoredUser);
+          return;
         } else {
           const validation = await validateStoredUserSession(
             storedUser.sessionId,
@@ -7417,6 +7399,7 @@ export default function App() {
         if(!alive||!offlineQaRef.current)return;
         // A definite server denial is different from a temporary connection error.
         if(denied){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
+        if(currentUser?.personalRecovery && result?.ok===true && (result.actor?.username!==currentUser.username || normalizeRoleName(result.actor?.role)!==currentUser.role || result.actor?.status!=="Active")) { clearLocalSession("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return; }
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+120_000;
           setRecoveryVerificationPaused(false);
