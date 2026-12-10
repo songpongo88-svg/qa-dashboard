@@ -2,6 +2,7 @@ import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
 import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
 import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
 import { fetchIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
+import { qaSessionPredatesReset, QA_SESSION_RESET_BEFORE_MS } from "./lib/qaSessionReset.mjs";
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
 import { InkLoginArtwork } from './lineDrawing/InkLogin';
@@ -438,9 +439,10 @@ const QA_THEME_OPTIONS: QaThemeOption[] = [
 const INACTIVITY_LIMIT_MS = SESSION_INACTIVITY_MS;
 const RECOVERY_RESTORE_HINT = "qa:owner-recovery:last-activity:v1";
 const PERSONAL_RECOVERY_HINT = "qa:personal-recovery:username:v1";
+const QA_SESSION_RESET_MARKER = "qa:session-reset:2026-12-10";
 // This is only a hint to reverify the server cookie, never an authorization grant.
 function recoveryRestoreHintIsRecent() {
-  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>0 && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
+  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>QA_SESSION_RESET_BEFORE_MS && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
 }
 function clearRecoveryRestoreHint() { try {window.sessionStorage.removeItem(RECOVERY_RESTORE_HINT);window.sessionStorage.removeItem(PERSONAL_RECOVERY_HINT);} catch {} }
 function personalRecoveryCandidate() { try { return recoveryRestoreHintIsRecent() ? window.sessionStorage.getItem(PERSONAL_RECOVERY_HINT) || "" : ""; } catch { return ""; } }
@@ -1721,7 +1723,7 @@ function readStoredUser(): CurrentUser | null {
       role: parsed.role,
       agentName: parsed.agentName,
       email: typeof parsed.email === "string" ? parsed.email : "",
-      loginAt: typeof parsed.loginAt === "string" ? parsed.loginAt : new Date().toISOString(),
+      loginAt: typeof parsed.loginAt === "string" ? parsed.loginAt : "",
       sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : "",
       sessionPolicyVersion:
         typeof parsed.sessionPolicyVersion === "string" ? parsed.sessionPolicyVersion : "",
@@ -4452,6 +4454,8 @@ export default function App() {
           result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) {
         ownerRecoveryFailureRef.current = "ตรวจสอบสิทธิ์สำรองไม่สำเร็จ กรุณายืนยันตัวตนอีกครั้ง";return false;
       }
+      try {window.sessionStorage.removeItem(PERSONAL_RECOVERY_HINT);} catch {}
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
       recoveryActivityWriteRef.current=Date.now();
@@ -4497,11 +4501,13 @@ export default function App() {
       if (result?.ok !== true || result.recovery !== true || String(actor?.username || "").trim().toLowerCase() !== expected || actor?.status !== "Active" || typeof actor.displayName !== "string" || typeof actor.role !== "string") {
         ownerRecoveryFailureRef.current = "กรุณายืนยันตัวตนด้วยรหัสผ่าน QA เดิม"; return false;
       }
+      if (maintenanceState.enabled) {ownerRecoveryFailureRef.current=maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message;return false;}
       const next: CurrentUser = {username:actor.username,displayName:actor.displayName,agentName:actor.displayName,role:normalizeRoleName(actor.role),loginAt:new Date().toISOString(),draftOnly:true,personalRecovery:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
       recoveryActivityWriteRef.current=Date.now();
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
       writeSessionStorageSafely(PERSONAL_RECOVERY_HINT,expected);
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);setRecoveryCentralReady(false);
       setOwnerRecoveryDirectory([]);
       setRoleOverrides({});setProfileOverrides({});setRolePermissions(buildRolePermissionOverrides([]));
@@ -4561,10 +4567,27 @@ export default function App() {
 
     async function restoreSecureSession() {
       const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
+      // Owner-requested reset: only clear QA session metadata. Drafts and cached
+      // evaluations are intentionally untouched. No old browser token creates a session.
+      let resetNeeded = false;
+      try {
+        resetNeeded = window.localStorage.getItem(QA_SESSION_RESET_MARKER) !== "1";
+        window.localStorage.setItem(QA_SESSION_RESET_MARKER,"1");
+      } catch { /* Fall back to cutoff and per-tab marker. */ }
+      try {
+        if (window.sessionStorage.getItem(RECOVERY_RESTORE_HINT) && window.sessionStorage.getItem(QA_SESSION_RESET_MARKER) !== "1") resetNeeded=true;
+        window.sessionStorage.setItem(QA_SESSION_RESET_MARKER,"1");
+      } catch {}
+      if (resetNeeded || (storedUser && qaSessionPredatesReset(storedUser.loginAt))) {
+        clearCurrentUserStorage();clearRecoveryRestoreHint();
+        const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");window.history.replaceState({},"",url.toString());
+        if (!cancelled) {setSessionRestoreQuota(false);setSessionValidationPending(false);setCurrentUser(null);setLoginError("");}
+        return;
+      }
       const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
       const personalCandidate = personalRecoveryCandidate();
       if (personalCandidate && await enterPersonalRecovery(personalCandidate)) return;
-      if (!personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && await enterOwnerRecovery("songpon")) return;
+      if (!personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
@@ -4640,7 +4663,8 @@ export default function App() {
           if (!cancelled && await (storedUser.username.trim().toLowerCase() === "songpon" ? enterOwnerRecovery(storedUser.username) : enterPersonalRecovery(storedUser.username))) return;
           if (!cancelled) {
             if(storedUser.username.trim().toLowerCase()==="songpon") {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
-            else {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setVerifiedLoginDisplayName(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณายืนยันรหัสผ่าน QA เดิมเพื่อเปิดข้อมูลของคุณ");}
+            else if (/^[a-z0-9._-]{2,64}$/i.test(storedUser.username.trim())) {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setVerifiedLoginDisplayName(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณายืนยันรหัสผ่าน QA เดิมเพื่อเปิดข้อมูลของคุณ");}
+            else setSessionRestoreQuota(true);
           }
           return;
         }
@@ -7429,7 +7453,7 @@ export default function App() {
       window.removeEventListener("online",onReturn);
       document.removeEventListener("visibilitychange",onReturn);
     };
-  },[offlineQa]);
+  },[offlineQa,currentUser?.username,currentUser?.personalRecovery]);
 
   const resumeCentralWorkspace = async () => {
     if (!offlineQa || !recoveryCentralReady || recoveryResumeBusy) return;
