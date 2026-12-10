@@ -1,3 +1,4 @@
+import { qaSessionPredatesReset } from "../src/lib/qaSessionReset.mjs";
 import { createSign, randomUUID } from "node:crypto";
 import { normalizePermissionUsername, individualPermissionValuesForUser, validateIndividualPermissionValues, individualPermissionRoleMatches } from "../src/lib/individualPermissions.mjs";
 import { decodeDocument, getQaAudioManifest, qaAudioRole } from "./qaAudioDownload.js";
@@ -201,6 +202,7 @@ async function verifyQaSession(username, sessionId, requireAdmin) {
   const token = await getGoogleToken();
   const session = await readDoc("qa_user_sessions/" + encodeURIComponent(sessionId), token);
   if (!session) fail("QA Dashboard session not found", 401, "SESSION_NOT_FOUND");
+  if (qaSessionPredatesReset(session.createdAt)) fail("QA Dashboard session reset; sign in again", 401, "SESSION_RESET");
   if (safeName(session.username) !== username) fail("QA Dashboard session account mismatch", 401, "SESSION_MISMATCH");
   if (session.policyVersion !== POLICY && !activeLegacySession(session))
     fail("QA Dashboard session policy is outdated or inactive", 401, "SESSION_POLICY");
