@@ -4572,11 +4572,11 @@ export default function App() {
       let resetNeeded = false;
       try {
         resetNeeded = window.localStorage.getItem(QA_SESSION_RESET_MARKER) !== "1";
-        window.localStorage.setItem(QA_SESSION_RESET_MARKER,"1");
+        writeLocalStorageSafely(QA_SESSION_RESET_MARKER,"1");
       } catch { /* Fall back to cutoff and per-tab marker. */ }
       try {
         if (window.sessionStorage.getItem(RECOVERY_RESTORE_HINT) && window.sessionStorage.getItem(QA_SESSION_RESET_MARKER) !== "1") resetNeeded=true;
-        window.sessionStorage.setItem(QA_SESSION_RESET_MARKER,"1");
+        writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       } catch {}
       if (resetNeeded || (storedUser && qaSessionPredatesReset(storedUser.loginAt))) {
         clearCurrentUserStorage();clearRecoveryRestoreHint();
