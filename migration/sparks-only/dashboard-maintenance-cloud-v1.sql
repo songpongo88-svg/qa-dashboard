@@ -46,10 +46,10 @@ begin
   select c.revision,c.state into v_revision,v_previous from public.qa_dashboard_maintenance_cloud c where c.id='global' for update;
   if v_revision is distinct from p_revision then raise exception 'Revision changed' using errcode='40001'; end if;
   v_current:=v_previous;
-  if v_current->>'status'='scheduled' and (v_current->>'scheduledStartAt')::timestamptz<=v_now then
+  if v_current->>'status'='scheduled' and nullif(v_current->>'scheduledStartAt','')::timestamptz<=v_now then
     v_current:=v_current||jsonb_build_object('enabled',true,'status','active');
   end if;
-  if v_current->>'status'='active' and v_current->>'autoOpenEnabled'='true' and (v_current->>'scheduledEndAt')::timestamptz<=v_now then
+  if v_current->>'status'='active' and v_current->>'autoOpenEnabled'='true' and nullif(v_current->>'scheduledEndAt','')::timestamptz<=v_now then
     v_current:=v_current||jsonb_build_object('enabled',false,'status','completed');
   end if;
   if p_operation='start' then
