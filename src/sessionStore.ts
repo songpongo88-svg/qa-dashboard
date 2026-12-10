@@ -1,3 +1,4 @@
+import { qaSessionPredatesReset } from "./lib/qaSessionReset.mjs";
 import { doc, getDocFromServer, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { firebaseDb } from "./firebaseClient";
 import { canonicalizeAgentName } from "./lib/agentIdentity";
@@ -119,6 +120,7 @@ export async function validateStoredUserSession(
   if (!sessionSnapshot.exists()) return { valid: false, reason: "missing" };
 
   const session = parseSession(sessionSnapshot.data(), sessionId);
+  if (qaSessionPredatesReset(session.createdAt)) return { valid: false, reason: "policy" };
   if (safeDocId(session.username) !== normalizedUsername) {
     return { valid: false, reason: "mismatch" };
   }
