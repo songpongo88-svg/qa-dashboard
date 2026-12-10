@@ -75,17 +75,6 @@ export default function AppealActionTimeline({ actions, topicCode, caseId, exclu
           </div>)}
           {latestReview && <ReviewResult review={latestReview} topicCode={topicCode} caseId={caseId} compact={compact} />}
         </div>
-        {action.submissions.length > 1 && <details className="mt-3 text-xs text-slate-600">
-          <summary className="cursor-pointer font-bold">ข้อความก่อนแก้ไขใน Action นี้ ({action.submissions.length - 1})</summary>
-          {action.submissions.slice(0, -1).map((version, index) => <div key={`${version.submittedAt}-${index}`} className="mt-2 rounded-xl border border-slate-200 p-3">
-            <div>{version.submittedBy || "-"} · {dateTime(version.submittedAt)}</div>
-            {version.topics.filter(topic => !topicCode || topic.code === topicCode).map(topic => <div key={topic.code}><RichTextContent value={topic.appealReason} className="mt-2 whitespace-pre-wrap break-words text-sm leading-6" /><AppealEvidenceGallery images={topic.evidenceImages || []} caseId={caseId} /></div>)}
-          </div>)}
-        </details>}
-        {action.reviews.length > 1 && <details className="mt-3 text-xs text-slate-600">
-          <summary className="cursor-pointer font-bold">ผล QA ก่อนแก้ไขใน Action นี้ ({action.reviews.length - 1})</summary>
-          <div className="mt-2 space-y-2">{action.reviews.slice(0, -1).map((review, index) => <ReviewResult key={`${review.reviewId}-${index}`} review={review} topicCode={topicCode} caseId={caseId} compact={compact} />)}</div>
-        </details>}
       </li>;
     })}
   </ol>;
