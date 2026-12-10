@@ -303,3 +303,23 @@ for(const action of ["commitMaintenance","cancelMaintenanceSchedule","turnOffMai
 }
 assert.match(maintenancePanel,/readOnly=\{recoveryReadOnly\}/);
 console.log("PASS recovery identity independent of quota and original owner System Setup without unverified maintenance writes");
+
+
+// All-role recovery must return through the original central permissions pipeline.
+const centralResumeStart=recoveryUi.indexOf("const resumeCentralWorkspace = async");
+const centralResumeEnd=recoveryUi.indexOf("const handleLogin =",centralResumeStart);
+const centralResume=recoveryUi.slice(centralResumeStart,centralResumeEnd);
+assert.match(centralResume,/if \(!manual && \(activeTab === "create-evaluation" \|\| openWorkspaceTabs\.includes\("create-evaluation"\)\)\) return/);
+assert.match(centralResume,/if\(!stillCurrent\(\)\)return/);
+assert.match(centralResume,/if\(!validation\.valid\)throw Error/);
+assert.match(centralResume,/freshAccessRequiredRef\.current=true/);
+assert.match(centralResume,/saveCurrentUserStorage\(restored\)/);
+assert.match(centralResume,/setCurrentUser\(restored\)/);
+assert.match(centralResume,/void resumeCentralWorkspace\(\)/);
+assert.doesNotMatch(centralResume.slice(0,centralResume.indexOf("const beginQuotaReauthentication")),/setRolePermissions\(|createStoredUserSession\(/);
+const quotaReauth=centralResume.slice(centralResume.indexOf("const beginQuotaReauthentication"));
+assert.match(quotaReauth,/setLoginStep\("password"\)/);
+assert.match(quotaReauth,/ownerQuotaLoginRef\.current=true/);
+assert.doesNotMatch(quotaReauth,/clearCurrentUserStorage\(|revokeAllStoredUserSessions\(|clearLocalSession\(|handleLogout\(/);
+assert.match(recoveryUi,/onReauthenticate=\{\(\) => beginQuotaReauthentication\(currentUser\?\.username\)\}/);
+console.log("PASS all-role automatic central resume, valid existing session required, preserve evaluation workspace, non-destructive password reauthentication");
