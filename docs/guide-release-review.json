@@ -464,7 +464,7 @@
     "scripts/test-qa-sparks-ui.mjs": "899f815ddd9320ab07708ffbb617461ee938a8ae2b1d9b710b99c43ce7342117",
     "scripts/test-qa-typing-gate.mjs": "e87d95162a5396f04d3027a7b44a3c41c281027643496d4e2272beac625b6352",
     "scripts/test-quick-access-excel-groups.mjs": "caef1943eb7d9fb9bbc544f0c6edf1895966316e41001b6a26048be91b28e669",
-    "scripts/test-quick-access-session.mjs": "9c9d35f240dea482a858be3b4b255b3aeaaacf3736e5003e498542384cb1daac",
+    "scripts/test-quick-access-session.mjs": "b45d90d77b2b84b68cda8b6b939c43ba5c3e242addcdd62a087118d2a109c077",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
     "scripts/test-report-team-directory.mjs": "2b362534ef7be70be23b33ddf047f458813edf8dfc43038ae740fe241579fa99",
