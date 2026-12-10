@@ -1,5 +1,8 @@
 ﻿import { initializeApp } from "firebase/app";
 import { getFirestore, doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { assertQaAdminWriterSafe } from "./qa-admin-writer-guard.mjs";
+
+assertQaAdminWriterSafe({script:"set-test-password"});
 
 const firebaseConfig = {
   apiKey: "AIzaSyBn03smavKzc0l761okJQqCSyT0Wq022DQ",
@@ -17,8 +20,11 @@ const issuedAt = new Date();
 const expiresAt = new Date(issuedAt);
 expiresAt.setDate(expiresAt.getDate() + 15);
 
-await setDoc(doc(db, "qa_user_profiles", "Chatkonnaphat"), {
-  password: "Qa#307ulh020A",
+const targetUsername = String(process.env.QA_TEST_PASSWORD_USERNAME || "").trim();
+const targetPassword = String(process.env.QA_TEST_PASSWORD_VALUE || "");
+if (!targetUsername || targetPassword.length < 12) throw new Error("QA_TEST_PASSWORD_INPUT_REQUIRED");
+await setDoc(doc(db, "qa_user_profiles", targetUsername), {
+  password: targetPassword,
   passwordKind: "temporary",
   passwordIssuedAt: issuedAt.toISOString(),
   passwordExpiresAt: expiresAt.toISOString(),
@@ -26,4 +32,4 @@ await setDoc(doc(db, "qa_user_profiles", "Chatkonnaphat"), {
   updatedAtServer: serverTimestamp()
 }, { merge: true });
 
-console.log("Done. Chatkonnaphat test password saved.");
+console.log("Done. Test password saved through the authorized target.");
