@@ -2,6 +2,7 @@ import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
 import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
 import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
 import { fetchIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
+import { qaSessionPredatesReset, QA_SESSION_RESET_BEFORE_MS } from "./lib/qaSessionReset.mjs";
 import { useEvaluationActivity } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked } from "./evaluationActivity";
 import { InkLoginArtwork } from './lineDrawing/InkLogin';
@@ -200,6 +201,7 @@ type UserProfileSnapshot = {
 
 type CurrentUser = {
   draftOnly?: boolean;
+  personalRecovery?: boolean;
   username: string;
   displayName: string;
   role: UserRole;
@@ -436,11 +438,14 @@ const QA_THEME_OPTIONS: QaThemeOption[] = [
 ];
 const INACTIVITY_LIMIT_MS = SESSION_INACTIVITY_MS;
 const RECOVERY_RESTORE_HINT = "qa:owner-recovery:last-activity:v1";
+const PERSONAL_RECOVERY_HINT = "qa:personal-recovery:username:v1";
+const QA_SESSION_RESET_MARKER = "qa:session-reset:2026-12-10";
 // This is only a hint to reverify the server cookie, never an authorization grant.
 function recoveryRestoreHintIsRecent() {
-  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>0 && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
+  try { const last=Number(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT)||0);return last>QA_SESSION_RESET_BEFORE_MS && last<=Date.now() && Date.now()-last<INACTIVITY_LIMIT_MS; } catch {return false;}
 }
-function clearRecoveryRestoreHint() { try {window.sessionStorage.removeItem(RECOVERY_RESTORE_HINT);} catch {} }
+function clearRecoveryRestoreHint() { try {window.sessionStorage.removeItem(RECOVERY_RESTORE_HINT);window.sessionStorage.removeItem(PERSONAL_RECOVERY_HINT);} catch {} }
+function personalRecoveryCandidate() { try { return recoveryRestoreHintIsRecent() ? window.sessionStorage.getItem(PERSONAL_RECOVERY_HINT) || "" : ""; } catch { return ""; } }
 const WARNING_BEFORE_MS = 1 * 60 * 1000;
 const WARNING_TIME_MS = INACTIVITY_LIMIT_MS - WARNING_BEFORE_MS;
 // Match the existing production quota-protection cadence while also
@@ -1388,6 +1393,7 @@ function buildRolePermissionOverrides(logs: UsageLogEvent[]) {
 
 function hasRolePermission(user: CurrentUser | null, permissions: RolePermissionMap, key: RolePermissionKey) {
   if (!user) return false;
+  if (user.personalRecovery) return key === "viewQaSparks";
   if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary","viewQaSparks"].includes(key);
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
@@ -1717,7 +1723,7 @@ function readStoredUser(): CurrentUser | null {
       role: parsed.role,
       agentName: parsed.agentName,
       email: typeof parsed.email === "string" ? parsed.email : "",
-      loginAt: typeof parsed.loginAt === "string" ? parsed.loginAt : new Date().toISOString(),
+      loginAt: typeof parsed.loginAt === "string" ? parsed.loginAt : "",
       sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : "",
       sessionPolicyVersion:
         typeof parsed.sessionPolicyVersion === "string" ? parsed.sessionPolicyVersion : "",
@@ -4448,6 +4454,8 @@ export default function App() {
           result.actor?.role !== "Quality Assurance" || result.actor?.status !== "Active" || !Array.isArray(result.directory)) {
         ownerRecoveryFailureRef.current = "ตรวจสอบสิทธิ์สำรองไม่สำเร็จ กรุณายืนยันตัวตนอีกครั้ง";return false;
       }
+      try {window.sessionStorage.removeItem(PERSONAL_RECOVERY_HINT);} catch {}
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
       const next:CurrentUser = {username:result.actor.username,displayName:result.actor.displayName,agentName:result.actor.displayName,role:"Quality Assurance",loginAt:new Date().toISOString(),draftOnly:true};
       ownerRecoveryGrantRef.current = Date.now()+120_000;
       recoveryActivityWriteRef.current=Date.now();
@@ -4469,6 +4477,53 @@ export default function App() {
       return true;
     } catch (error) {
       ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนสำรองได้";
+      return false;
+    }
+  };
+
+  // A second, intentionally narrower recovery mode. It uses the same independent
+  // password/identity verifier, but NEVER inherits owner or Role permissions.
+  const verifyPersonalRecovery = async () => {
+    const response = await fetch("/api/sparks-auth?action=qa-personal-recovery", {cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(35000)});
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) return {denied: response.status === 401 || response.status === 403, result:null};
+    return {denied:false,result};
+  };
+  const enterPersonalRecovery = async (candidate: string, typedPassword?: string) => {
+    const expected = candidate.trim().toLowerCase();
+    if (!expected || expected === "songpon") return false;
+    ownerRecoveryFailureRef.current = "";
+    try {
+      if (typedPassword) await signInSparksWithQaPassword(candidate,typedPassword);
+      const {result} = await verifyPersonalRecovery();
+      if (result?.ok === true && result.recovery === false) { ownerQuotaLoginRef.current=false; return false; }
+      const actor = result?.actor;
+      if (result?.ok !== true || result.recovery !== true || String(actor?.username || "").trim().toLowerCase() !== expected || actor?.status !== "Active" || typeof actor.displayName !== "string" || typeof actor.role !== "string") {
+        ownerRecoveryFailureRef.current = "กรุณายืนยันตัวตนด้วยรหัสผ่าน QA เดิม"; return false;
+      }
+      if (maintenanceState.enabled) {ownerRecoveryFailureRef.current=maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message;return false;}
+      const next: CurrentUser = {username:actor.username,displayName:actor.displayName,agentName:actor.displayName,role:normalizeRoleName(actor.role),loginAt:new Date().toISOString(),draftOnly:true,personalRecovery:true};
+      ownerRecoveryGrantRef.current = Date.now()+120_000;
+      recoveryActivityWriteRef.current=Date.now();
+      writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
+      writeSessionStorageSafely(PERSONAL_RECOVERY_HINT,expected);
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
+      setRecoveryVerificationPaused(false);setRecoverySparksActor(actor);setRecoveryCentralReady(false);
+      setOwnerRecoveryDirectory([]);
+      setRoleOverrides({});setProfileOverrides({});setRolePermissions(buildRolePermissionOverrides([]));
+      offlineQaRef.current=true;
+      setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
+      setAccessRulesReady(true);setSessionValidationPending(false);setCurrentUser(next);
+      setShowChangePasswordModal(false);setShowResetPasswordModal(false);setPassword("");setLoginError("");
+      setOwnerRecoveryNotice("Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว · ยังตรวจสอบสิทธิ์ทีมและสิทธิ์เพิ่มเติมไม่ได้");
+      setDashboardSubTab("overview");setSelectedDashboardCaseId("");setSelectedAgentGlobal(actor.displayName);
+      const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");
+      url.searchParams.set("tab","dashboard");url.searchParams.delete("workspace");url.searchParams.delete("editCaseId");url.searchParams.delete("caseId");url.searchParams.delete("subTab");url.searchParams.delete("agent");
+      window.history.replaceState({}, "", url.toString());
+      setActiveTab("dashboard");setActiveWorkspaceTab("dashboard");setOpenWorkspaceTabs(["dashboard"]);
+      return true;
+    } catch(error) {
+      ownerRecoveryFailureRef.current = error instanceof Error ? error.message : "ไม่สามารถยืนยันตัวตนสำรองได้";
       return false;
     }
   };
@@ -4497,9 +4552,9 @@ export default function App() {
       return authenticatedUser;
     } catch (error) {
       console.error("Secure session creation failed", error);
-      if (isFirestoreQuotaError(error) && user.username.trim().toLowerCase()==="songpon") {
+      if (isFirestoreQuotaError(error)) {
         ownerQuotaLoginRef.current=true;
-        if(await enterOwnerRecovery(user.username,password.trim())) return null;
+        if(await (user.username.trim().toLowerCase()==="songpon" ? enterOwnerRecovery(user.username,password.trim()) : enterPersonalRecovery(user.username,password.trim()))) return null;
         setLoginError(ownerRecoveryFailureRef.current || "ไม่สามารถยืนยันสิทธิ์สำรองได้");return null;
       }
       setLoginError("Unable to create a secure session. Please try signing in again.");
@@ -4512,43 +4567,44 @@ export default function App() {
 
     async function restoreSecureSession() {
       const storedUser = sessionRestoreAttempt > 0 ? readStoredUser() : storedUserCandidate;
+      // Owner-requested reset: only clear QA session metadata. Drafts and cached
+      // evaluations are intentionally untouched. No old browser token creates a session.
+      let browserResetSeen = false, tabResetSeen = false, hadRecoveryHint = false;
+      try { browserResetSeen = window.localStorage.getItem(QA_SESSION_RESET_MARKER) === "1"; } catch {}
+      try {
+        tabResetSeen = window.sessionStorage.getItem(QA_SESSION_RESET_MARKER) === "1";
+        hadRecoveryHint = Boolean(window.sessionStorage.getItem(RECOVERY_RESTORE_HINT));
+      } catch {}
+      const resetNeeded = (!browserResetSeen && !tabResetSeen) || (hadRecoveryHint && !tabResetSeen);
+      writeLocalStorageSafely(QA_SESSION_RESET_MARKER,"1");
+      writeSessionStorageSafely(QA_SESSION_RESET_MARKER,"1");
+      if (resetNeeded || (storedUser && qaSessionPredatesReset(storedUser.loginAt))) {
+        clearCurrentUserStorage();clearRecoveryRestoreHint();
+        const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");window.history.replaceState({},"",url.toString());
+        if (!cancelled) {setSessionRestoreQuota(false);setSessionValidationPending(false);setCurrentUser(null);setLoginError("");}
+        return;
+      }
       const legacyRecovery = new URLSearchParams(window.location.search).get("qa-recovery") === "1";
-      if ((legacyRecovery || recoveryRestoreHintIsRecent()) && await enterOwnerRecovery("songpon")) return;
+      const personalCandidate = personalRecoveryCandidate();
+      if (personalCandidate && await enterPersonalRecovery(personalCandidate)) return;
+      if (!personalCandidate && (legacyRecovery || recoveryRestoreHintIsRecent()) && recoveryRestoreHintIsRecent() && await enterOwnerRecovery("songpon")) return;
       if (!storedUser) {
         setSessionRestoreQuota(false);
         setSessionValidationPending(false);
         return;
       }
 
-      const isQualityAssurance =
-        normalizeRoleName(storedUser.role) === "Quality Assurance";
-
       try {
         let restoredUser = storedUser;
 
-        if (
-          !storedUser.sessionId ||
-          storedUser.sessionPolicyVersion !== SESSION_POLICY_VERSION
-        ) {
-          if (!isQualityAssurance) {
-            clearCurrentUserStorage();
-            if (!cancelled) {
-              setCurrentUser(null);
-              setLoginError(
-                "The security session was updated. Please sign in again."
-              );
-            }
-            return;
+        if (!storedUser.sessionId || storedUser.sessionPolicyVersion !== SESSION_POLICY_VERSION) {
+          // An obsolete browser record cannot create a new central QA session.
+          clearCurrentUserStorage();
+          if (!cancelled) {
+            setCurrentUser(null);
+            setLoginError("The security session was updated. Please sign in again.");
           }
-
-          const migratedSession = await createStoredUserSession(storedUser);
-          restoredUser = {
-            ...storedUser,
-            sessionId: migratedSession.sessionId,
-            sessionPolicyVersion: SESSION_POLICY_VERSION,
-            sessionExpiresAt: migratedSession.expiresAt,
-          };
-          saveCurrentUserStorage(restoredUser);
+          return;
         } else {
           const validation = await validateStoredUserSession(
             storedUser.sessionId,
@@ -4586,9 +4642,10 @@ export default function App() {
           noteFirestoreReadError(error);
           freshAccessRequiredRef.current = true;
           // Keep the candidate solely for a fresh verification attempt; never authorize from browser storage.
-          if (!cancelled && await enterOwnerRecovery(storedUser.username)) return;
+          if (!cancelled && await (storedUser.username.trim().toLowerCase() === "songpon" ? enterOwnerRecovery(storedUser.username) : enterPersonalRecovery(storedUser.username))) return;
           if (!cancelled) {
             if(storedUser.username.trim().toLowerCase()==="songpon") {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณา Login ด้วยรหัสผ่านเดิม");}
+            else if (/^[a-z0-9._-]{2,64}$/i.test(storedUser.username.trim())) {ownerQuotaLoginRef.current=true;setSessionRestoreQuota(false);setUsername(storedUser.username);setVerifiedLoginDisplayName(storedUser.username);setLoginStep("password");setLoginError("Firebase ติดโควตา กรุณายืนยันรหัสผ่าน QA เดิมเพื่อเปิดข้อมูลของคุณ");}
             else setSessionRestoreQuota(true);
           }
           return;
@@ -4725,6 +4782,9 @@ export default function App() {
         }
 
         if (requestId !== usernameValidationRequestRef.current) return;
+        if (!account && firestoreReadWaitMs()>0 && /^[a-z0-9._-]{2,64}$/i.test(typedUsername)) {
+          ownerQuotaLoginRef.current=true;setUsername(typedUsername);setVerifiedLoginDisplayName(typedUsername);setLoginUsernameStatus("valid");setLoginStep("password");return;
+        }
         if (!account) {
           setLoginUsernameStatus("invalid");
           setLoginError("ไม่พบ User นี้");
@@ -4762,6 +4822,9 @@ export default function App() {
         }, 80);
       } catch (error) {
         if (requestId !== usernameValidationRequestRef.current) return;
+        if (isFirestoreQuotaError(error) && /^[a-z0-9._-]{2,64}$/i.test(typedUsername)) {
+          noteFirestoreReadError(error);ownerQuotaLoginRef.current=true;setUsername(typedUsername);setVerifiedLoginDisplayName(typedUsername);setLoginUsernameStatus("valid");setLoginStep("password");return;
+        }
         console.error("Username validation failed", error);
         setLoginUsernameStatus("invalid");
         setLoginError("ไม่สามารถตรวจสอบ User ได้ กรุณาลองใหม่อีกครั้ง");
@@ -4998,6 +5061,7 @@ export default function App() {
   }, [coachingRecords, currentUser]);
 
   const roleScopedAgentNames = useMemo(() => {
+    if (currentUser?.personalRecovery) return [currentUser.agentName].filter(Boolean);
     if (!currentUser || roleHasAllAgentScope(currentUser.role)) return [];
     return [currentUser.agentName || currentUser.displayName || currentUser.username].filter(Boolean);
   }, [currentUser]);
@@ -5222,6 +5286,7 @@ export default function App() {
   }
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
+    if (currentUser?.personalRecovery && !["dashboard","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: only personal cached data verified";
     if (currentUser?.draftOnly && !["dashboard","create-evaluation","summary","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
@@ -6305,6 +6370,7 @@ export default function App() {
       if (!stillCurrent()) return;
       if (individual.error) {
         if (individual.quota && retainVerifiedAccess()) return;
+        if (individual.quota && actor && actor.username.trim().toLowerCase() !== "songpon" && await enterPersonalRecovery(actor.username)) return;
         verifiedAccessRef.current = null;
         if (individual.quota && actor?.username.trim().toLowerCase() === "songpon") {
           if (await enterOwnerRecovery(actor.username)) return;
@@ -6393,6 +6459,7 @@ export default function App() {
       const quota = isFirestoreQuotaError(error);
       if (quota) { noteFirestoreReadError(error); freshAccessRequiredRef.current = true; }
       if (quota && retainVerifiedAccess()) return;
+      if (quota && actor && actor.username.trim().toLowerCase() !== "songpon" && await enterPersonalRecovery(actor.username)) return;
       verifiedAccessRef.current = null;
       if (quota && actor?.username.trim().toLowerCase() === "songpon") {
         if(await enterOwnerRecovery(actor.username))return;
@@ -7328,15 +7395,16 @@ export default function App() {
       if(!alive || !offlineQaRef.current || checking || document.visibilityState!=="visible" || navigator.onLine===false)return;
       checking=true;lastCheckAt=Date.now();setRecoveryVerificationBusy(true);
       try{
-        const {denied,result}=await verifyOwnerRecovery();
+        const {denied,result}=await (currentUser?.personalRecovery ? verifyPersonalRecovery() : verifyOwnerRecovery());
         if(!alive||!offlineQaRef.current)return;
         // A definite server denial is different from a temporary connection error.
         if(denied){handleLogout();setLoginError("Session สำรองหมดอายุหรือถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");return;}
-        if(result?.ok===true && (result.recovery===false || (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active"))){
+        if(currentUser?.personalRecovery && result?.ok===true && (result.actor?.username!==currentUser.username || normalizeRoleName(result.actor?.role)!==currentUser.role || result.actor?.status!=="Active")) { clearLocalSession("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return; }
+        if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+120_000;
           setRecoveryVerificationPaused(false);
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
-          else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
+          else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
       }catch{/* Temporary failure cannot revoke the existing server cookie. */}
       finally{checking=false;if(alive)setRecoveryVerificationBusy(false);}
@@ -7368,7 +7436,7 @@ export default function App() {
       window.removeEventListener("online",onReturn);
       document.removeEventListener("visibilitychange",onReturn);
     };
-  },[offlineQa]);
+  },[offlineQa,currentUser?.username,currentUser?.personalRecovery]);
 
   const resumeCentralWorkspace = async () => {
     if (!offlineQa || !recoveryCentralReady || recoveryResumeBusy) return;
@@ -7413,6 +7481,11 @@ export default function App() {
     }
 
     // Direct Firebase profile login first.
+    if (normalizedUsername !== "songpon" && (ownerQuotaLoginRef.current || firestoreReadWaitMs()>0)) {
+      ownerQuotaLoginRef.current=true;
+      if(await enterPersonalRecovery(normalizedUsername,normalizedPassword)) return;
+      if(ownerQuotaLoginRef.current) {setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;}
+    }
     // This makes generated password from qa_user_profiles the source of truth.
     try {
       const typedUsername = username.trim();
@@ -7498,9 +7571,9 @@ export default function App() {
         return;
       }
     } catch (error) {
-      if (isFirestoreQuotaError(error) && normalizedUsername==="songpon") {
+      if (isFirestoreQuotaError(error)) {
         ownerQuotaLoginRef.current=true;
-        if(await enterOwnerRecovery(normalizedUsername,normalizedPassword))return;
+        if(await (normalizedUsername==="songpon" ? enterOwnerRecovery(normalizedUsername,normalizedPassword) : enterPersonalRecovery(normalizedUsername,normalizedPassword)))return;
         setLoginError(ownerRecoveryFailureRef.current || "ยังตรวจสอบการเข้าสู่ระบบสำรองไม่สำเร็จ");return;
       }
       setLoginError(`Login check failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -8391,7 +8464,7 @@ export default function App() {
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
               const visibleItems = group.items;
-              const quotaUnavailable = (key:string) => offlineQa && !["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"].includes(key);
+              const quotaUnavailable = (key:string) => offlineQa && !(currentUser.personalRecovery ? ["dashboard","qa-sparks","user-guide","logout"] : ["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"]).includes(key);
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8633,13 +8706,14 @@ export default function App() {
           ) : activeTab === "terms-management" && termsManageAllowed ? (
             <TermsWorkspace user={currentUser} management canManage={termsManageAllowed} />
           ) : activeTab === "qa-sparks" ? (
-            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} verifiedSparksActor={offlineQa ? recoverySparksActor : null} /></SparksAccessGate>
+            <SparksAccessGate username={currentUser.username} sessionId={currentUser.sessionId || ""}><QASparks active={activeTab === "qa-sparks"} username={currentUser.username} displayName={currentUser.displayName || currentUser.username} adminAccess={!currentUser.personalRecovery && canAccessUserRoleAdmin(currentUser)} adminSessionId={currentUser.sessionId || ""} verifiedSparksActor={offlineQa ? recoverySparksActor : null} /></SparksAccessGate>
           ) : activeTab === "dashboard" ? (
             <>
               <DashboardMockup
+              key={currentUser.username + ":" + (currentUser.personalRecovery ? "personal-recovery" : "normal")}
               currentUser={currentUser}
               recoveryOnly={offlineQa}
-              caseAgentDirectory={caseAgentDirectory}
+              caseAgentDirectory={currentUser.personalRecovery ? [] : caseAgentDirectory}
               dashboardSubTab={dashboardSubTab}
               caseDetailWorkspaceMode={isCaseWorkspaceTabKey(activeWorkspaceTab)}
               externalSelectedAgent={caseSelectedAgent}
@@ -8702,7 +8776,7 @@ export default function App() {
               onSelectedAgentChange={setCaseSelectedAgent}
               onSelectedMonthKeyChange={setCaseSelectedMonth}
               onSelectedWeekChange={setCaseSelectedWeek}
-              onShareCaseDetail={shareCaseDetailLink}
+              onShareCaseDetail={currentUser.personalRecovery ? undefined : shareCaseDetailLink}
               onCloseCaseDetail={() => {
                 if (isCaseWorkspaceTabKey(activeWorkspaceTab)) {
                   closeWorkspaceTab(activeWorkspaceTab);
