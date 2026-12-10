@@ -292,16 +292,16 @@ const quotaProbeStart=recoveryCheck.indexOf("await (currentUser?.personalRecover
 assert.ok(heartbeatStart>=0&&renewalStart>heartbeatStart&&quotaProbeStart>renewalStart,"verified identity must renew before Firestore quota probe");
 assert.match(recoveryCheck,/if\(Date\.now\(\)-lastQuotaProbeAt<5\*60_000\)return/);
 assert.match(recoveryUi,/verifiedOwnerRecovery && key === "system-setup"/);
-assert.match(recoveryUi,/activeTab === "user-roles" && verifiedOwnerRecovery/);
+assert.match(recoveryUi,/activeTab === "user-roles" && \(verifiedOwnerRecovery \|\| \(backupMaintenanceIncident/);
 const systemSetup=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.url),"utf8");
 const maintenancePanel=systemSetup.slice(systemSetup.indexOf("export function MaintenancePanel("),systemSetup.indexOf("function MaintenanceHelp("));
 assert.match(maintenancePanel,/recoveryReadOnly \? \[Promise\.resolve\(readCachedMaintenanceControlState\(\)\)/);
 for(const action of ["commitMaintenance","cancelMaintenanceSchedule","turnOffMaintenance"]){
   const index=maintenancePanel.indexOf("const "+action+" = async () => {");
   assert.ok(index>=0);
-  assert.match(maintenancePanel.slice(index,index+170),/if \(recoveryReadOnly\) return/);
+  assert.match(maintenancePanel.slice(index,index+170),/if \(recoveryReadOnly && !usingBackup\) return/);
 }
-assert.match(maintenancePanel,/readOnly=\{recoveryReadOnly\}/);
+assert.match(maintenancePanel,/readOnly=\{recoveryReadOnly&&!usingBackup\}/);
 console.log("PASS recovery identity independent of quota and original owner System Setup without unverified maintenance writes");
 
 
@@ -330,9 +330,12 @@ const emergencyApi=readFileSync(new URL("../api/sparks-auth.js",import.meta.url)
 assert.match(emergencyApi,/body\.action==="qa-emergency-maintenance"/);
 assert.match(emergencyApi,/actor\.username!=="songpon"\|\|actor\.role!=="Quality Assurance"\|\|actor\.status!=="Active"/);
 assert.match(emergencyApi,/emergencyMaintenanceRpc\(getVerifiedSparksAccessToken\(\)/);
-assert.match(emergencyApi,/ends_at:body\.enabled\?new Date\(now\+24\*60\*60_000\)/);
+assert.match(emergencyApi,/control_state:next/);
+assert.match(emergencyApi,/Date\.parse\(previous\.updated_at\)!==Date\.parse\(body\.expected\)/);
 assert.match(recoveryUi,/maintenanceBlocked = Boolean\(currentUser\) && \(emergencyActive/);
-assert.match(recoveryUi,/Start Emergency Maintenance \(24h\)/);
+assert.doesNotMatch(recoveryUi,/Start Emergency Maintenance \(24h\)|Emergency Maintenance · Supabase/);
+assert.match(recoveryUi,/backupControl=\{emergencyMaintenance\} onBackupSave=\{changeEmergencyMaintenance\}/);
+for(const operation of ["save","restore","cancel"])assert.ok(maintenancePanel.includes('onBackupSave!("'+operation+'"'));
 assert.match(recoveryDashboard,/readPersonalDashboardRecovery<CaseItem,StoredEvaluation>/);
 assert.match(recoveryDashboard,/readCachedEvaluationsForDisplay\(\)\.filter\(record=>Boolean\(ownUsername\)&&String\(record\.targetUsername/);
 console.log("PASS emergency owner controls and stable-username cache fallback");
@@ -346,3 +349,23 @@ const pausedRecoveryScreen=recoveryUi.slice(recoveryUi.indexOf("if (offlineQa &&
 assert.match(pausedRecoveryScreen,/onClick=\{\(\)=>beginQuotaReauthentication\(currentUser\.username\)\}/);
 assert.match(pausedRecoveryScreen,/recoveryVerificationError/);
 console.log("PASS refresh uses central session first; bounded recovery verification and non-destructive reauthentication even while busy");
+
+// Exercise real state transitions without writing any production data.
+const {nextMaintenanceBackupState}=await import("../api/sparks-auth.js");
+const instant=Date.parse("2026-12-10T06:00:00Z");
+const inactive={enabled:false,message:"",updated_at:new Date(instant-1000).toISOString(),ends_at:null,control_state:null};
+const form={title:"Maintenance",message:"Work in progress",reasonId:"qa-data-update",reasonName:"QA update",severity:"important",status:"scheduled",scheduledStartAt:new Date(instant+60000).toISOString(),scheduledEndAt:new Date(instant+120000).toISOString(),autoOpenEnabled:true};
+const scheduledBackup=nextMaintenanceBackupState(inactive,"save",form,instant);
+assert.equal(scheduledBackup.status,"scheduled");
+assert.equal(scheduledBackup.enabled,false);
+const scheduledRow={...inactive,control_state:scheduledBackup};
+assert.equal(nextMaintenanceBackupState(scheduledRow,"cancel",scheduledBackup,instant+1000).status,"open");
+assert.throws(()=>nextMaintenanceBackupState(scheduledRow,"cancel",scheduledBackup,instant+65000),/already started/);
+assert.throws(()=>nextMaintenanceBackupState(scheduledRow,"restore",scheduledBackup,instant),/no longer active/);
+assert.equal(nextMaintenanceBackupState(scheduledRow,"restore",scheduledBackup,instant+65000).status,"completed");
+assert.throws(()=>nextMaintenanceBackupState(scheduledRow,"save",form,instant),/already active or scheduled/);
+assert.throws(()=>nextMaintenanceBackupState(inactive,"save",{...form,scheduledEndAt:form.scheduledStartAt},instant),/Invalid restore time/);
+const manual=nextMaintenanceBackupState(inactive,"save",{...form,status:"active",autoOpenEnabled:false},instant);
+assert.equal(manual.enabled,true);assert.equal(manual.scheduledEndAt,"");
+assert.equal(nextMaintenanceBackupState({...inactive,control_state:manual},"restore",manual,instant+1000).enabled,false);
+console.log("PASS original maintenance start, schedule, cancel, restore, duration and revision checks; no duplicate UI");

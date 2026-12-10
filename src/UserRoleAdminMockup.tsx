@@ -2635,6 +2635,8 @@ export default function UserRoleAdminMockup({
 export function MaintenancePanel({
   recoveryReadOnly = false,
   verifiedActor,
+  backupControl,
+  onBackupSave,
   saving,
   maintenanceState,
   maintenanceMessage,
@@ -2644,6 +2646,8 @@ export function MaintenancePanel({
 }: {
   recoveryReadOnly?: boolean;
   verifiedActor?: {username:string;displayName:string};
+  backupControl?: {enabled:boolean;message:string;updated_at:string;ends_at:string|null;control_state?:AdvancedMaintenanceState|null}|null;
+  onBackupSave?: (operation:"save"|"restore"|"cancel",state:AdvancedMaintenanceState)=>Promise<{enabled:boolean;message:string;updated_at:string;ends_at:string|null;control_state?:AdvancedMaintenanceState|null}>;
   onExportPdf: () => void | Promise<void>;
   saving: boolean;
   maintenanceState: MaintenanceState;
@@ -2688,7 +2692,7 @@ export function MaintenancePanel({
     }).format(date);
   };
 
-  const [controlState, setControlState] =
+  const [primaryControlState, setControlState] =
     useState<AdvancedMaintenanceState>({
       enabled: maintenanceState.enabled,
       status: maintenanceState.enabled ? "active" : "open",
@@ -2735,7 +2739,7 @@ export function MaintenancePanel({
   const [newTemplateSeverity, setNewTemplateSeverity] =
     useState<MaintenanceSeverity>("planned");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">(recoveryReadOnly ? "cloud" : "maintenance");
+  const [view, setView] = useState<"maintenance"|"templates"|"compensation"|"cloud">("maintenance");
   const [confirmAction, setConfirmAction] = useState<"restore"|"cancel"|null>(null);
   const [deleteId, setDeleteId] = useState("");
   const [ready, setReady] = useState(false);
@@ -2773,7 +2777,7 @@ export function MaintenancePanel({
         );
       }
 
-      if (storedState.scheduledEndAt) {
+      if (storedState.scheduledEndAt && (!recoveryReadOnly || Date.parse(storedState.scheduledEndAt)>Date.now())) {
         setScheduledEndAt(
           toLocalDateTimeValue(
             new Date(storedState.scheduledEndAt)
@@ -2797,9 +2801,21 @@ export function MaintenancePanel({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const active = Boolean(
-    maintenanceState.enabled || controlState.enabled
-  );
+  // Read the live backup state, never promote a stale browser snapshot into a
+  // writable maintenance state. The existing form and confirmation remain intact.
+  const usingBackup = recoveryReadOnly && Boolean(onBackupSave && backupControl);
+  const backupState:AdvancedMaintenanceState|null = backupControl ? maintenanceStateAt(backupControl.control_state || {
+    ...DEFAULT_MAINTENANCE_CONTROL_STATE,
+    enabled:backupControl.enabled && (!backupControl.ends_at || Date.parse(backupControl.ends_at)>now),
+    status:backupControl.enabled && (!backupControl.ends_at || Date.parse(backupControl.ends_at)>now) ? "active" : "open",
+    message:backupControl.message,updatedAt:backupControl.updated_at,updatedBy:"songpon",
+    scheduledStartAt:backupControl.enabled?backupControl.updated_at:"",scheduledEndAt:backupControl.ends_at||"",autoOpenEnabled:Boolean(backupControl.ends_at),
+  },now) : null;
+  const backupIncident = Boolean(backupState && (backupState.status==="active"||backupState.status==="scheduled"));
+  const controlState = usingBackup && backupState ? backupState : primaryControlState;
+  const active = usingBackup ? controlState.enabled : Boolean(maintenanceState.enabled || controlState.enabled);
+  const backupPrimaryConflict = usingBackup && !backupIncident && Boolean(maintenanceState.enabled);
+
 
   const selectedTemplate =
     templates.find((item) => item.id === selectedReasonId) ||
@@ -2941,7 +2957,8 @@ export function MaintenancePanel({
   };
 
   const commitMaintenance = async () => {
-    if (recoveryReadOnly) return;
+    if (recoveryReadOnly && !usingBackup) return;
+    if (backupPrimaryConflict) {setToast("Maintenance เดิมยังไม่สามารถยืนยันสถานะจาก Firestore ได้");return;}
     if (saving || savingLocal || !ready || active || controlState.status === "scheduled" || !validateBeforeSave()) return;
 
     const template =
@@ -2977,20 +2994,26 @@ export function MaintenancePanel({
 
     setSavingLocal(true);
     try {
-      await saveMaintenanceControlState(nextState);
-      onMessageChange(nextState.message);
-
-      await onSaveMaintenanceMode(!scheduled);
+      let savedState=nextState;
+      if(usingBackup){
+        const row=await onBackupSave!("save",nextState);
+        if(!row.control_state)throw Error("ไม่พบสถานะ Maintenance ที่ยืนยันแล้ว");
+        savedState=row.control_state;
+      }else{
+        await saveMaintenanceControlState(nextState);
+        await onSaveMaintenanceMode(!scheduled);
+      }
+      onMessageChange(savedState.message);
       // QA Dashboard Maintenance and QA Sparks use separate gates.
       // Record the interval in the private Sparks compensation ledger; never
       // claim compensation was registered if owner verification failed.
       let compensationWarning="";
       if(currentUserUsername==="songpon")try{
-        await recordDashboardMaintenance("schedule",nextState);
+        await recordDashboardMaintenance("schedule",savedState);
       }catch(error){
         compensationWarning=" · ช่วงชดเชย QA Sparks ยังไม่ได้ลงทะเบียน กรุณายืนยันบัญชีเจ้าของแล้วซิงก์";
       }
-      setControlState(nextState);
+      setControlState(savedState);
       setConfirmOpen(false);
       setToast(
         scheduled
@@ -3000,7 +3023,7 @@ export function MaintenancePanel({
 
       window.dispatchEvent(
         new CustomEvent("qa-maintenance-state-updated", {
-          detail: nextState,
+          detail: savedState,
         })
       );
     } catch (error) {
@@ -3015,11 +3038,12 @@ export function MaintenancePanel({
   };
 
   const cancelMaintenanceSchedule = async () => {
-    if (recoveryReadOnly) return;
+    if (recoveryReadOnly && !usingBackup) return;
     if (saving || savingLocal || controlState.status !== "scheduled" || active) return;
     setSavingLocal(true);
     try {
-      const {state, previous} = await cancelScheduledMaintenance(controlState.scheduledStartAt, currentUserName);
+      const result = usingBackup ? await onBackupSave!("cancel",controlState).then(row=>{if(!row.control_state)throw Error("ไม่พบสถานะ Maintenance ที่ยืนยันแล้ว");return {state:row.control_state,previous:controlState};}) : await cancelScheduledMaintenance(controlState.scheduledStartAt, currentUserName);
+      const {state, previous}=result;
       setControlState(state);
       setConfirmOpen(false);
       setStartMode("now");
@@ -3028,7 +3052,7 @@ export function MaintenancePanel({
       window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", { detail: state }));
       let warning = "";
       try {
-        await onSaveMaintenanceMode(false, {startAt: previous.scheduledStartAt, endAt: previous.scheduledEndAt, cancelledAt: state.updatedAt});
+        if(!usingBackup)await onSaveMaintenanceMode(false, {startAt: previous.scheduledStartAt, endAt: previous.scheduledEndAt, cancelledAt: state.updatedAt});
       } catch {
         warning += " · โปรดรีเฟรชตรวจสอบสถานะและ Audit Log";
       }
@@ -3050,7 +3074,7 @@ export function MaintenancePanel({
   };
 
   const turnOffMaintenance = async () => {
-    if (recoveryReadOnly) return;
+    if (recoveryReadOnly && !usingBackup) return;
     if (saving || savingLocal || !active) return;
     const nextState: AdvancedMaintenanceState = {
       ...controlState,
@@ -3062,16 +3086,23 @@ export function MaintenancePanel({
 
     setSavingLocal(true);
     try {
-      await saveMaintenanceControlState(nextState);
-      await onSaveMaintenanceMode(false);
+      let savedState=nextState;
+      if(usingBackup){
+        const row=await onBackupSave!("restore",controlState);
+        if(!row.control_state)throw Error("ไม่พบสถานะ Maintenance ที่ยืนยันแล้ว");
+        savedState=row.control_state;
+      }else{
+        await saveMaintenanceControlState(nextState);
+        await onSaveMaintenanceMode(false);
+      }
       let compensationWarning="";
       if(currentUserUsername==="songpon")try{
         await recordDashboardMaintenance("close",controlState);
       }catch(error){
         compensationWarning=" · ช่วงชดเชย QA Sparks ยังปิดรายการไม่สำเร็จ โปรดตรวจสอบ";
       }
-      setControlState(nextState);
-      window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", {detail: nextState}));
+      setControlState(savedState);
+      window.dispatchEvent(new CustomEvent("qa-maintenance-state-updated", {detail: savedState}));
       setToast("เปิดระบบกลับมาใช้งานตามปกติแล้ว"+compensationWarning);
     } catch (error) {
       setToast(
@@ -3102,7 +3133,8 @@ export function MaintenancePanel({
   );
   const previewSecondsOnly = previewSeconds % 60;
 
-  const busy = recoveryReadOnly || saving || savingLocal;
+  const busy = (recoveryReadOnly && !usingBackup) || saving || savingLocal;
+  const templateBusy = recoveryReadOnly || busy;
 
   const scheduled = !active && controlState.status === "scheduled";
   const locked = active || scheduled;
@@ -3121,17 +3153,18 @@ export function MaintenancePanel({
     <div className="qa-mv4" data-unsaved-changes={savingLocal ? "true":"false"}>
       <div className="mv4-head">
         <div><div className="mv4-eyebrow">System Setup / Maintenance</div><h1>Maintenance Control Center</h1></div>
-        {button("Export PDF","ส่งออกรายงาน Maintenance โดยไม่แสดงรหัสผ่าน",()=>void onExportPdf(),"mv4-export",busy)}
+        {button("Export PDF","ส่งออกรายงาน Maintenance โดยไม่แสดงรหัสผ่าน",()=>void onExportPdf(),"mv4-export",templateBusy)}
       </div>
       <nav className="mv4-tabs" aria-label="Maintenance sections">
         {([["maintenance","Maintenance","⚙","ตั้งเวลาปิดระบบและเปิดระบบกลับ"],["templates","Reason Templates","▤","จัดการสาเหตุและข้อความสำเร็จรูป"],["compensation","Sparks Compensation","✧","ตรวจสอบรายการชดเชย QA Sparks"],["cloud","Cloud Status","☁","ตรวจสอบฐานข้อมูลและการย้ายระบบ"]] as const).map(([id,label,icon,description])=>
           <button key={id} type="button" title={description} aria-description={description} aria-current={view===id?"page":undefined} className={view===id?"selected":""} onClick={()=>setView(id)}><span aria-hidden="true">{icon}</span>{label}</button>)}
       </nav>
-      {recoveryReadOnly && <div className="mv4-toast" role="status">Firestore quota · Maintenance และ Reason Templates แสดงข้อมูลสำรอง ไม่ใช่สถานะสด · Cloud Status และรายการชดเชยตรวจสอบจากบริการที่ยังทำงานได้</div>}
+      {recoveryReadOnly && !usingBackup && <div className="mv4-toast" role="status">ยังไม่สามารถตรวจสอบสถานะ Maintenance ได้</div>}
+      {backupPrimaryConflict && <div className="mv4-toast" role="status">Maintenance เดิมยังเปิดอยู่หรือยังไม่สามารถยืนยันสถานะจาก Firestore ได้</div>}
       {toast && <div className="mv4-toast" role="status">{toast}</div>}
       <div hidden={view!=="maintenance"}>
         <section className="mv4-card mv4-system" data-state={status}>
-          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?(recoveryReadOnly ? (controlState.updatedAt ? statusText+" · Cached" : "No verified snapshot") : statusText):"Checking status…"}</strong></div></div>
+          <div className="mv4-status"><div className="mv4-status-left"><span className="mv4-status-icon" aria-hidden="true">{active?"!":scheduled?"◷":"✓"}</span><div><div className="mv4-eyebrow">Current status</div><strong className="mv4-state">{ready?((recoveryReadOnly&&!usingBackup) ? (controlState.updatedAt ? statusText+" · Cached" : "No verified snapshot") : backupPrimaryConflict ? "Maintenance status unavailable" : statusText):"Checking status…"}</strong></div></div>
           {ready && active ? button("Restore Access","เปิดระบบกลับให้ผู้ใช้งานทันทีหลังยืนยัน",()=>setConfirmAction("restore"),"mv4-good",busy) : ready && scheduled ? button("Cancel Schedule","ยกเลิกกำหนดการก่อนเริ่มปิดระบบและไม่จ่ายชดเชย",()=>setConfirmAction("cancel"),"mv4-danger",busy||startMs<=now) : null}</div>
           {locked&&<div className="mv4-status-data"><div><span>Reason</span><strong>{controlState.reasonName||"—"}</strong></div><div><span>Start</span><strong>{formatThaiDateTime(controlState.scheduledStartAt)}</strong></div><div><span>Restore</span><strong>{controlState.autoOpenEnabled?formatThaiDateTime(controlState.scheduledEndAt):"Manual restore"}</strong></div></div>}
         </section>
@@ -3165,11 +3198,11 @@ export function MaintenancePanel({
           </div>
         </div>:null}
       </div>
-      <div hidden={view!=="templates"}><section className="mv4-card"><div className="mv4-card-head"><h2>Reason Templates {help("สาเหตุและข้อความที่บันทึกไว้สำหรับการปิดระบบครั้งต่อไป")}</h2>{button("Add Template","เพิ่มสาเหตุและข้อความสำเร็จรูป",()=>setTemplateDrawerOpen(true),"mv4-primary",busy)}</div>
-        {templates.map(t=><div className="mv4-template" key={t.id}><div><h3>{t.name} <span className="mv4-tag">{t.severity}</span></h3><strong>{t.title}</strong><p>{t.message}</p></div><div className="mv4-actions">{button("Use Template","นำสาเหตุนี้ไปใช้ในการตั้งค่าปิดระบบ",()=>{applyTemplate(t.id);setView("maintenance")},"",busy||locked||!t.active)}{button("Delete Template","ลบสาเหตุที่บันทึกไว้",()=>setDeleteId(t.id),"mv4-danger",busy)}</div></div>)}
+      <div hidden={view!=="templates"}><section className="mv4-card"><div className="mv4-card-head"><h2>Reason Templates {help("สาเหตุและข้อความที่บันทึกไว้สำหรับการปิดระบบครั้งต่อไป")}</h2>{button("Add Template","เพิ่มสาเหตุและข้อความสำเร็จรูป",()=>setTemplateDrawerOpen(true),"mv4-primary",templateBusy)}</div>
+        {templates.map(t=><div className="mv4-template" key={t.id}><div><h3>{t.name} <span className="mv4-tag">{t.severity}</span></h3><strong>{t.title}</strong><p>{t.message}</p></div><div className="mv4-actions">{button("Use Template","นำสาเหตุนี้ไปใช้ในการตั้งค่าปิดระบบ",()=>{applyTemplate(t.id);setView("maintenance")},"",busy||locked||!t.active)}{button("Delete Template","ลบสาเหตุที่บันทึกไว้",()=>setDeleteId(t.id),"mv4-danger",templateBusy)}</div></div>)}
         {!templates.length&&<p>No templates</p>}
       </section></div>
-      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={recoveryReadOnly ? undefined : controlState.lastCancelledStartAt} readOnly={recoveryReadOnly}/></div>
+      <div hidden={view!=="compensation"} className="mv4-integrated"><MaintenanceSparksCompensation username={currentUserUsername} scheduledStartAt={controlState.scheduledStartAt} scheduledEndAt={controlState.scheduledEndAt} autoOpenEnabled={controlState.autoOpenEnabled} active={active} cancelledStartAt={recoveryReadOnly&&!usingBackup ? undefined : controlState.lastCancelledStartAt} readOnly={recoveryReadOnly&&!usingBackup}/></div>
       <div hidden={view!=="cloud"} className="mv4-integrated"><SparksCloudStatus adminAccess={true}/></div>
       {templateDrawerOpen&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy)setTemplateDrawerOpen(false)}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Add Template"><div className="mv4-card-head"><h2>Add Template</h2></div><label>Reason Name *<input autoFocus value={newTemplateName} onChange={e=>setNewTemplateName(e.target.value)}/></label><label>Login Title<input value={newTemplateTitle} onChange={e=>setNewTemplateTitle(e.target.value)}/></label><label>User Message *<textarea value={newTemplateMessage} onChange={e=>setNewTemplateMessage(e.target.value)}/></label><label>Severity<select value={newTemplateSeverity} onChange={e=>setNewTemplateSeverity(e.target.value as MaintenanceSeverity)}><option value="planned">Planned</option><option value="important">Important</option><option value="emergency">Emergency</option></select></label><div className="mv4-actions">{button("Cancel","ปิดโดยไม่บันทึก",()=>setTemplateDrawerOpen(false),"",busy)}{button("Save Template","บันทึกสาเหตุสำหรับใช้ครั้งต่อไป",()=>void createTemplate(),"mv4-primary",busy||!newTemplateName.trim()||!newTemplateMessage.trim())}</div></section></div>}
       {(confirmOpen||confirmAction||deleteId)&&<div className="mv4-modal-backdrop" onKeyDown={e=>{if(e.key==="Escape"&&!busy){setConfirmOpen(false);setConfirmAction(null);setDeleteId("")}}}><section className="mv4-modal" role="dialog" aria-modal="true" aria-label="Confirm action"><h2>{deleteId?"Delete Template":confirmAction==="restore"?"Restore Access":confirmAction==="cancel"?"Cancel Schedule":startMode==="scheduled"?"Schedule Maintenance":"Start Maintenance"}</h2><p>{deleteId?"ยืนยันลบสาเหตุที่เลือก":confirmAction==="restore"?"เปิดให้ผู้ใช้งานกลับเข้าใช้งานได้ทันที":confirmAction==="cancel"?"ยกเลิกกำหนดการที่ยังไม่เริ่ม ระบบจะยังเปิดใช้งานตามปกติ": "ตรวจสอบก่อนยืนยันการปิดระบบจริง"}</p>
@@ -4402,6 +4435,8 @@ function TeamManagementPanel({
 // data-role-permission-readable-font-v58
 import {
   DEFAULT_MAINTENANCE_REASONS,
+  DEFAULT_MAINTENANCE_CONTROL_STATE,
+  maintenanceStateAt,
   cancelScheduledMaintenance,
   fetchMaintenanceControlState,
   readCachedMaintenanceControlState,
