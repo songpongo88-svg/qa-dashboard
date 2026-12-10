@@ -227,12 +227,14 @@ const loginStart=recoveryUi.indexOf("const handleLoginAsync = async () => {");
 const loginEnd=recoveryUi.indexOf("// Direct Firebase profile login first.",loginStart);
 assert.ok(loginStart>=0&&loginEnd>loginStart);
 const earlyLoginBody=recoveryUi.slice(loginStart+"const handleLoginAsync = async () => {".length,loginEnd);
-const earlyLogin=new Function("username","password","ownerQuotaLoginRef","firestoreReadWaitMs","enterOwnerRecovery","ownerRecoveryFailureRef","setLoginError","return (async()=>{"+earlyLoginBody+"return 'firebase';})();");
+const earlyLogin=new Function("username","password","recoveryAutoAttemptRef","ownerQuotaLoginRef","firestoreReadWaitMs","enterOwnerRecovery","ownerRecoveryFailureRef","setLoginError","return (async()=>{"+earlyLoginBody+"return 'firebase';})();");
 async function exerciseQuotaLogin({user="Songpon",known=true,backoff=0,success=false,healthy=false}={}){
   const flag={current:known},failure={current:""},attempts=[],errors=[];
-  const outcome=await earlyLogin(user,"test-only-password",flag,()=>backoff,async(u,p)=>{
+  const attemptGeneration={current:0};
+  const outcome=await earlyLogin(user,"test-only-password",attemptGeneration,flag,()=>backoff,async(u,p)=>{
     attempts.push([u,p]);if(healthy)flag.current=false;else if(!success)failure.current="mock verification error";return success;
   },failure,e=>errors.push(e));
+  assert.equal(attemptGeneration.current,1,"manual login invalidates an earlier automatic recovery");
   return {outcome,attempts,errors};
 }
 assert.deepEqual(await exerciseQuotaLogin({success:true}),{outcome:undefined,attempts:[["songpon","test-only-password"]],errors:[]});
@@ -371,3 +373,21 @@ const manual=nextMaintenanceBackupState(inactive,"save",{...form,status:"active"
 assert.equal(manual.enabled,true);assert.equal(manual.scheduledEndAt,"");
 assert.equal(nextMaintenanceBackupState({...inactive,control_state:manual},"restore",manual,instant+1000).enabled,false);
 console.log("PASS original maintenance start, schedule, cancel, restore, duration and revision checks; no duplicate UI");
+
+// Execute the actual lease-expiry callback, including automatic server-cookie recovery.
+const expiryStart=recoveryCheck.indexOf("const checkExpiry=()=>{");
+const expiryEnd=recoveryCheck.indexOf("const onReturn=",expiryStart);
+const expiryBody=recoveryCheck.slice(expiryStart,expiryEnd);
+const runExpiry=new Function("alive","offlineQaRef","document","ownerRecoveryGrantRef","currentUser","beginQuotaReauthentication","recoveryAutoAttemptRef","enterOwnerRecovery","enterPersonalRecovery","setLoginError",expiryBody+"return checkExpiry();");
+async function exerciseExpiry({expired=true,success=true,manual=false,username="songpon"}={}){
+  const offline={current:true},generation={current:0},events=[];
+  const recover=async(name,password,isCurrent)=>{events.push("verify:"+name);assert.equal(password,undefined);if(manual)generation.current++;await Promise.resolve();return isCurrent()&&success;};
+  const reauth=name=>{events.push("login:"+name);offline.current=false;generation.current++;};
+  runExpiry(true,offline,{visibilityState:"visible"},{current:Date.now()+(expired?-1000:100000)},{username},reauth,generation,recover,recover,message=>events.push("error:"+message));
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();return events;
+}
+assert.deepEqual(await exerciseExpiry({expired:false}),[]);
+assert.deepEqual(await exerciseExpiry(),["login:songpon","verify:songpon"]);
+assert.deepEqual(await exerciseExpiry({success:false,username:"agent.demo"}),["login:agent.demo","verify:agent.demo","error:กรุณายืนยันด้วยรหัสผ่าน QA เดิม"]);
+assert.deepEqual(await exerciseExpiry({manual:true}),["login:songpon","verify:songpon"]);
+console.log("PASS executed expiry flow: valid lease untouched, expired cookie verified once, unsuccessful retry uses normal login, stale retry cancelled");
