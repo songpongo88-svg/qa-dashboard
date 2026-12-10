@@ -86,3 +86,24 @@ authority epoch and lease inside the database transaction. It commits the
 domain change and replay record together, and the isolated PostgreSQL tests
 exercise rollback and duplicate requests. Live writer routing and end-to-end
 failback still need verification before this can serve production.
+
+## 10 December 2026 — standby sign-in staging
+
+A private PostgreSQL 17 test implementation validates an enrolled account
+without Firestore. It uses randomly salted scrypt password digests, an opaque
+session token stored only as a SHA-256 digest, one session per account, and a
+30-second explicit takeover. The old token is revoked on takeover. It rejects
+stale authority, suspended accounts, expired access and idle sessions,
+unaccepted terms, and sessions from a superseded credential revision.
+
+The service only accepts disposable CI databases and has no browser or
+production route. It verifies account identity and the local session. Feature
+permissions and record scope still require separately verified current
+authorization, including individual overrides. A separate authority handoff
+for sessions must prevent simultaneous Firestore and PostgreSQL sessions.
+
+Read-only inspection of the connected Supabase migration tables found 23
+QA profiles, zero QA password credentials, zero shadow sessions and zero
+shadow revocations. Profile presence alone cannot enroll an account. The
+existing owner quota recovery on main remains separately scoped. QA Sparks
+credentials and settings have not been changed.
