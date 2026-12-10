@@ -23,6 +23,9 @@ on:
       - "src/DashboardMockup.tsx"
       - "src/themeUsageReadPolicy.ts"
       - "src/appealCaseEventsPartition.ts"
+      - "src/appealStore.ts"
+      - "src/AppealRequestsMockup.tsx"
+      - "scripts/test-deleted-case-appeal.mjs"
       - "scripts/test-theme-usage-read-policy.mjs"
       - "scripts/test-appeal-case-read-sharing.mjs"
       - "scripts/test-dashboard-refresh.mjs"
@@ -52,6 +55,8 @@ jobs:
         run: node scripts/test-theme-usage-read-policy.mjs
       - name: Selected-case Appeal query sharing
         run: node scripts/test-appeal-case-read-sharing.mjs
+      - name: Pending Appeal recovery and source verification
+        run: node scripts/test-deleted-case-appeal.mjs
       - name: Firestore quota safety
         run: npm run test:firestore-quota
       - name: Thank you Support recipient, stage and audit safety

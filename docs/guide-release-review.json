@@ -1,11 +1,9 @@
 {
   "schemaVersion": 1,
   "reviewedAt": "2026-12-10T08:10:00Z",
-  "reason": "Preserve original appeal events in the QA review list when the evaluation-source lookup is unavailable; show same-account saved history with an explicit unverified state and keep all review mutations server-verified.",
+  "reason": "Preserve original appeal events in the QA review list when the evaluation-source lookup is unavailable; show same-account saved history with an explicit unverified state and keep all review mutations server-verified. Add regression coverage for original events, stale history, and account isolation.",
   "contentChanged": false,
-  "reviewedChapters": [
-    "appeals"
-  ],
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -24,7 +22,7 @@
     ".github/workflows/maintenance-cancellation-review.yml": "3c32c7f4be963549948fbde436d67aeb4af7de7e01b5fc4c66db15ea5280cca6",
     ".github/workflows/mining-regression.yml": "0dad5c7c1bdc56216c81ee856b90454602ceb5e0cca0563e80b2a80d8f5aa233",
     ".github/workflows/qa-access-typing-error-report.yml": "b089b4a81a384ea818457ca343c742df6cbc6688de132a31890ccea9b954a254",
-    ".github/workflows/qa-firestore-read-budget.yml": "a22f2b17b76607d55c64aac60ed172ff6ffcd44f870ecf9a192c2a9398af55c4",
+    ".github/workflows/qa-firestore-read-budget.yml": "f7606ac931445821b4ff7033ae49b34c21e4809422bf3836b2b427f2de73bcc6",
     ".github/workflows/reward-center-regression.yml": "64e86ad6e669f6f1309cb8b15193bea46db3c6281d2dd26f90ac478886cb9c05",
     ".github/workflows/sch-dynamic-shift-review.yml": "bb4a6dd2fbc56eb3c15944340a8dfe5f7855b896f4abd0833567d2e3d385c000",
     ".github/workflows/sch-source-template-review.yml": "6ee3d957102817f9af83320c1892885cb7460dbb8314922b45569e8bb574c835",
@@ -409,7 +407,7 @@
     "scripts/test-dashboard-pending-appeal.mjs": "bb22db43bcbbeb5965c8b36643d4ac59bc2c00b94689aa912134414f5d479c91",
     "scripts/test-dashboard-refresh.mjs": "27b421af7b6cd24f4c31c23711378637d856237441d3cd72f662b5a096f065f9",
     "scripts/test-deduction-tags.mjs": "298e3fe40f0e4b864b53243e26ce8e80e3cac1635344f886e1109d2f6e2eb6bd",
-    "scripts/test-deleted-case-appeal.mjs": "efbcbb15fe2e23384a8d01af056a6d36767577f7014fbf5a014c795aacf99b40",
+    "scripts/test-deleted-case-appeal.mjs": "549e19afcb332214ee857dc4a3d6300cb8e96fdf552fa33e9a45d0787db3aa1f",
     "scripts/test-deploy-theme-data.mjs": "049014119d94d2d277eb641e436b00842817c8cfe6a6f51ccf2e1d94bd7cadc0",
     "scripts/test-draft-persistence.mjs": "e9697c6b3e18f5e44fdfae3b69c37d262036638a169807cf0a17c027f7ce7adf",
     "scripts/test-draft-queue-navigation.mjs": "faa67cd5df69e3ec37ef4f16564ecb97e5764f22b31c7c52d51516b07b456d4e",
