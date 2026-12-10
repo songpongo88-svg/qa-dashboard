@@ -3985,8 +3985,8 @@ function ThemePickerModal({
 
 // No account details, cached cases or privileged workspace actions are mounted
 // while the authoritative permission/session read is unavailable.
-function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, ownerCandidate }: {
-  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void; ownerCandidate?: string;
+function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, ownerCandidate, onReauthenticate }: {
+  quota: boolean; busy: boolean; message: string; onRetry: () => void; onLogout: () => void; ownerCandidate?: string; onReauthenticate?: () => void;
 }) {
   const retryRef = useRef(onRetry);
   retryRef.current = onRetry;
@@ -4032,6 +4032,7 @@ function QaAccessRecoveryScreen({ quota, busy, message, onRetry, onLogout, owner
           {quota && <p className="mt-3 text-xs text-slate-500">ระบบตรวจสอบการเชื่อมต่อใหม่อัตโนมัติทุก 5 นาทีขณะเปิดหน้านี้และออนไลน์</p>}
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" disabled={busy || cooldown > 0} onClick={manualRetry} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{busy ? "กำลังตรวจสอบ..." : cooldown > 0 ? "ลองใหม่ได้ใน " + cooldown + " วินาที" : "ตรวจสอบการเชื่อมต่อใหม่"}</button>
+            {quota && ownerCandidate && onReauthenticate && <button type="button" disabled={busy} onClick={onReauthenticate} className="rounded-xl border border-violet-300 px-4 py-2 text-sm font-medium text-violet-800 disabled:opacity-50">ยืนยันด้วยรหัสผ่าน QA เดิม</button>}
             <button type="button" disabled={busy} onClick={onLogout} className="rounded-xl border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">ออกจากระบบ</button>
           </div>
         </section>
@@ -4062,6 +4063,10 @@ export default function App() {
   const [recoverySparksActor, setRecoverySparksActor] = useState<{username:string;displayName:string;role:string;status:string}|null>(null);
   const [recoveryCentralReady, setRecoveryCentralReady] = useState(false);
   const [recoveryResumeBusy, setRecoveryResumeBusy] = useState(false);
+  const recoveryResumeAttemptRef = useRef(0);
+  const recoveryResumeInFlightRef = useRef(false);
+  const recoveryResumeActorRef = useRef("");
+  recoveryResumeActorRef.current = currentUser ? `${currentUser.username}:${currentUser.loginAt}:${currentUser.draftOnly === true}` : "";
   const [ownerRecoveryDirectory, setOwnerRecoveryDirectory] = useState<Array<{username:string;displayName:string;agentName:string;role:string}>>([]);
   const [ownerRecoveryNotice, setOwnerRecoveryNotice] = useState("");
   const ownerQuotaLoginRef = useRef(false);
@@ -5320,6 +5325,7 @@ export default function App() {
     sessionValidationPending,
     preTestAllowed,
     roleAdminAllowed,
+    verifiedOwnerRecovery,
     termsManageAllowed,
     teamChatAllowed,
     trainingAttendanceAllowed,
@@ -7422,7 +7428,7 @@ export default function App() {
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
           setRecoveryVerificationPaused(false);
-          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase กลับมาแล้ว · สามารถตรวจสอบ Session เพื่อคืนเมนูและสิทธิ์เดิมได้");}
+          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · กำลังตรวจสอบ Session และสิทธิ์เดิม");}
           else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
         }
       }catch{/* Temporary failure cannot revoke the existing server cookie. */}
@@ -7457,26 +7463,65 @@ export default function App() {
     };
   },[offlineQa,currentUser?.username,currentUser?.personalRecovery]);
 
-  const resumeCentralWorkspace = async () => {
-    if (!offlineQa || !recoveryCentralReady || recoveryResumeBusy) return;
+  // Resume the normal permission pipeline for every Role, never from cached grants.
+  // Preserve the user's draft and existing central session during the transition.
+  const resumeCentralWorkspace = async (manual = false) => {
+    if (!offlineQa || !recoveryCentralReady || recoveryVerificationPaused || recoveryResumeInFlightRef.current) return;
+    const actorKey = recoveryResumeActorRef.current;
+    if (!actorKey || (!manual && Date.now() - recoveryResumeAttemptRef.current < 300_000)) return;
+    recoveryResumeAttemptRef.current = Date.now();
+    recoveryResumeInFlightRef.current = true;
     setRecoveryResumeBusy(true);
+    const stillCurrent = () => offlineQaRef.current && recoveryResumeActorRef.current === actorKey;
     try {
       const stored=readStoredUser();
       if(!stored?.sessionId || stored.username.trim().toLowerCase()!==currentUser?.username.trim().toLowerCase() || stored.sessionPolicyVersion!==SESSION_POLICY_VERSION) {
-        setOwnerRecoveryNotice("Firebase พร้อมแล้ว · Save Draft ก่อน Login ใหม่เพื่อคืนสิทธิ์ปกติ");return;
+        if(stillCurrent())setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ยืนยันรหัสผ่าน QA เดิมเพื่อคืนสิทธิ์ทั้งหมด (Draft ยังอยู่)");return;
       }
-      // The server independently checks the real existing session and its current permissions.
+      // Authoritative current session and individual permissions, not old local permissions.
       const permission=await fetchIndividualPermissions(stored);
+      if(!stillCurrent())return;
       if(!permission.profileAvailable || permission.status!== "Active" || permission.username.trim().toLowerCase()!==stored.username.trim().toLowerCase()) throw Error("Current session unavailable");
       const validation=await validateStoredUserSession(stored.sessionId,stored.username);
+      if(!stillCurrent())return;
       if(!validation.valid)throw Error("Current session expired");
       freshAccessRequiredRef.current=true;
       setAccessRulesReady(false);setIndividualPermissionError("");setIndividualPermissionQuota(false);
       clearRecoveryRestoreHint();setRecoveryVerificationPaused(false);
       setRecoverySparksActor(null);setRecoveryCentralReady(false);offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
-      setCurrentUser({...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt});
-    }catch{setOwnerRecoveryNotice("ยังคืน Session ปกติไม่ได้ · Draft เดิมยังอยู่ กรุณา Save Draft ก่อน Login ใหม่เมื่อพร้อม");}
-    finally{setRecoveryResumeBusy(false);}
+      const restored = {...stored,role:normalizeRoleName(permission.role),sessionExpiresAt:validation.session.expiresAt};
+      saveCurrentUserStorage(restored);
+      setCurrentUser(restored);
+    }catch{
+      if(stillCurrent())setOwnerRecoveryNotice("ยังตรวจสอบ Session หรือสิทธิ์กลางไม่ครบ · Draft ยังอยู่ · ระบบจะตรวจใหม่อัตโนมัติ");
+    }
+    finally{recoveryResumeInFlightRef.current=false;setRecoveryResumeBusy(false);}
+  };
+
+  // All roles recover automatically when the central provider becomes reachable.
+  // A brief successful quota probe alone does not authorize anything.
+  useEffect(() => {
+    if(!offlineQa || !recoveryCentralReady || recoveryVerificationPaused)return;
+    const tick = () => {
+      if(document.visibilityState==="visible" && navigator.onLine!==false)void resumeCentralWorkspace();
+    };
+    tick();
+    const interval=window.setInterval(tick,60_000);
+    return()=>window.clearInterval(interval);
+  },[offlineQa,recoveryCentralReady,recoveryVerificationPaused,currentUser?.username,currentUser?.loginAt]);
+
+  // Let a user in the quota screen authenticate with their existing QA password,
+  // without revoking their central session or deleting drafts/cache.
+  const beginQuotaReauthentication = (candidate?: string) => {
+    const name=String(candidate||currentUser?.username||"").trim();
+    if(!name)return;
+    clearRecoveryRestoreHint();clearSessionTimers();
+    offlineQaRef.current=false;ownerRecoveryGrantRef.current=0;
+    setRecoveryVerificationPaused(false);setRecoveryCentralReady(false);setRecoverySparksActor(null);
+    setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
+    setAccessRulesReady(false);setSessionValidationPending(false);setCurrentUser(null);
+    ownerQuotaLoginRef.current=true;setUsername(name);setVerifiedLoginDisplayName(name);
+    setLoginStep("password");setPassword("");setLoginError("ยืนยันด้วยรหัสผ่าน QA เดิมเพื่อเข้าใช้งาน · Draft ที่บันทึกไว้ยังคงอยู่");
   };
 
   const handleLogin = () => {
@@ -8128,7 +8173,7 @@ export default function App() {
   };
 
   if (sessionRestoreQuota) {
-    return <QaAccessRecoveryScreen quota ownerCandidate={storedUserCandidate?.username} busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} />;
+    return <QaAccessRecoveryScreen quota ownerCandidate={storedUserCandidate?.username} busy={sessionValidationPending} message="" onRetry={() => { setSessionValidationPending(true); setSessionRestoreAttempt(value => value + 1); }} onLogout={() => { setSessionRestoreQuota(false); clearLocalSession(); }} onReauthenticate={() => beginQuotaReauthentication(storedUserCandidate?.username)} />;
   }
 
   if (sessionValidationPending) {
@@ -8279,7 +8324,7 @@ export default function App() {
   if (individualPermissionError) {
     return <QaAccessRecoveryScreen quota={individualPermissionQuota} ownerCandidate={currentUser?.username} busy={individualPermissionRefreshing} message={individualPermissionError}
       onRetry={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }}
-      onLogout={handleLogout} />;
+      onLogout={handleLogout} onReauthenticate={() => beginQuotaReauthentication(currentUser?.username)} />;
   }
 
   // access-rules-ready-gate-v1
@@ -8679,7 +8724,7 @@ export default function App() {
           </div>
         </div>
         {!offlineQa && individualPermissionQuota && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Firestore quota · ใช้สิทธิ์ล่าสุดของ Session นี้ · ข้อมูลกลางบางรายการอาจยังไม่พร้อม <button type="button" disabled={individualPermissionRefreshing} onClick={() => { setIndividualPermissionRefreshing(true); void loadRoleOverrides().finally(() => setIndividualPermissionRefreshing(false)); }} className="ml-3 rounded border border-amber-300 px-2 py-1">ตรวจสอบอีกครั้ง</button></div>}
-        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace()} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "คืนการใช้งานปกติ (Save Draft ก่อน)"}</button>}</div>}
+        {offlineQa && <div role="status" className="mx-4 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{ownerRecoveryNotice}{recoveryCentralReady && <><button type="button" disabled={recoveryResumeBusy} onClick={()=>void resumeCentralWorkspace(true)} className="ml-3 rounded border border-amber-300 px-2 py-1">{recoveryResumeBusy ? "กำลังตรวจสอบ..." : "ตรวจสอบสิทธิ์ปกติอีกครั้ง"}</button><button type="button" disabled={recoveryResumeBusy} onClick={()=>beginQuotaReauthentication(currentUser.username)} className="ml-2 rounded border border-amber-300 px-2 py-1">ยืนยันรหัสผ่าน QA เดิม</button></>}</div>}
 
         {inboxReturnTitle && activeTab !== "task-inbox" ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-4 sm:px-5 lg:px-6 2xl:px-8">
