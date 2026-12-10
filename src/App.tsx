@@ -6981,7 +6981,6 @@ export default function App() {
   };
 
   const openUserAdminSection = (section: UserAdminSection) => {
-    if (offlineQa && (!verifiedOwnerRecovery || section !== "maintenance")) return;
     setUserAdminSection(section);
     navigateToTab("user-roles", { params: { adminSection: section } });
   };
