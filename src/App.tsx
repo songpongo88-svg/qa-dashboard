@@ -1,3 +1,4 @@
+import { fetchMaintenanceControlState, type MaintenanceControlState } from "./maintenanceControlStore";
 import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
 import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
 import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
@@ -82,7 +83,6 @@ import {
   UsageLogEvent,
 } from "./usageLog";
 import {
-  fetchStoredMaintenanceState,
   fetchStoredRolePermissions,
   fetchStoredUserProfiles,
   upsertStoredUserProfiles,
@@ -5222,7 +5222,7 @@ export default function App() {
     userDirectoryAllowed || roleManagementAllowed || maintenanceAdminAllowed
   );
   const teamChatAllowed = Boolean(currentUser && CHAT_FEATURE_ENABLED && hasRolePermission(currentUser, rolePermissions, "useTeamChat"));
-  const maintenanceBlocked = !offlineQa && Boolean(currentUser) && maintenanceState.enabled && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
+  const maintenanceBlocked = Boolean(currentUser) && maintenanceState.enabled && !verifiedOwnerRecovery && !hasRolePermission(currentUser, rolePermissions, "manageMaintenance");
   const canUseAdminAccountMenu = Boolean(currentUser) && (
     usageLogAllowed || roleAdminAllowed || passwordResetShortcutAllowed
   );
@@ -6168,7 +6168,8 @@ export default function App() {
 
   const loadMaintenanceState = async () => {
     try {
-      const storedMaintenance = buildMaintenanceStateFromStore(await fetchStoredMaintenanceState());
+      const control = await fetchMaintenanceControlState();
+      const storedMaintenance = control.updatedAt ? buildMaintenanceStateFromStore(control) : null;
       if (storedMaintenance) {
         setMaintenanceState(storedMaintenance);
         return;
@@ -6487,6 +6488,11 @@ export default function App() {
 
   useEffect(() => {
     void loadMaintenanceState();
+    const onEffective = (event:Event) => {
+      const detail=(event as CustomEvent<MaintenanceControlState>).detail;
+      if(detail?.updatedAt){const state=buildMaintenanceStateFromStore(detail);if(state)setMaintenanceState(state);}
+    };
+    window.addEventListener("qa-maintenance-effective-state",onEffective);
     let lastRequestedAt = Date.now();
     const pollIfDue = () => {
       // A hidden tab cannot display maintenance. Check immediately when it
@@ -6502,6 +6508,7 @@ export default function App() {
     document.addEventListener("visibilitychange", pollIfDue);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("qa-maintenance-effective-state",onEffective);
       window.removeEventListener("focus", pollIfDue);
       document.removeEventListener("visibilitychange", pollIfDue);
     };
@@ -9063,7 +9070,7 @@ export default function App() {
         ) : activeTab === "usage-log" && usageLogAllowed ? (
           <UsageLogMockup />
         ) : activeTab === "user-roles" && verifiedOwnerRecovery ? (
-          <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} saving={false} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{throw Error("Firestore quota: cannot commit maintenance changes");}} onExportPdf={()=>{}} />
+          <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} saving={false} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{}} onExportPdf={()=>{}} />
         ) : activeTab === "user-roles" && roleAdminAllowed ? (
           <UserRoleAdminMockup
             initialTab={userAdminSection}
