@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-11T09:15:00.000Z",
-  "reason": "Source review: add read-only reconstructed Rubric Change Log for six versions, selected-version workbook sheet and all-version history export. Existing scoring, access and date selection unchanged. Manual steps updated; browser verification pending.",
+  "reviewedAt": "2026-12-11T09:17:15.130Z",
+  "reason": "Reviewed combined Rubric export: reuse all selected-version workbook data, combine each version into its own sheet, append one consolidated Change Log last; retain selected export and log-only export. Scoped Excel style changes to rubric version sheets. Updated Rubrics guide; browser verification pending.",
   "contentChanged": true,
   "reviewedChapters": [
     "rubrics"
@@ -610,7 +610,7 @@
     "src/ProcessSlidePickerPortal.tsx": "dbe61bddab8995dd9dc2f5ed5d75edbd28354f6635787058e1419a08fd384ccb",
     "src/ProfileMakeoverQuest.tsx": "c3138d300e0aec68945b33b134f4fd5efce04b32f98fa396beaa604aa1aaa71f",
     "src/QALottery.tsx": "cb949e36de97f4e4fe982840d386429b7b23d324fd1773da6e49acc67fb46864",
-    "src/QARubricMockup.tsx": "d02ab53f4d3580d154cee4e3a389c72f5ccad60794934c8c769d856e1ea0ef67",
+    "src/QARubricMockup.tsx": "7acd771b8eccbe05f31f3cbae841d2d1ad250dd05973db45b04d9771f8f66b7d",
     "src/QASparks.tsx": "3111f580b185f68054d5aadfe30685a7811c500e650e4fcd31b1aaca6706c857",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
@@ -726,7 +726,7 @@
     "src/coachingSavedSnapshot.ts": "b2818ec16b1fc3ab62b57e464988daf7e156a8a633ae16d5d583ca1edc20bb82",
     "src/coachingScheduleStore.ts": "01e8db30db622950753aeff5a2753bfed43b9a7b1da6dca3afd0cc8d6f2a9243",
     "src/coachingStore.ts": "a1176b5b3c2bf13f3069a6165a35cd5e4baf40f7e479693c853746df1d77a03b",
-    "src/corporateQaReportXlsx.ts": "190fa78c9f39e8dfa540577f419a4f17e4e08c9cc52c4175773f71574f26f02d",
+    "src/corporateQaReportXlsx.ts": "b066ef86c7e219f6ec8c111124cbf3945e35e2dc1afbc828ed76eca883618ada",
     "src/crabColorMemoryMarkup.d.ts": "42b08b0e304787edc51559f06ae1c9693916077ed02841d52cc95488ce497043",
     "src/crabColorMemoryMarkup.js": "1a11e171299f561bc312d2b39e8b5ab1cd438e8e6c3aafe8727cc7965da9c1cc",
     "src/currentUserStorage.ts": "44c30aac95a05fc9615567036de0a78a015e3b628e412b34b7443902c87886fb",
@@ -771,7 +771,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "dacbd40dc21c565bb06c5b215c4ba2ac1ba278741b35d929007438fbad8e70e4",
+    "src/knowledge/manual.json": "6ba7eb325514019a0c81fdbade45984b55b6765389588fba9475f15a53cad620",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

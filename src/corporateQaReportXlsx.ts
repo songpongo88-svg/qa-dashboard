@@ -292,6 +292,19 @@ function styleSheet(source:string, sheetName:string, st:Record<StyleName,number>
     for(let col=2;col<=16;col++)set(66,col,"footer");
     const average=textAt(9,"B");
     set(9,2,average!==""&&Number.isFinite(Number(average))?(Number(average)>=85?"kpiCardPass":"kpiCardFail"):"kpiCardPercent");
+  } else if(/^QA-2026-(01-02|03|04|06|08|10)$/.test(sheetName)) {
+    // All-rubrics workbook: preserve each criteria block with its own table header.
+    const maxCol = Math.max(1, ...Array.from(rows.values()).flatMap(row =>
+      Array.from(row.children).filter(cell=>cell.localName==="c").map(cell=>colNumber((cell.getAttribute("r")||"").replace(/\d/g,"")))
+    ));
+    let previousWasSection=false;
+    for(const r of Array.from(rows.keys()).sort((a,b)=>a-b)) {
+      const section=textAt(r,"A").startsWith("SECTION: ");
+      const populated=Array.from(rows.get(r)?.children||[]).some(cell=>cell.localName==="c");
+      if(populated) for(let col=1;col<=maxCol;col++)set(r,col,section?"section":previousWasSection?"heading":r%2===0?"stripe":"plain");
+      previousWasSection=section;
+    }
+    freezeHeaders();
   } else {
     const rowElements=Array.from(data.children).filter(r=>r.localName==="row");
     const maxRow=Math.max(...rowElements.map(r=>Number(r.getAttribute("r"))),1);

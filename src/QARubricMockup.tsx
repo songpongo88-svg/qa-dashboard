@@ -1575,7 +1575,7 @@ export function buildRubricHistoryWorkbook() {
   appendRubricHistory(book);
   return book;
 }
-function RubricHistoryPanel({ selectedKey, onExport, busy }: { selectedKey: RubricVersion["key"]; onExport: () => void; busy: boolean }) {
+function RubricHistoryPanel({ selectedKey, onExport, onExportAll, busy }: { selectedKey: RubricVersion["key"]; onExport: () => void; onExportAll: () => void; busy: boolean }) {
   const [showAll, setShowAll] = useState(false);
   const versions = showAll ? [...RUBRICS].reverse() : RUBRICS.filter(rubric => rubric.key === selectedKey);
   return (
@@ -1587,7 +1587,8 @@ function RubricHistoryPanel({ selectedKey, onExport, busy }: { selectedKey: Rubr
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" aria-pressed={showAll} onClick={() => setShowAll(value => !value)} className="rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">{showAll ? "Selected Version" : "All Versions"}</button>
-          <button type="button" disabled={busy} onClick={onExport} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">Export Change Log</button>
+          <button type="button" disabled={busy} onClick={onExport} className="rounded-xl border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60">Export Log Only</button>
+          <button type="button" disabled={busy} onClick={onExportAll} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">Export All Rubrics + Log</button>
         </div>
       </div>
       <div className="space-y-4 p-6">
@@ -1682,6 +1683,48 @@ export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
     ), [32, 12, 45, 14, 45, 52, 55, 52, 52, 55]);
   }
   appendRubricHistory(book, key);
+  return book;
+}
+
+
+/** One sheet per effective rubric; reuse the existing complete per-version exporter. */
+export function buildAllRubricsWorkbook() {
+  const book = XLSX.utils.book_new();
+  for (const rubric of RUBRICS) {
+    const source = buildRubricExcelWorkbook(rubric.key);
+    const blocks = source.SheetNames.filter(name => name !== "Change Log").map(name => ({
+      name,
+      sheet: source.Sheets[name],
+      rows: XLSX.utils.sheet_to_json<(string | number)[]>(source.Sheets[name], {
+        header: 1, raw: true, defval: "", blankrows: true,
+      }),
+    }));
+    const widthCount = Math.max(...blocks.map(block => block.sheet["!cols"]?.length || 0));
+    const widths = Array.from({ length: widthCount }, (_, index) =>
+      Math.max(index === 0 ? 32 : 12, ...blocks.map(block => block.sheet["!cols"]?.[index]?.wch || 0))
+    );
+    const rows: (string | number)[][] = [];
+    const heights: { hpt: number }[] = [];
+    for (const block of blocks) {
+      if (rows.length) { rows.push([]); heights.push({ hpt: 12 }); }
+      rows.push(["SECTION: " + block.name]);
+      heights.push({ hpt: 30 });
+      for (const [index, row] of block.rows.entries()) {
+        rows.push(row);
+        const height = Math.max(26, ...row.map((value, col) =>
+          String(value ?? "").split("\n").reduce((total, line) =>
+            total + Math.max(1, Math.ceil(line.length / Math.max(5, (widths[col] || 20) * 0.65))), 0
+          ) * 16 + 10
+        ));
+        heights.push({ hpt: index === 0 ? 32 : Math.min(390, height) });
+      }
+    }
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet["!cols"] = widths.map(wch => ({ wch }));
+    sheet["!rows"] = heights;
+    XLSX.utils.book_append_sheet(book, sheet, RUBRIC_SHARE_CODES[rubric.key]);
+  }
+  appendRubricHistory(book);
   return book;
 }
 
@@ -1792,18 +1835,18 @@ export default function QARubricMockup({
 
   const [exportBusy, setExportBusy] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
-  async function exportRubricExcel(historyOnly = false) {
+  async function exportRubricExcel(mode: "selected" | "history" | "all" = "selected") {
     if (exportBusy) return;
     setExportBusy(true);
     setExportMessage("");
     try {
       const key = selectedKey;
-      const book = historyOnly ? buildRubricHistoryWorkbook() : buildRubricExcelWorkbook(key);
+      const book = mode === "all" ? buildAllRubricsWorkbook() : mode === "history" ? buildRubricHistoryWorkbook() : buildRubricExcelWorkbook(key);
       const blob = await exportCorporateReport(book);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = historyOnly ? "QA_Rubric_Change_Log_2026.xlsx" : `QA_Rubric_${RUBRIC_SHARE_CODES[key]}.xlsx`;
+      link.download = mode === "all" ? "QA_Rubrics_All_Versions_2026.xlsx" : mode === "history" ? "QA_Rubric_Change_Log_2026.xlsx" : `QA_Rubric_${RUBRIC_SHARE_CODES[key]}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1998,7 +2041,7 @@ export default function QARubricMockup({
           </div>
         </div>
 
-        <RubricHistoryPanel selectedKey={selectedKey} busy={exportBusy} onExport={() => void exportRubricExcel(true)} />
+        <RubricHistoryPanel selectedKey={selectedKey} busy={exportBusy} onExport={() => void exportRubricExcel("history")} onExportAll={() => void exportRubricExcel("all")} />
 
         {selectedKey === "JUNE_2026" ? (
           <RubricWorkbook
