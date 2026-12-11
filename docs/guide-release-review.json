@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-11T09:17:15.130Z",
-  "reason": "Reviewed combined Rubric export: reuse all selected-version workbook data, combine each version into its own sheet, append one consolidated Change Log last; retain selected export and log-only export. Scoped Excel style changes to rubric version sheets. Updated Rubrics guide; browser verification pending.",
+  "reviewedAt": "2026-12-11T09:39:18.482Z",
+  "reason": "Reviewed simplified Rubric Change Log: remove five redundant export columns, retain nine original comparison fields and single historical comparison footer outside data filter; no criteria or scoring changes. Update Rubrics guide. Browser verification pending.",
   "contentChanged": true,
   "reviewedChapters": [
     "rubrics"
@@ -610,7 +610,7 @@
     "src/ProcessSlidePickerPortal.tsx": "dbe61bddab8995dd9dc2f5ed5d75edbd28354f6635787058e1419a08fd384ccb",
     "src/ProfileMakeoverQuest.tsx": "c3138d300e0aec68945b33b134f4fd5efce04b32f98fa396beaa604aa1aaa71f",
     "src/QALottery.tsx": "cb949e36de97f4e4fe982840d386429b7b23d324fd1773da6e49acc67fb46864",
-    "src/QARubricMockup.tsx": "7acd771b8eccbe05f31f3cbae841d2d1ad250dd05973db45b04d9771f8f66b7d",
+    "src/QARubricMockup.tsx": "1c06c413fda6698ba43b3a2d54593dc7c43cc8887355e72de7929ae472e55b26",
     "src/QASparks.tsx": "3111f580b185f68054d5aadfe30685a7811c500e650e4fcd31b1aaca6706c857",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
@@ -771,7 +771,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "6ba7eb325514019a0c81fdbade45984b55b6765389588fba9475f15a53cad620",
+    "src/knowledge/manual.json": "33bd51e159443cc20a2713c104a7405f5c740113aeb02de0a37e0cded67b322f",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

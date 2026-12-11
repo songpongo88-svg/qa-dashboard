@@ -1544,9 +1544,8 @@ const RUBRIC_HISTORY: Record<RubricVersion["key"], RubricHistory> = {
     { area: "Structure / scoring", type: "Unchanged", before: "4 Topic, 19 Focus Items, 30/20/25/25", after: "คงเดิม ไม่เปลี่ยนช่วงคะแนนหักหรือคะแนนเต็ม" },
   ] },
 };
-const HISTORY_SOURCE = "Reconstructed from Rubric definitions / source files; ไม่ใช่ Audit Log ที่บันทึก ณ วันแก้ไข";
-const HISTORY_UNKNOWN = "ไม่พบหลักฐานยืนยัน";
-const HISTORY_HEADERS = ["Rubric Code", "Previous Version", "Effective From", "Effective To", "Change Type", "Criteria", "Before", "After", "Source File", "Reference", "Reason", "Changed By", "Approved By", "Record Status"];
+const HISTORY_SOURCE = "หมายเหตุ: ข้อมูลจัดทำย้อนหลังโดยเปรียบเทียบเกณฑ์ QA แต่ละ Version จากข้อมูลในระบบและเอกสารที่ตรวจสอบได้ ไม่ใช่ Audit Log ที่บันทึก ณ วันที่แก้ไขจริง";
+const HISTORY_HEADERS = ["Rubric Code", "Previous Version", "Effective From", "Effective To", "Change Type", "Criteria", "Before", "After", "Source File"];
 function rubricHistoryRows(key?: RubricVersion["key"]): string[][] {
   return RUBRICS.flatMap((rubric, index) => {
     if (key && rubric.key !== key) return [];
@@ -1554,20 +1553,21 @@ function rubricHistoryRows(key?: RubricVersion["key"]): string[][] {
     return history.changes.map(change => [
       RUBRIC_SHARE_CODES[rubric.key], index ? RUBRIC_SHARE_CODES[RUBRICS[index - 1].key] : "—",
       rubric.effectiveFrom, rubric.effectiveTo || "Present", change.type, change.area, change.before, change.after,
-      rubric.sourceLabel, history.reference || "Rubric definitions in QA Dashboard",
-      HISTORY_UNKNOWN, HISTORY_UNKNOWN, HISTORY_UNKNOWN, HISTORY_SOURCE,
+      rubric.sourceLabel,
     ]);
   });
 }
 function appendRubricHistory(book: XLSX.WorkBook, key?: RubricVersion["key"]) {
   const rows = rubricHistoryRows(key);
-  const widths = [20, 20, 17, 17, 16, 32, 58, 70, 45, 60, 26, 25, 25, 65];
-  const sheet = XLSX.utils.aoa_to_sheet([HISTORY_HEADERS, ...rows]);
+  const widths = [20, 20, 17, 17, 16, 32, 58, 70, 45];
+  const sheet = XLSX.utils.aoa_to_sheet([HISTORY_HEADERS, ...rows, [], [HISTORY_SOURCE]]);
   sheet["!cols"] = widths.map(wch => ({ wch }));
   sheet["!rows"] = [{ hpt: 32 }, ...rows.map(row => ({
     hpt: Math.min(240, Math.max(34, ...row.map((value, index) => Math.ceil(value.length / (widths[index] * 0.65)) * 17 + 12))),
-  }))];
-  if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
+  })), { hpt: 12 }, { hpt: 30 }];
+  const noteRow = rows.length + 2;
+  sheet["!merges"] = [{ s: { r: noteRow, c: 0 }, e: { r: noteRow, c: HISTORY_HEADERS.length - 1 } }];
+  sheet["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: HISTORY_HEADERS.length - 1 } }) };
   XLSX.utils.book_append_sheet(book, sheet, "Change Log");
 }
 export function buildRubricHistoryWorkbook() {
@@ -1592,7 +1592,7 @@ function RubricHistoryPanel({ selectedKey, onExport, onExportAll, busy }: { sele
         </div>
       </div>
       <div className="space-y-4 p-6">
-        <p className="text-xs leading-5 text-slate-600">ข้อมูลเปรียบเทียบย้อนหลังจากเกณฑ์ที่มีในระบบ ไม่ใช่ Audit Log ณ วันแก้ไขจริง · เหตุผล ผู้แก้ไข และผู้อนุมัติ: ไม่พบหลักฐานยืนยัน</p>
+        <p className="text-xs leading-5 text-slate-600">{HISTORY_SOURCE}</p>
         {versions.map(rubric => {
           const history = RUBRIC_HISTORY[rubric.key];
           const index = RUBRICS.findIndex(item => item.key === rubric.key);
