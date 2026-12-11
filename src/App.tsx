@@ -9128,7 +9128,7 @@ export default function App() {
             canExport={analyticsAllowed && analyticsExportAllowed}
           />
         ) : activeTab === "coaching" && coachingAllowed ? (
-          currentUser?.role === 'Quality Assurance' || currentUser?.role === 'Senior' || currentUser?.role === 'Admin Live Chat' || coachingAssignmentAllowed ? <MonthlyCoachingWorkspace key={currentUser.username} currentUser={currentUser} accounts={effectiveUserAccounts.map(account => ({ ...account, qaEvaluationTarget: Boolean((rolePermissions[account.role] || getDefaultRolePermissions(account.role)).qaEvaluationTarget) }))} onOpenCase={(caseId, agentName) => {
+          currentUser?.role === 'Quality Assurance' || currentUser?.role === 'Senior' || currentUser?.role === 'Admin Live Chat' || currentUser?.role === 'SKY CC' || coachingAssignmentAllowed ? <MonthlyCoachingWorkspace key={currentUser.username} currentUser={currentUser} allowSkyRead={currentUser.role === 'SKY CC' && hasRolePermission(currentUser, rolePermissions, 'viewCoaching') && analyticsAllAgentsAllowed && roleScopedAgentNames.length === 0} allowSkyPdf={analyticsExportAllowed} accounts={effectiveUserAccounts.map(account => ({ ...account, qaEvaluationTarget: Boolean((rolePermissions[account.role] || getDefaultRolePermissions(account.role)).qaEvaluationTarget) }))} onOpenCase={(caseId, agentName) => {
             setSelectedDashboardCaseId(caseId);
             setDashboardSubTab("case-detail");
             navigateToTab("dashboard", { params: { subTab: "case-detail", caseId, agent: agentName } });
