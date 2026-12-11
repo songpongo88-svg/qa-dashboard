@@ -6,7 +6,7 @@ const relNs="http://schemas.openxmlformats.org/officeDocument/2006/relationships
 function parse(xml:string){const d=new DOMParser().parseFromString(xml,"application/xml");if(d.getElementsByTagName("parsererror").length)throw new Error("ไฟล์ Excel XML ไม่ถูกต้อง");return d;}
 const elems=(d:Document|Element,name:string)=>Array.from(d.getElementsByTagNameNS("*",name));
 const stringify=(d:Document)=>new XMLSerializer().serializeToString(d);
-export async function fillSongponWorkbook(bytes:ArrayBuffer, updates:SongponCell[]){
+export async function fillSongponWorkbook(bytes:ArrayBuffer, updates:SongponCell[], verifiedAddresses?:ReadonlySet<string>){
   const zip=await JSZip.loadAsync(bytes);
   const get=async(path:string)=>{const file=zip.file(path);if(!file)throw new Error("ไม่พบ "+path);return file.async("string");};
   const workbook=parse(await get("xl/workbook.xml"));
@@ -38,7 +38,7 @@ export async function fillSongponWorkbook(bytes:ArrayBuffer, updates:SongponCell
   const cells=new Map(elems(doc,"c").map(c=>[c.getAttribute("r"),c]));
   const allowed=/^(?:(?:G|H|J)(?:2[4-9]|3[0-9]|4[01]|155|156)|[E-J]162|[CF]17[6-9]|[CF]180|F2(?:1[4-9]|2[0-9]|3[0-3]))$/;
   for(const {address,value,percentage} of updates){
-    if(!allowed.test(address))throw new Error("เซลล์นอกขอบเขต Songpon: "+address);
+    if(!(verifiedAddresses?verifiedAddresses.has(address)&&/^(?:[C-J])\d+$/.test(address):allowed.test(address)))throw new Error("เซลล์นอกขอบเขต Songpon: "+address);
     const cell=cells.get(address);
     if(!cell||elems(cell,"f").length)throw new Error("ไม่พบช่องกรอกหรือเป็นสูตร: "+address);
     for(const child of Array.from(cell.children))if(["v","is"].includes(child.localName))child.remove();
