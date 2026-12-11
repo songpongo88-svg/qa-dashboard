@@ -1374,7 +1374,8 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
 
   const importSelected = async () => {
     const source = pendingImportRef.current;
-    if (!canManage || readingFile || importing || !selectedCandidates.length || !source) return;
+    if (!canManage || !selectedCandidates.length) return;
+    if (readingFile || importing || !source) return;
     setImporting(true);
     setMessage("กำลังอ่านข้อมูลเฉพาะ Sheet ที่เลือก...");
     // Yield so the loading indicator can render before synchronous Excel parsing.
