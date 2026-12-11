@@ -525,7 +525,7 @@ function sectionName(value: unknown) {
   return cleaned || "Team";
 }
 
-function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
+export function isScheduleTemplatePerson(agentName: unknown, nickname: unknown) {
   const name = String(agentName || "").replace(/\s+/g, " ").trim();
   const nick = String(nickname || "").replace(/\s+/g, " ").trim();
   return /^Nickname$/i.test(nick) || /^Name\s+Chat[- ]?Non\s*Voice$/i.test(name);
@@ -848,7 +848,7 @@ function isWfhEntry(entry: ShiftScheduleEntry | null) {
   );
 }
 
-function isWorkingEntry(entry: ShiftScheduleEntry | null) {
+export function isWorkingEntry(entry: ShiftScheduleEntry | null) {
   return Boolean(entryBaseShift(entry));
 }
 

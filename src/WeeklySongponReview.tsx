@@ -5,6 +5,7 @@ import {loadCanonicalReportData, type CanonicalReportCase} from "./DashboardMock
 import {isTestCaseEvaluation} from "./lib/evaluationScope";
 import {fetchStoredCoachingRecords, type StoredCoachingRecord} from "./coachingStore";
 import {fetchScheduleMonths, type ShiftScheduleMonth} from "./scheduleStore";
+import {isWorkingEntry, isScheduleTemplatePerson} from "./ScheduleMockup";
 import {getAppealScoreHold} from "./pendingAppealScore";
 import {canonicalAgentIdentityKey} from "./lib/agentIdentity";
 
@@ -20,7 +21,7 @@ const mean=(values:number[]):Num=>values.length?values.reduce((a,b)=>a+b,0)/valu
 const key=(v:unknown)=>canonicalAgentIdentityKey(v);
 const agent=(c:CanonicalReportCase)=>key(c.agent||c.sourceAgentName);
 const caseDay=(c:CanonicalReportCase)=>iso(c.caseDate)||iso(c.auditDate)|| (c.auditDateObj instanceof Date&&!isNaN(c.auditDateObj.getTime())?bangkokDate(c.auditDateObj):"");
-const coachingDay=(c:StoredCoachingRecord)=>iso(c.actualCoaching?.date)|| (["Coached","Completed"].includes(c.status)?iso(c.coachingDate):"");
+const coachingDay=(c:StoredCoachingRecord)=>iso(c.actualCoaching?.date)|| (["Coached","Completed","Action Plan Submitted","QA Reviewed","Follow-up Next Month","Closed"].includes(c.status)?iso(c.coachingDate):"");
 const unique=(list:string[])=>new Set(list.filter(Boolean)).size;
 const format=(n:Num,pct=false)=>n===null?"—":(pct?(n*100).toFixed(2)+"%":Number(n.toFixed(2)).toLocaleString("en-US"));
 const metrics=[
@@ -29,8 +30,8 @@ const metrics=[
 ["Agents evaluated","Quality Assurance","count",7,"Monitor",null,"","Evaluation"],
 ["Pass rate","Quality Assurance","% (type 98.4%)",7,"100%",1,"ge","Evaluation + Appeal"],
 ["Agents coached","Quality Assurance","count",8,"Monitor",null,"","Coaching"],
-["Coaching completion","Quality Assurance","% (type 98.4%)",8,"100%",1,"ge","Coaching · definition pending"],
-["Repeat errors","Quality Assurance","count",8,"Monitor",null,"","Issue Tags · definition pending"],
+["Coaching completion","Quality Assurance","% (type 98.4%)",8,"100%",1,"ge","Coaching · appointments"],
+["Repeat errors","Quality Assurance","count",8,"Monitor",null,"","Issue Tags · same agent / tag"],
 ["Post-coaching QA","Quality Assurance","% (type 98.4%)",8,"≥85%",0.85,"ge","Evaluation + Coaching"],
 ["Productivity / agent / day","Workforce Management","number",10,"≥60 cases",60,"ge","Oho"],
 ["Absenteeism","Workforce Management","% (type 98.4%)",10,"≤5%",0.05,"le","Empeo"],
@@ -42,7 +43,7 @@ const metrics=[
 ["Actual HC (per day)","Workforce Management","count",11,"Monitor",null,"","Empeo"],
 ["Required HC (per day)","Workforce Management","count",11,"Monitor",null,"","Staffing Plan"],
 ["Incoming cases","Workforce Management","count",11,"Monitor",null,"","Oho"],
-["Planned OT hours","Additional KPIs (no slide yet)","number","New","0 hours",0,"le","Staffing Plan"],
+["Planned OT hours","Additional KPIs (no slide yet)","number","New","0 hours",0,"le","SCH · Dec 2026 policy"],
 ["Staffing coverage","Additional KPIs (no slide yet)","% (type 98.4%)","New","≥95%",0.95,"ge","Empeo + Staffing Plan"]
 ] as const;
 const dates=(p:Period)=>{const out:string[]=[];for(let d=p.start;d<=p.end;d=add(d,1))out.push(d);return out;};
@@ -65,14 +66,55 @@ useEffect(()=>{let alive=true;setBusy(true);setErrors([]);void Promise.allSettle
 const periods:Period[]=useMemo(()=>[{start:add(start,-rangeDays),end:add(start,-1)},{start,end},{start:end.slice(0,7)+"-01",end}],[start,end,rangeDays]);
 const completed=useMemo(()=> (coaching||[]).filter(c=>coachingDay(c)&&["Coached","Completed","Action Plan Submitted","QA Reviewed","Follow-up Next Month","Closed"].includes(c.status)),[coaching]);
 const cohort=useMemo(()=>new Set(cases.filter(allowedAgent).map(agent)),[cases]);
-const isChatAgent=(e:{agentName:string;nickname:string;section:string})=>!!key(e.agentName)&&!/^Nickname$/i.test(e.nickname||"")&&!/^Name\s+Chat[- ]?Non\s*Voice$/i.test(e.agentName||"")&&!/senior|sernior|supervisor|team lead|manager/i.test(e.section||"")&&(/chat|non.?voice/i.test(e.section||"")||cohort.has(key(e.agentName)));
+const isChatAgent=(e:{agentName:string;nickname:string;section:string})=>!!key(e.agentName)&&!isScheduleTemplatePerson(e.agentName,e.nickname)&&!/senior|sernior|supervisor|team lead|manager/i.test(e.section||"")&&(/chat|non[\s_-]*voice/i.test(e.section||"")||cohort.has(key(e.agentName)));
 const scheduleRows=useMemo(()=> (sch||[]).flatMap(m=>m.entries||[]),[sch]);
-const scheduled=(p:Period):Num=>{if(!sch)return null;const ds=dates(p);if(!ds.every(d=>scheduleRows.some(e=>iso(e.date)===d)))return null;return mean(ds.map(d=>unique(scheduleRows.filter(e=>iso(e.date)===d&&isChatAgent(e)&&!!e.shiftStart&&!!e.shiftEnd&&!["OFF","AL","SL","PL","BL","LW","AB"].includes(String(e.status||"").toUpperCase())).map(e=>key(e.agentName)))));};
+const dailyHeadcount=(d:string):Num=>{
+ if(!sch)return null;
+ const month=sch.find(m=>m.monthKey===d.slice(0,7));if(!month)return null;
+ const roster=new Set(month.entries.filter(isChatAgent).map(e=>key(e.agentName)));
+ if(!roster.size)return null;
+ const byAgent=new Map(month.entries.filter(e=>iso(e.date)===d&&isChatAgent(e)).map(e=>[key(e.agentName),e]));
+ if([...roster].some(k=>!byAgent.has(k)))return null;
+ let count=0;
+ for(const e of byAgent.values()){
+   const status=String(e.status||"").trim().toUpperCase(),code=String(e.shiftCode||"").trim().toUpperCase();
+   if(["OFF","AL","SL","PL","BL","LW","AB"].includes(status)||["OFF","AL","SL","PL","BL","LW","AB"].includes(code))continue;
+   if(isWorkingEntry(e))count++;else return null;
+ }
+ return count;
+};
+const scheduled=(p:Period):Num=>{const counts=dates(p).map(dailyHeadcount);return counts.some(n=>n===null)?null:mean(counts.filter((n):n is number=>n!==null));};
+const plannedOt=(p:Period):Num=>p.start>="2026-12-02"&&p.end<="2026-12-31"&&scheduled(p)!==null?0:null;
 const caseRows=(p:Period)=>cases.filter(c=>inPeriod(caseDay(c),p)&&Number.isFinite(c.finalScore)&&allowedAgent(c));
 const score=(p:Period):Num=>{if(!qaReady)return null;const r=caseRows(p);return getAppealScoreHold(r)?null:mean(r.map(c=>c.finalScore/100));};
 const coachedRows=(p:Period)=>completed.filter(c=>inPeriod(coachingDay(c),p)&&cohort.has(key(c.agent)));
 const afterRows=(p:Period)=>caseRows(p).filter(c=>completed.some(x=>key(x.agent)===agent(c)&&coachingDay(x)<caseDay(c)));
-const values=(p:Period):Num[]=>{const r=caseRows(p);const after=afterRows(p);const held=!!getAppealScoreHold(r);return [score(p),qaReady?r.length:null,qaReady?unique(r.map(agent)):null,qaReady&&!held&&r.length?r.filter(c=>c.finalScore>=85).length/r.length:null,coaching&&qaReady?unique(coachedRows(p).map(c=>key(c.agent))):null,null,null,qaReady&&coaching&&!getAppealScoreHold(after)?mean(after.map(c=>c.finalScore/100)):null,null,null,null,null,null,null,scheduled(p),null,null,null,null,null];};
+const coachingCompletion=(p:Period):Num=>{
+ if(!coaching||!qaReady)return null;
+ const planned=coaching.filter(c=>cohort.has(key(c.agent))&&c.status!=="No Coaching Required"&&c.status!=="Draft"&&inPeriod(iso(c.appointment?.date)||iso(c.coachingDate),p));
+ const required=new Map<string,StoredCoachingRecord>();
+ for(const c of planned){const k=key(c.agent)+"|"+c.monthKey;const old=required.get(k);if(!old||c.updatedAt>old.updatedAt)required.set(k,c);}
+ if(!required.size)return null;
+ return [...required.values()].filter(c=>completed.includes(c)&&coachingDay(c)<=p.end).length/required.size;
+};
+const repeatErrors=(p:Period):Num=>{
+ const r=caseRows(p);if(!qaReady||!r.length||getAppealScoreHold(r))return null;
+ const seen=new Set<string>();let repeats=0;
+ for(const c of [...r].sort((a,b)=>caseDay(a).localeCompare(caseDay(b))||a.caseId.localeCompare(b.caseId))){
+   const tags=new Set<string>();
+   for(const original of c.topics||[]){
+     const revised=c.revisedTopics?.find(t=>t.code===original.code);
+     const t=revised||original;
+     if(t.max<=0||t.score>=t.max)continue;
+     const effective=t.issueTags??original.issueTags;
+     if(!effective?.length)return null;
+     for(const tag of effective){const v=String(tag).trim().toLowerCase();if(v)tags.add(v);}
+   }
+   for(const tag of tags){const k=agent(c)+"|"+tag;if(seen.has(k))repeats++;else seen.add(k);}
+ }
+ return repeats;
+};
+const values=(p:Period):Num[]=>{const r=caseRows(p);const after=afterRows(p);const held=!!getAppealScoreHold(r);return [score(p),qaReady?r.length:null,qaReady?unique(r.map(agent)):null,qaReady&&!held&&r.length?r.filter(c=>c.finalScore>=85).length/r.length:null,coaching&&qaReady?unique(coachedRows(p).map(c=>key(c.agent))):null,coachingCompletion(p),repeatErrors(p),qaReady&&coaching&&!getAppealScoreHold(after)?mean(after.map(c=>c.finalScore/100)):null,null,null,null,null,null,null,scheduled(p),null,null,null,plannedOt(p),null];};
 const data=periods.map(values);
 const status=(i:number,n:Num)=>{const m=metrics[i];return n===null?"No data":m[5]===null?"Monitoring":(m[6]==="le"?n<=m[5]:n>=m[5])?"Achieved":"Not achieved";};
 const wow=(i:number):Num=>{const a=data[0][i],b=data[1][i];return a===null||b===null?null:metrics[i][2].startsWith("%")?b-a:a===0?null:b/a-1;};
@@ -111,14 +153,14 @@ const sheet=XLSX.utils.aoa_to_sheet(rows);const fmt=(r:number,c:number)=>{const 
 metrics.forEach((m,i)=>{if(m[2].startsWith("%"))[6,7,9].forEach(c=>fmt(i+4,c));fmt(i+4,8);});for(let c=4;c<10;c++)fmt(trendExportRow,c);individuals.forEach((a,i)=>fmt(firstIndividual+i,5));sheet["!cols"]=[{wch:16},{wch:32},{wch:32},{wch:20},{wch:13},{wch:18},{wch:23},{wch:23},{wch:16},{wch:23},{wch:18}];XLSX.utils.book_append_sheet(book,sheet,"Weekly Input");XLSX.writeFile(book,"RBH_OPS_Weekly_Data_Input_"+start+"_to_"+end+"_Songpon.xlsx");setNotice("Export Songpon สำเร็จ — เฉพาะข้อมูลที่คำนวณได้");};
 return <main className="min-h-screen bg-[#f7f8fc] p-5 text-slate-900" style={{fontFamily:"var(--qa-web-font)"}}><div className="mx-auto max-w-[1500px] space-y-4"><header className="flex flex-wrap items-start justify-between gap-3"><div><div className="text-xs font-medium uppercase tracking-wider text-violet-700">Operations / Weekly Operations Review</div><h1 className="mt-2 text-2xl font-semibold">Weekly Business &amp; Operations Review</h1><p className="text-sm text-slate-500">RBH_OPS Weekly Data Input · PIC: Songpon · Read-only</p></div><div className="flex gap-2"><button type="button" disabled={busy||qaLoading} onClick={()=>{void onRefresh();setAttempt(x=>x+1);}} className="rounded-lg border bg-white px-4 py-2 text-sm disabled:opacity-50">Refresh</button><button type="button" disabled={!canExport||!qaReady||qaLoading||busy} onClick={exportXlsx} className="rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">Export Songpon Excel</button></div></header>
 <div className="grid gap-3 lg:grid-cols-3"><div className={card+" lg:col-span-3"}><div className="flex flex-wrap items-end gap-3"><label className="text-xs text-slate-500">Start date<input type="date" value={start} max={today()} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setRange(r=>({start:v,end:v>r.end?v:r.end}));setNotice("");}}} className="mt-1 block w-full rounded-md border p-2 text-sm text-slate-900"/></label><label className="text-xs text-slate-500">End date<input type="date" value={end} max={today()} onChange={e=>{const v=e.target.value;if(v&&v<=today()){setRange(r=>({start:v<r.start?v:r.start,end:v}));setNotice("");}}} className="mt-1 block w-full rounded-md border p-2 text-sm text-slate-900"/></label><div className="pb-2 text-sm font-medium">{rangeDays} day{rangeDays===1?"":"s"}</div><button type="button" onClick={()=>{const e=lastWed();setRange({start:add(e,-6),end:e});setNotice("");}} className="rounded-md border bg-white px-3 py-2 text-sm">Reset to reporting week</button></div><p className="mt-2 text-xs text-slate-500">Select any date range. LW uses the preceding equal-length period; MTD uses the month of the end date.</p></div>{periods.map((p,i)=><div key={i} className={card}><div className="text-xs text-slate-500">{rangeDays===7?["Last Week · LW","Current Week · CW","Month to Date · MTD"][i]:["Previous Period · LW","Selected Period · CW","Month to Date · MTD"][i]}</div><div className="mt-2 text-sm font-semibold">{periodLabel(p)}</div></div>)}</div>
-<div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-xs text-slate-700">ไม่ต้องกรอกตัวเลขเอง · QA ใช้ Case Date และคะแนนหลังอุทธรณ์จาก Report Center · SCH เฉลี่ยจำนวน Chat/Non Voice Agent และ Agent ที่มีประวัติ QA (ไม่รวม Senior/หัวหน้าทีม) ที่มีเวลาทำงานตามตาราง (ไม่ใช่ Actual HC) · ช่อง — คือไม่มีข้อมูลหรือยังไม่ยืนยันสูตร{end===today()?" · รอบวันนี้ยังไม่สิ้นสุด":""}{loaded?" · โหลดแหล่งข้อมูล "+loaded:""}</div>
+<div className="rounded-xl border border-violet-100 bg-violet-50 p-3 text-xs text-slate-700">ไม่ต้องกรอกตัวเลขเอง · QA ใช้ Case Date และคะแนนหลังอุทธรณ์จาก Report Center · SCH เฉลี่ยจำนวน Chat/Non Voice Agent และ Agent ที่มีประวัติ QA (ไม่รวม Senior/หัวหน้าทีม) ที่มีเวลาทำงานตามตาราง (ไม่ใช่ Actual HC) · Coaching completion = นัด Coaching ที่ครบภายในวันสิ้นสุด / นัดในช่วงที่เลือก · Repeat errors = Tag เดิมของคนเดิมที่เกิดซ้ำในช่วงที่เลือก (หลังอุทธรณ์) · Planned OT = 0 ตามนโยบาย 2–31 ธ.ค. เมื่อ SCH ครบ · ช่อง — คือข้อมูลไม่พอ{end===today()?" · รอบวันนี้ยังไม่สิ้นสุด":""}{loaded?" · โหลดแหล่งข้อมูล "+loaded:""}</div>
 {notice&&<div className="rounded-lg bg-white p-3 text-sm">{notice}</div>}{(qaLoading||busy||!qaReady||errors.length>0)&&<div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">{qaLoading||busy?"กำลังโหลดข้อมูล · ":""}{!qaReady&&!qaLoading?"QA: โหลดข้อมูลไม่ได้หรือไม่ครบ · ":""}{errors.join(" · ")}</div>}
 <div className="flex flex-wrap gap-2">{["Weekly Overview","Quality Assurance","Workforce Management","Data Sources","Report Center"].map(t=><button key={t} onClick={()=>setTab(t)} type="button" className={"rounded-lg px-4 py-2 text-sm "+(tab===t?"bg-violet-100 text-violet-800":"bg-white text-slate-600")}>{t}</button>)}</div>
 {tab==="Weekly Overview"&&<div className="grid gap-3 md:grid-cols-4">{[0,1,4,14].map(i=><div className={card} key={i}><div className="text-xs text-slate-500">{metrics[i][0]}</div><div className="my-2 text-2xl font-semibold">{format(data[1][i],metrics[i][2].startsWith("%"))}</div><div className="text-xs text-slate-500">{metrics[i][7]}</div></div>)}</div>}
 {["Weekly Overview","Quality Assurance","Workforce Management"].includes(tab)&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Weekly KPI Summary</h2><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-600"><tr>{["Metric","Target","Data source","LW","CW","WoW","MTD","Status"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{metrics.map((m,i)=>((tab==="Quality Assurance"&&i>=8)||(tab==="Workforce Management"&&i<8))?null:<tr key={m[0]} className="border-b border-slate-100"><td className="p-3">{m[0]}</td><td className="p-3">{m[4]}</td><td className="p-3 text-xs text-slate-500">{m[7]}</td>{[data[0][i],data[1][i],wow(i),data[2][i]].map((n,j)=><td className="p-3 tabular-nums" key={j}>{format(n,j===2||m[2].startsWith("%"))}</td>)}<td className="p-3 text-xs">{status(i,data[1][i])}</td></tr>)}</tbody></table></div></section>}
 {(tab==="Weekly Overview"||tab==="Quality Assurance")&&<><section className={card}><h2 className="mb-4 text-lg font-semibold">{rangeDays===7?"Six-week Trend":"Six-period Trend"} · QA score</h2><div className="grid grid-cols-6 gap-2">{trend.map(t=><div key={t.period.end} className="text-center"><div className="text-sm font-medium">{format(t.value,true)}</div><div className="my-2 flex h-28 items-end justify-center rounded-lg bg-slate-50">{t.value!==null&&<div className="w-1/2 rounded-t bg-violet-500" style={{height:Math.max(0,Math.min(100,t.value*100))+"%"}}/>}</div><div className="text-[10px] text-slate-500">{t.period.start.slice(5)} – {t.period.end.slice(5)}</div></div>)}</div></section><section className={card}><h2 className="mb-3 text-lg font-semibold">Individual Agent Performance · CW</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>{["Agent","FRT (sec)","AHT (sec)","Cases/day","QA %","Wrong esc. %"].map(h=><th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{individuals.map(a=><tr key={a.name} className="border-b border-slate-100"><td className="p-3">{a.nickname}<div className="text-xs text-slate-500">{a.name}</div></td><td className="p-3">—</td><td className="p-3">—</td><td className="p-3">—</td><td className="p-3">{format(getAppealScoreHold(a.rows)?null:mean(a.rows.map(c=>c.finalScore/100)),true)}</td><td className="p-3">—</td></tr>)}</tbody></table></div></section></>}
-{(tab==="Workforce Management"||tab==="Weekly Overview")&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Headcount per day · CW</h2><div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">{dates(periods[1]).map(d=><div className="rounded-lg bg-slate-50 p-3 text-center" key={d}><div className="text-xs text-slate-500">{d.slice(5)}</div><div className="mt-2 text-lg">{format(scheduled({start:d,end:d}))}</div></div>)}</div></section>}
-{tab==="Data Sources"&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Data Sources</h2>{[["Evaluation + Appeal",qaReady?"Loaded":"Unavailable"],["Coaching",coaching?"Loaded":"Unavailable"],["SCH",sch?"Loaded":"Unavailable"],["Oho / Empeo / Staffing Plan","Not connected"],["Coaching completion / repeat errors","Definition pending"]].map(([name,s])=><div className="flex justify-between border-b p-3 text-sm" key={name}><span>{name}</span><span className="text-slate-500">{s}</span></div>)}</section>}
+{(tab==="Workforce Management"||tab==="Weekly Overview")&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Headcount per day · CW</h2><div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">{dates(periods[1]).map(d=><div className="rounded-lg bg-slate-50 p-3 text-center" key={d}><div className="text-xs text-slate-500">{d.slice(5)}</div><div className="mt-2 text-lg" title={dailyHeadcount(d)===null?"SCH ไม่มีข้อมูลครบหรือไม่สามารถอ่านกะได้":"จำนวน Agent ตามตาราง SCH"}>{format(dailyHeadcount(d))}</div></div>)}</div></section>}
+{tab==="Data Sources"&&<section className={card}><h2 className="mb-3 text-lg font-semibold">Data Sources</h2>{[["Evaluation + Appeal",qaReady?"Loaded":"Unavailable"],["Coaching",coaching?"Loaded":"Unavailable"],["SCH",sch?"Loaded":"Unavailable"],["Oho / Empeo / Staffing Plan","Not connected"],["Coaching completion / repeat errors","Calculated when source data complete"],["Planned OT","0 only for verified SCH · 2–31 Dec 2026 policy"]].map(([name,s])=><div className="flex justify-between border-b p-3 text-sm" key={name}><span>{name}</span><span className="text-slate-500">{s}</span></div>)}</section>}
 {tab==="Report Center"&&<section className={card}><h2 className="text-lg font-semibold">Export &amp; Review</h2><p className="my-3 text-sm text-slate-600">ไฟล์แยกเฉพาะ PIC Songpon: 20 KPI, Six-week Trend, Chart Breakdown และ Individual Agent Performance · ไม่แก้ไขข้อมูล PIC อื่น · ช่องข้อมูลภายนอกยังคงว่าง</p><p className="mb-3 text-sm">{data[1].filter(n=>n!==null).length} / 20 KPI มีข้อมูล CW</p><div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm"><div className="mb-2 font-semibold">Missing data · PIC Songpon</div>{metrics.map((m,i)=>data[1][i]===null?<div key={m[0]} className="flex flex-wrap justify-between gap-2 border-b border-slate-100 py-2"><span>{m[0]}</span><span className="text-xs text-slate-500">{m[7]}</span></div>:null)}</div><label className="mb-3 block text-sm">เลือกไฟล์ RBH_OPS Weekly Data Input ต้นฉบับ (ไม่บังคับ)<input type="file" accept=".xlsx" key={template?template.name:"empty"} onChange={e=>setTemplate(e.target.files?.[0]||null)} className="mt-2 block w-full text-sm"/>{template&&<button type="button" className="mt-2 rounded border px-3 py-1" onClick={()=>setTemplate(null)}>Remove template</button>}</label><p className="mb-3 text-xs text-slate-500">{template?(isOriginalPeriod?"ระบบจะเติมเฉพาะ Songpon ในไฟล์ที่เลือก และคงค่าเดิมที่มีอยู่":"ช่วงที่เลือกไม่ตรง Template 3–9 Dec 2026 · นำไฟล์ออกเพื่อ Export ช่วงที่เลือก"):"หากไม่เลือกไฟล์ ระบบจะ Export ไฟล์แยกเฉพาะ Songpon ตามช่วงที่เลือก"}</p><button disabled={!canExport||!qaReady||qaLoading||busy} onClick={exportXlsx} type="button" className="rounded-lg bg-violet-700 px-4 py-2 text-sm text-white disabled:opacity-50">Export Songpon Excel</button></section>}
 </div></main>;
 }
