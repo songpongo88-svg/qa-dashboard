@@ -5,7 +5,7 @@ import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRange
 import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
 import "./schWorkspaceV1.css";
-import { readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
+import { readScheduleSheetIndex, readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
 import {
   fetchScheduleMonths,
   findScheduleEntryForUser,
@@ -28,6 +28,13 @@ type ParsedCandidate = {
   isDraft: boolean;
   isHidden: boolean;
   employeeCount: number;
+};
+
+// A listed sheet contains metadata only; the full schedule is parsed after selection.
+type SheetCandidate = {
+  month: Pick<ShiftScheduleMonth, "monthKey" | "sheetName">;
+  isDraft: boolean;
+  isHidden: boolean;
 };
 
 const MONTH_NAMES = [
@@ -124,7 +131,7 @@ function isScheduleWeekend(monthKey: string, day: number) {
 
 function parseMonthYear(text: unknown) {
   const value = String(text || "").trim();
-  const match = value.match(/\b(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\s*[.\-_/ ]*\s*(20\d{2}|\d{2})\b/i);
+  const match = value.match(/\b(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\s*[.\-_/ ]*\s*(20\d{2}|\d{2})(?=$|[^A-Za-z0-9])/i);
   if (!match) return "";
   const month = MONTH_LOOKUP[match[1].toLowerCase()];
   let year = Number(match[2]);
@@ -1047,7 +1054,9 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   const [scheduleCompact, setScheduleCompact] = useState(false);
   const [jumpToday, setJumpToday] = useState(false);
   const [message, setMessage] = useState("");
-  const [candidates, setCandidates] = useState<ParsedCandidate[]>([]);
+  const pendingImportRef = useRef<{name:string;bytes:ArrayBuffer}|null>(null);
+  const [readingFile, setReadingFile] = useState(false);
+  const [candidates, setCandidates] = useState<SheetCandidate[]>([]);
   const [candidateMonthKey, setCandidateMonthKey] = useState("ALL");
   const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
@@ -1129,18 +1138,18 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   };
 
   const candidateMonthKeys = useMemo(
-    () => [...new Set(candidates.map((candidate) => candidate.month.monthKey))].sort((a, b) => b.localeCompare(a)),
+    () => [...new Set(candidates.map((candidate) => candidate.month.monthKey).filter(Boolean))].sort((a, b) => b.localeCompare(a)),
     [candidates]
   );
 
   const filteredCandidates = useMemo(
     () => candidateMonthKey === "ALL"
-      ? candidates
-      : candidates.filter((candidate) => candidate.month.monthKey === candidateMonthKey),
+      ? candidates.filter(candidate => Boolean(candidate.month.monthKey))
+      : candidates.filter((candidate) => candidate.month.monthKey === (candidateMonthKey === "OTHER" ? "" : candidateMonthKey)),
     [candidates, candidateMonthKey]
   );
 
-  const candidateKey = (candidate: ParsedCandidate) => `${candidate.month.monthKey}||${candidate.month.sheetName}`;
+  const candidateKey = (candidate: SheetCandidate) => candidate.month.sheetName;
 
   const selectedCandidates = useMemo(
     () => candidates.filter((candidate) => selectedCandidateKeys.includes(candidateKey(candidate))),
@@ -1287,60 +1296,64 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   }, [jumpToday, selectedMonthKey, today.monthKey, today.day, loading, month]);
 
   const handleFile = async (file: File) => {
-    if (!canManage) return;
-    setMessage("");
+    if (!canManage || readingFile || importing) return;
+    setReadingFile(true);
+    setCandidates([]);
+    setSelectedCandidateKeys([]);
+    pendingImportRef.current = null;
+    setMessage("กำลังอ่านรายชื่อ Sheet จาก " + file.name + "...");
     try {
       const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: "array", cellDates: false, cellStyles: true });
-      const sourceColors = await readScheduleSourceColors(buffer).catch(()=>new Map<string,Map<string,ScheduleColors>>());
-      sourceFileRef.current = /\.xlsx$/i.test(file.name) ? {name:file.name,bytes:buffer} : null;
-      const sheetVisibility = new Map<string, number>(
-        (workbook.Workbook?.Sheets || []).map((sheet: any) => [String(sheet?.name || ""), Number(sheet?.Hidden || 0)])
-      );
-      const next = workbook.SheetNames
-        .map((name) => {
-          const candidate = parseSheetCandidate(workbook, name, file.name, sourceColors.get(name));
-          if (!candidate) return null;
-          return { ...candidate, isHidden: (sheetVisibility.get(name) || 0) > 0 };
-        })
-        .filter(Boolean) as ParsedCandidate[];
-      next.sort((a, b) => {
+      let sheets: {name:string;hidden:boolean}[];
+      if (/\.xlsx$/i.test(file.name)) {
+        // JSZip reads only workbook.xml; no full worksheet/color parse here.
+        sheets = await readScheduleSheetIndex(buffer);
+      } else {
+        const workbook = XLSX.read(buffer, {type:"array", bookSheets:true, bookProps:true});
+        const visibility = new Map<string,number>((workbook.Workbook?.Sheets || []).map((sheet:any) => [String(sheet.name || ""),Number(sheet.Hidden || 0)]));
+        sheets = (workbook.SheetNames || []).map(name => ({name,hidden:(visibility.get(name) || 0)>0}));
+      }
+      const next: SheetCandidate[] = sheets.map(sheet => ({
+        month: {monthKey:parseMonthYear(sheet.name),sheetName:sheet.name},
+        isDraft: /draft/i.test(sheet.name),
+        isHidden: sheet.hidden,
+      }));
+      next.sort((a,b) => {
         const currentDiff = Number(b.month.monthKey === today.monthKey) - Number(a.month.monthKey === today.monthKey);
         if (currentDiff) return currentDiff;
         const draftDiff = Number(a.isDraft) - Number(b.isDraft);
         if (draftDiff) return draftDiff;
         return b.month.monthKey.localeCompare(a.month.monthKey);
       });
+      if (!next.length) throw Error("ไม่พบ Sheet ในไฟล์ Excel");
+      pendingImportRef.current = {name:file.name,bytes:buffer};
       setCandidates(next);
-      setCandidateMonthKey("ALL");
-      setSelectedCandidateKeys([]);
-      const hiddenCount = next.filter((candidate) => candidate.isHidden).length;
-      setMessage(
-        next.length
-          ? `พบ ${next.length} ตารางรายเดือน${hiddenCount ? ` · มีชีตซ่อน ${hiddenCount} ชีต` : ""} เลือกเดือนที่ต้องการนำเข้า`
-          : "ไม่พบชีตรายเดือนที่อ่านได้"
-      );
+      setCandidateMonthKey(next.some(candidate => candidate.month.monthKey) ? "ALL" : "OTHER");
+      const monthlyCount = next.filter(candidate => candidate.month.monthKey).length;
+      setMessage("พบ "+next.length+" Sheet · ชื่อเดือน "+monthlyCount+" Sheet · เลือก Sheet ที่ต้องการนำเข้า (ระบบจะอ่านข้อมูลและตรวจสอบเมื่อกดนำเข้า)");
     } catch (error) {
-      console.error("Parse shift schedule failed", error);
-      setCandidates([]);
-      setMessage("อ่านไฟล์ไม่สำเร็จ กรุณาใช้ไฟล์ Excel ตารางกะรูปแบบเดิม");
+      console.error("Read schedule sheet index failed", error);
+      setMessage("อ่านรายชื่อ Sheet ไม่สำเร็จ: "+(error instanceof Error ? error.message : "กรุณาตรวจสอบไฟล์ Excel"));
+    } finally {
+      setReadingFile(false);
     }
   };
 
-  const toggleCandidateSelection = (candidate: ParsedCandidate, checked: boolean) => {
+  const toggleCandidateSelection = (candidate: SheetCandidate, checked: boolean) => {
     const key = candidateKey(candidate);
     setSelectedCandidateKeys((current) => {
       if (!checked) return current.filter((item) => item !== key);
       const sameMonthKeys = candidates
-        .filter((item) => item.month.monthKey === candidate.month.monthKey)
+        .filter((item) => Boolean(candidate.month.monthKey) && item.month.monthKey === candidate.month.monthKey)
         .map(candidateKey);
       return [...current.filter((item) => !sameMonthKeys.includes(item)), key];
     });
   };
 
   const selectAllVisibleSheets = () => {
-    const preferredByMonth = new Map<string, ParsedCandidate>();
+    const preferredByMonth = new Map<string, SheetCandidate>();
     filteredCandidates.forEach((candidate) => {
+      if (!candidate.month.monthKey) return;
       const current = preferredByMonth.get(candidate.month.monthKey);
       if (!current || (current.isDraft && !candidate.isDraft)) preferredByMonth.set(candidate.month.monthKey, candidate);
     });
@@ -1360,15 +1373,33 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
   };
 
   const importSelected = async () => {
-    if (!canManage || !selectedCandidates.length) return;
+    const source = pendingImportRef.current;
+    if (!canManage || readingFile || importing || !selectedCandidates.length || !source) return;
     setImporting(true);
-    setMessage("");
+    setMessage("กำลังอ่านข้อมูลเฉพาะ Sheet ที่เลือก...");
+    // Yield so the loading indicator can render before synchronous Excel parsing.
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
     try {
+      const names = selectedCandidates.map(candidate => candidate.month.sheetName);
+      const workbook = XLSX.read(source.bytes, {type:"array",cellDates:false,cellStyles:true,sheets:names});
+      const sourceColors = await readScheduleSourceColors(source.bytes,names).catch(()=>new Map<string,Map<string,ScheduleColors>>());
+      const parsedCandidates: ParsedCandidate[] = [];
+      const validatedMonths = new Set<string>();
+      for (const item of selectedCandidates) {
+        const name = item.month.sheetName;
+        const candidate = parseSheetCandidate(workbook,name,source.name,sourceColors.get(name));
+        if (!candidate) throw Error("Sheet "+name+" ไม่ใช่ตารางกะรายเดือนที่อ่านได้");
+        if (item.month.monthKey && candidate.month.monthKey !== item.month.monthKey) throw Error("เดือนในชื่อ Sheet "+name+" ไม่ตรงกับเดือนในตาราง");
+        if (validatedMonths.has(candidate.month.monthKey)) throw Error("เลือกได้ 1 Sheet ต่อเดือน กรุณาตรวจสอบ "+name);
+        validatedMonths.add(candidate.month.monthKey);
+        parsedCandidates.push({...candidate,isHidden:item.isHidden});
+      }
+      // Validate all selected sheets before writing any month.
       const existingByMonth = new Map(months.map((item) => [item.monthKey, item]));
       if (month) existingByMonth.set(month.monthKey, month);
       const importedMonthKeys: string[] = [];
 
-      for (const candidate of selectedCandidates) {
+      for (const candidate of parsedCandidates) {
         const targetMonth = candidate.month;
         const existingMonth = existingByMonth.get(targetMonth.monthKey) || null;
         const mergedMonth = mergeImportedScheduleMonth(targetMonth, existingMonth);
@@ -1384,7 +1415,9 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
         window.dispatchEvent(new CustomEvent("qa-schedule-updated", { detail: { monthKey: targetMonth.monthKey } }));
       }
 
-      const firstImported = selectedCandidates[0];
+      sourceFileRef.current = /\.xlsx$/i.test(source.name) ? source : null;
+      pendingImportRef.current = null;
+      const firstImported = parsedCandidates[0];
       setSelectedMonthKey(firstImported.month.monthKey);
       setMessage(`นำเข้าแล้ว ${selectedCandidates.length} Sheet · ${new Set(importedMonthKeys).size} เดือน`);
       setCandidates([]);
@@ -1393,7 +1426,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
       await refreshMonths();
     } catch (error) {
       console.error("Save schedule months failed", error);
-      setMessage("บันทึกตารางกะไม่สำเร็จ กรุณาลองใหม่");
+      setMessage("นำเข้าตารางกะไม่สำเร็จ: "+(error instanceof Error ? error.message : "กรุณาลองใหม่"));
     } finally {
       setImporting(false);
     }
@@ -1545,8 +1578,8 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                     if (file) void handleFile(file);
                     event.currentTarget.value = "";
                   }} />
-                  <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-violet-800">
-                    Upload Excel
+                  <button type="button" disabled={readingFile || importing} onClick={() => fileInputRef.current?.click()} className="rounded-xl bg-violet-700 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-violet-800">
+                    {readingFile ? "กำลังอ่าน Sheet..." : "Upload Excel"}
                   </button>
                 </>
               ) : (
@@ -1565,6 +1598,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                       className="mt-2 w-full rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800"
                     >
                       <option value="ALL">ทุกเดือน</option>
+                      {candidates.some(candidate => !candidate.month.monthKey) ? <option value="OTHER">Sheet อื่น ๆ (ตรวจสอบเมื่อเลือกนำเข้า)</option> : null}
                       {candidateMonthKeys.map((key) => (
                         <option key={key} value={key}>{formatMonthLabel(key)}</option>
                       ))}
@@ -1573,6 +1607,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
+                      disabled={candidateMonthKey === "OTHER" || importing}
                       onClick={selectAllVisibleSheets}
                       className="rounded-xl border border-violet-200 bg-white px-3 py-2 text-xs font-semibold text-violet-700 hover:bg-violet-50"
                     >
@@ -1580,6 +1615,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                     </button>
                     <button
                       type="button"
+                      disabled={importing}
                       onClick={clearVisibleSheetSelection}
                       className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                     >
@@ -1602,17 +1638,18 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                         <input
                           type="checkbox"
                           checked={checked}
+                          disabled={importing}
                           onChange={(event) => toggleCandidateSelection(candidate, event.target.checked)}
                           className="h-4 w-4 rounded border-slate-300 accent-violet-700"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-bold text-slate-900">{candidate.month.sheetName}</span>
-                            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-700">{formatMonthLabel(candidate.month.monthKey)}</span>
+                            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-700">{candidate.month.monthKey ? formatMonthLabel(candidate.month.monthKey) : "ตรวจสอบเมื่อนำเข้า"}</span>
                             {candidate.isHidden ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700">Hidden</span> : null}
                             {candidate.isDraft ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">Draft</span> : null}
                           </div>
-                          <div className="mt-0.5 text-[10px] text-slate-500">{candidate.employeeCount} คน</div>
+                          <div className="mt-0.5 text-[10px] text-slate-500">อ่านข้อมูลเมื่อกดนำเข้า</div>
                         </div>
                       </label>
                     );
