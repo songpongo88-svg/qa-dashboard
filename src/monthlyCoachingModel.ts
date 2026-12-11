@@ -58,12 +58,16 @@ export function recordVisibleToUser(record: StoredCoachingRecord | null | undefi
   return actor.role === 'Quality Assurance' || isCoachingParticipant(record, actor);
 }
 
-export function visibleCoachingAgents(accounts: CoachingAccount[], currentUser?: CoachingAccount | null, records: StoredCoachingRecord[] = []) {
+// App supplies the existing all-agent Coaching read permission explicitly.
+function isSkyCoachingObserver(actor: CoachingAccount | null | undefined, allowSkyRead: boolean) {
+  return allowSkyRead && actor?.role === 'SKY CC' && actor.status !== 'Suspended';
+}
+export function visibleCoachingAgents(accounts: CoachingAccount[], currentUser?: CoachingAccount | null, records: StoredCoachingRecord[] = [], allowSkyRead = false) {
   if (!currentUser) return [];
   const actor = accounts.find(a => a.username.toLowerCase() === currentUser.username.toLowerCase() && a.status !== 'Suspended');
   if (!actor || actor.role !== currentUser.role) return [];
   const targets = accounts.filter(a => a.status !== 'Suspended' && (a.qaEvaluationTarget ?? ['Admin Live Chat', 'Virtual Rider'].includes(a.role)));
-  if (actor.role === 'Quality Assurance') return targets;
+  if (actor.role === 'Quality Assurance' || isSkyCoachingObserver(actor, allowSkyRead)) return targets;
   return targets.filter(target =>
     records.some(record =>
       belongsToAgent(target, record.agentId, record.agent) && recordVisibleToUser(record, actor)
@@ -193,8 +197,8 @@ export function followUpLabel(current: { percentage: number; deductedCases: numb
   return 'No Change';
 }
 
-export function coachingEvaluationScope(accounts: CoachingAccount[], user: CoachingAccount | null | undefined, evaluations: StoredEvaluation[], current = currentCoachingMonth(), records: StoredCoachingRecord[] = []) {
-  const allowed = visibleCoachingAgents(accounts, user, records);
+export function coachingEvaluationScope(accounts: CoachingAccount[], user: CoachingAccount | null | undefined, evaluations: StoredEvaluation[], current = currentCoachingMonth(), records: StoredCoachingRecord[] = [], allowSkyRead = false) {
+  const allowed = visibleCoachingAgents(accounts, user, records, allowSkyRead);
   const rowsByAgent = new Map<string, StoredEvaluation[]>();
   const months = new Set<string>();
   for (const row of evaluations) {
@@ -203,7 +207,7 @@ export function coachingEvaluationScope(accounts: CoachingAccount[], user: Coach
     const matches = allowed.filter(a => belongsToAgent(a, row.targetUsername, row.agentName));
     if (matches.length !== 1) continue;
     const target = matches[0];
-    if (user?.role !== 'Quality Assurance') {
+    if (user?.role !== 'Quality Assurance' && !isSkyCoachingObserver(user, allowSkyRead)) {
       const visibleRecord = records.some(record =>
         record.monthKey === month &&
         belongsToAgent(target, record.agentId, record.agent) &&
