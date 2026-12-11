@@ -39,15 +39,27 @@ async function workbookSheets(zip: JSZip) {
   return {wb,rels,paths};
 }
 
+/** Read workbook metadata only: do not inflate or parse worksheet XML. */
+export async function readScheduleSheetIndex(bytes: ArrayBuffer) {
+  const zip = await JSZip.loadAsync(bytes);
+  const wb = await read(zip,"xl/workbook.xml");
+  return Array.from(wb.getElementsByTagNameNS("*","sheet")).map(sheet => ({
+    name: sheet.getAttribute("name") || "",
+    hidden: ["hidden", "veryHidden"].includes(sheet.getAttribute("state") || ""),
+  })).filter(sheet => sheet.name);
+}
+
 /** Read explicit RGB font/fill values that the community SheetJS reader omits. */
-export async function readScheduleSourceColors(bytes: ArrayBuffer) {
+export async function readScheduleSourceColors(bytes: ArrayBuffer, selectedSheets?: readonly string[]) {
   const result = new Map<string,Map<string,ScheduleColors>>();
   const zip = await JSZip.loadAsync(bytes);
   const {paths} = await workbookSheets(zip);
   const styles = await read(zip,"xl/styles.xml");
   const fonts = children(one(styles,"fonts"),"font"), fills = children(one(styles,"fills"),"fill");
   const xfs = children(one(styles,"cellXfs"),"xf");
+  const selected = selectedSheets ? new Set(selectedSheets) : null;
   for (const [name,path] of paths) {
+    if (selected && !selected.has(name)) continue;
     const sheet = await read(zip,path);
     const map = new Map<string,ScheduleColors>();
     for (const c of Array.from(sheet.getElementsByTagNameNS("*","c"))) {
