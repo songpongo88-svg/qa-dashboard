@@ -246,7 +246,7 @@ export default function MaintenanceRuntime() {
 
   if (currentUser && canBypass) {
     return (
-      <div className="fixed right-4 top-4 z-[220] max-w-sm rounded-2xl border border-violet-200 bg-white/95 px-4 py-3 shadow-[0_18px_50px_rgba(15,23,42,0.18)] backdrop-blur">
+      <div role="status" className="pointer-events-none fixed bottom-4 right-4 z-[60] w-max max-w-[calc(100vw-2rem)] rounded-xl border border-violet-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur">
         <div className="flex items-center gap-3">
           <div className={`flex h-9 w-9 items-center justify-center rounded-xl text-white ${accentClass}`}>
             ⚙
