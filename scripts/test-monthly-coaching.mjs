@@ -57,6 +57,15 @@ assert.deepEqual(scoped.agents.map(a=>a.username),['agent-a','agent-b','custom-r
 assert.deepEqual(scoped.months,Array.from({length:9},(_,i)=>`2026-${String(i+1).padStart(2,'0')}`));
 assert.equal(scoped.rowsByAgent.get('agent-a').length,9);
 assert.deepEqual(m.coachingEvaluationScope(allAccounts,seniorB,noisy,'2026-09',assigned).months,['2026-09']);
+const sky={username:'sky',displayName:'Sky Observer',agentName:'Sky Observer',role:'SKY CC',qaEvaluationTarget:false};
+const skyAccounts=[...allAccounts,sky];
+assert.deepEqual(m.coachingEvaluationScope(skyAccounts,sky,noisy,'2026-09',[],true).agents.map(a=>a.username),['agent-a','agent-b','custom-role'],'SKY CC retains all-agent read scope with explicit grant');
+assert.equal(m.coachingEvaluationScope(skyAccounts,sky,noisy,'2026-09',[],false).agents.length,0,'no observer scope without permission');
+assert.equal(m.coachingEvaluationScope(skyAccounts.map(a=>a.username==='sky'?{...a,status:'Suspended'}:a),sky,noisy,'2026-09',[],true).agents.length,0,'suspended SKY account denied');
+assert.equal(m.coachingEvaluationScope(skyAccounts,agentA,noisy,'2026-09',[],true).agents.length,0,'other roles cannot use SKY observer grant');
+assert.deepEqual(m.allowedCoachingStatuses('SKY CC',assigned[0]),[],'SKY observer cannot save QA actions');
+assert.equal(m.coachingSaveRole(assigned[0],sky),'SKY CC','observer is not an assigned coach');
+
 assert.equal(m.resolveCoachingMonth('2026-12',scoped.months,'2026-09'),'2026-09');
 assert.equal(m.resolveCoachingMonth('2027-01',[],'2026-09'),'');
 assert.equal(m.formFromRecord({mainIssues:'AUTO GENERATED CASE DESCRIPTION'}).summary,'');
