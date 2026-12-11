@@ -1500,6 +1500,133 @@ const RUBRICS: RubricVersion[] = [
   AUGUST_2026_RUBRIC,
   OCTOBER_2026_RUBRIC,
 ];
+
+type RubricChange = { area: string; before: string; after: string; type: string };
+type RubricHistory = { summary: string; changes: RubricChange[]; reference?: string };
+const RUBRIC_HISTORY: Record<RubricVersion["key"], RubricHistory> = {
+  JAN_FEB_2026: { summary: "เกณฑ์ตั้งต้นที่มีข้อมูลในระบบ", changes: [
+    { area: "Criteria baseline", type: "Baseline", before: "ไม่พบข้อมูลก่อน Version นี้", after: "6 หัวข้อ: เปิด–ปิด 10, วิเคราะห์/แก้ไข 30, ขั้นตอน 20, สุภาพ 10, ภาษา 20, ระยะเวลา 10" },
+  ] },
+  MARCH_2026: { summary: "ปรับโครงสร้างและแยกหัวข้อย่อย", changes: [
+    { area: "Structure / scoring", type: "Modified", before: "6 หัวข้อ คะแนน 10/30/20/10/20/10", after: "5 หมวด หมวดละ 20 คะแนน รวม 17 หัวข้อย่อย" },
+    { area: "Compliance & Policy", type: "Modified", before: "เปิด–ปิดและปฏิบัติตามขั้นตอนเป็นหัวข้อเดิม", after: "แยกมาตรฐานเปิด–ปิด, ความถูกต้องของข้อมูล, PDPA/นโยบาย; ระบุชื่อแอดมินอย่างน้อย 2 ครั้ง" },
+    { area: "Accuracy & Resolution", type: "Modified", before: "วิเคราะห์/แก้ไข 30 คะแนน", after: "แยก Accuracy & Knowledge และ Resolution & Ownership พร้อมความครบถ้วน แหล่งอ้างอิง และ Next Step" },
+    { area: "Communication / Process", type: "Modified", before: "ความสุภาพ ภาษา ระยะเวลาแยกกัน", after: "Communication Skill 20 และ Process & SLA 20 พร้อมการบันทึก/อัปเดตสถานะเคส" },
+  ] },
+  APR_2026: { summary: "รวมหมวดและปรับน้ำหนักคะแนน", changes: [
+    { area: "Structure / scoring", type: "Modified", before: "5 หมวด × 20 คะแนน; 17 หัวข้อย่อย", after: "4 หมวด 30/25/25/20; 11 หัวข้อย่อย" },
+    { area: "Compliance / Process", type: "Merged", before: "Compliance & Policy 20 และ Process & SLA 20 แยกกัน", after: "Compliance, Process & Policy 30: เปิด–ปิด 10, PDPA/Policy 10, Process/SLA 10" },
+    { area: "Accuracy", type: "Modified", before: "4 ข้อ × 5 คะแนน", after: "ถูกต้อง 10, ครบถ้วน 10, ขั้นตอนและแหล่งอ้างอิง 5" },
+    { area: "Resolution / Communication", type: "Modified", before: "Resolution 20; Communication 20", after: "วิเคราะห์/แก้ไข 15, Ownership/Next Step 10; Communication 5/5/10" },
+    { area: "Review guidance", type: "Added", before: "Focus, วิธีตรวจ, Coaching Tip", after: "เพิ่ม Formal Meaning, Reviewer Checklist และ Do Not Double Deduct" },
+  ] },
+  JUNE_2026: { summary: "เปลี่ยนเป็นการประเมิน 4 Topic หลักพร้อม Focus Items", changes: [
+    { area: "Scoring", type: "Modified", before: "30/25/25/20; 11 หัวข้อย่อยมีคะแนนแยก", after: "30/20/25/25; ให้คะแนนราย Topic และใช้ Focus Items 13 รายการเป็นแนวทาง" },
+    { area: "Topic 1", type: "Modified", before: "เปิด–ปิด, PDPA, Process/SLA", after: "เพิ่มความชัดเจนเรื่อง Case Note / Tag / การบันทึกเคส และการส่งต่อ" },
+    { area: "Topic 2–3", type: "Modified", before: "Answer Quality 25; Resolution 25", after: "Answer Quality & Problem Analysis 20; Case Handling & Follow-up 25 เน้นดูแลจนสรุป แจ้ง Next Step ติดตามและแจ้งผล" },
+    { area: "Topic 4", type: "Modified", before: "Communication 20", after: "Communication Skills 25 แยกโครงสร้าง กระชับ สะกด/คำ และความสุภาพตามสถานการณ์" },
+    { area: "Deduction guide", type: "Modified", before: "คะแนนรายหัวข้อย่อย", after: "แนวทางช่วงหักคะแนน 5 ระดับราย Topic" },
+  ] },
+  AUGUST_2026: { summary: "เพิ่มรายละเอียด Focus และปรับช่วงคะแนนหัก", reference: "https://github.com/songpongo88-svg/qa-dashboard/commit/c6240468f7b8035b51e5db3e61adf3c6a9319675", changes: [
+    { area: "Structure / scoring", type: "Modified", before: "4 Topic, 13 Focus Items, 30/20/25/25", after: "4 Topic, 19 Focus Items, คะแนนคงเดิม 30/20/25/25" },
+    { area: "Topic 1", type: "Added", before: "4 Focus Items", after: "7 Focus Items: เพิ่ม Status & Eligibility Check, System Transaction & Financial Accuracy, Contact & Coordination" },
+    { area: "Topic 2", type: "Modified", before: "Answer Quality & Problem Analysis; 2 Focus Items", after: "Answer Accuracy & Verification; 4 Focus Items เพิ่ม Status, Amount & SLA Accuracy และ Evidence-based Conclusion" },
+    { area: "Topic 3", type: "Added", before: "3 Focus Items", after: "4 Focus Items เพิ่ม Exception Handling (ข้อมูลไม่ครบ ติดต่อไม่ได้ หรือ Pending Review)" },
+    { area: "Deduction guide", type: "Modified", before: "5 ระดับเดิม เช่น Topic 1: 1–5 / 6–10 / 11–16 / 17–23 / 24–30", after: "Level 1–5 (Minor ถึง Critical) พร้อมคะแนนแนะนำ เงื่อนไข ตัวอย่าง และช่วงใหม่ เช่น Topic 1: 1–3 / 4–7 / 8–14 / 15–23 / 24–30" },
+    { area: "Evidence / Process", type: "Added", before: "วิธีตรวจและตัวอย่างข้อผิดพลาด", after: "ระบุหลักฐานและ Process Reference ใน Focus Items ตามเกณฑ์ฉบับสิงหาคม" },
+  ] },
+  OCTOBER_2026: { summary: "ปรับเงื่อนไข SLA Topic 1.5 โดยไม่เปลี่ยนน้ำหนักคะแนน", reference: "https://github.com/songpongo88-svg/qa-dashboard/commit/86d0c9a79210753d573b9c79c07efc31de02262b", changes: [
+    { area: "Accept SLA", type: "Unchanged", before: "รับแชทไม่เกิน 5 นาที", after: "คงเดิม ไม่เกิน 5 นาที" },
+    { area: "Topic 1.5 · Reply SLA", type: "Modified", before: "ตอบกลับระหว่างสนทนาไม่เกิน 2 นาที", after: "ตรวจเฉพาะ First Reply ครั้งแรกของเคส ไม่ใช้ 2 นาทีตรวจทุกข้อความ" },
+    { area: "Topic 1.5 · Close SLA", type: "Modified", before: "ปิดแชทภายใน 4 นาทีหลังข้อความสุดท้าย", after: "เริ่มนับ 4 นาทีหลังให้ข้อมูลหรือดำเนินการที่จำเป็นครบแล้ว; หากยังต้องรอข้อมูลหรือติดตามตาม Process ยังไม่เริ่มนับ" },
+    { area: "SLA deduction", type: "Modified", before: "เกิน SLA บางช่วงอยู่ในตัวอย่าง Level 2", after: "เลือก Level จากจำนวนช่วง ระยะเวลาที่เกิน และผลกระทบจริง; เกินจนต้องติดตาม/แก้ไขงานอาจเข้า Level 3 ตามหลักฐาน" },
+    { area: "SLA evidence", type: "Added", before: "เวลาแชทและเวลาเปิดเคส", after: "ระบุ Accept / First Reply / Close SLA และเวลาที่ใช้ตรวจ; ข้อมูลไม่ครบให้ระบุว่าตรวจไม่ได้" },
+    { area: "Structure / scoring", type: "Unchanged", before: "4 Topic, 19 Focus Items, 30/20/25/25", after: "คงเดิม ไม่เปลี่ยนช่วงคะแนนหักหรือคะแนนเต็ม" },
+  ] },
+};
+const HISTORY_SOURCE = "Reconstructed from Rubric definitions / source files; ไม่ใช่ Audit Log ที่บันทึก ณ วันแก้ไข";
+const HISTORY_UNKNOWN = "ไม่พบหลักฐานยืนยัน";
+const HISTORY_HEADERS = ["Rubric Code", "Previous Version", "Effective From", "Effective To", "Change Type", "Criteria", "Before", "After", "Source File", "Reference", "Reason", "Changed By", "Approved By", "Record Status"];
+function rubricHistoryRows(key?: RubricVersion["key"]): string[][] {
+  return RUBRICS.flatMap((rubric, index) => {
+    if (key && rubric.key !== key) return [];
+    const history = RUBRIC_HISTORY[rubric.key];
+    return history.changes.map(change => [
+      RUBRIC_SHARE_CODES[rubric.key], index ? RUBRIC_SHARE_CODES[RUBRICS[index - 1].key] : "—",
+      rubric.effectiveFrom, rubric.effectiveTo || "Present", change.type, change.area, change.before, change.after,
+      rubric.sourceLabel, history.reference || "Rubric definitions in QA Dashboard",
+      HISTORY_UNKNOWN, HISTORY_UNKNOWN, HISTORY_UNKNOWN, HISTORY_SOURCE,
+    ]);
+  });
+}
+function appendRubricHistory(book: XLSX.WorkBook, key?: RubricVersion["key"]) {
+  const rows = rubricHistoryRows(key);
+  const widths = [20, 20, 17, 17, 16, 32, 58, 70, 45, 60, 26, 25, 25, 65];
+  const sheet = XLSX.utils.aoa_to_sheet([HISTORY_HEADERS, ...rows]);
+  sheet["!cols"] = widths.map(wch => ({ wch }));
+  sheet["!rows"] = [{ hpt: 32 }, ...rows.map(row => ({
+    hpt: Math.min(240, Math.max(34, ...row.map((value, index) => Math.ceil(value.length / (widths[index] * 0.65)) * 17 + 12))),
+  }))];
+  if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
+  XLSX.utils.book_append_sheet(book, sheet, "Change Log");
+}
+export function buildRubricHistoryWorkbook() {
+  const book = XLSX.utils.book_new();
+  appendRubricHistory(book);
+  return book;
+}
+function RubricHistoryPanel({ selectedKey, onExport, busy }: { selectedKey: RubricVersion["key"]; onExport: () => void; busy: boolean }) {
+  const [showAll, setShowAll] = useState(false);
+  const versions = showAll ? [...RUBRICS].reverse() : RUBRICS.filter(rubric => rubric.key === selectedKey);
+  return (
+    <section className="mb-6 overflow-hidden rounded-3xl border border-violet-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 px-6 py-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">Rubric Change Log</h2>
+          <p className="mt-1 text-sm text-slate-600">ประวัติเปรียบเทียบเกณฑ์แต่ละ Version · {RUBRICS.length} Versions</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-pressed={showAll} onClick={() => setShowAll(value => !value)} className="rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">{showAll ? "Selected Version" : "All Versions"}</button>
+          <button type="button" disabled={busy} onClick={onExport} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">Export Change Log</button>
+        </div>
+      </div>
+      <div className="space-y-4 p-6">
+        <p className="text-xs leading-5 text-slate-600">ข้อมูลเปรียบเทียบย้อนหลังจากเกณฑ์ที่มีในระบบ ไม่ใช่ Audit Log ณ วันแก้ไขจริง · เหตุผล ผู้แก้ไข และผู้อนุมัติ: ไม่พบหลักฐานยืนยัน</p>
+        {versions.map(rubric => {
+          const history = RUBRIC_HISTORY[rubric.key];
+          const index = RUBRICS.findIndex(item => item.key === rubric.key);
+          return (
+            <details key={rubric.key} open={!showAll || rubric.key === selectedKey} className="overflow-hidden rounded-2xl border border-slate-200">
+              <summary className="cursor-pointer bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900">
+                {RUBRIC_SHARE_CODES[rubric.key]} · {history.summary}
+                <span className="ml-2 font-normal text-slate-600">{formatDate(rubric.effectiveFrom)} – {formatDate(rubric.effectiveTo)}</span>
+              </summary>
+              <div className="p-4">
+                <p className="mb-3 text-xs text-slate-600">Previous: {index ? RUBRIC_SHARE_CODES[RUBRICS[index - 1].key] : "—"} · Source: {rubric.sourceLabel}
+                  {history.reference ? <a className="ml-2 font-semibold text-violet-700 underline" href={history.reference} target="_blank" rel="noreferrer">GitHub reference</a> : null}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[740px] text-left text-sm">
+                    <thead className="bg-slate-100 text-slate-700"><tr>{["Criteria", "Change", "Before", "After"].map(label => <th key={label} className="px-3 py-2 font-semibold">{label}</th>)}</tr></thead>
+                    <tbody>{history.changes.map(change => (
+                      <tr key={change.area} className="border-t border-slate-100 align-top">
+                        <td className="w-40 px-3 py-3 font-semibold text-slate-900">{change.area}</td>
+                        <td className="w-28 px-3 py-3 text-xs font-semibold text-violet-800">{change.type}</td>
+                        <td className="w-1/3 px-3 py-3 leading-6 text-slate-700">{change.before}</td>
+                        <td className="px-3 py-3 leading-6 text-slate-800">{change.after}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 // Build from the same version and reference rows that power the visible Rubrics page.
 export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
   const rubric = RUBRICS.find(item => item.key === key);
@@ -1554,6 +1681,7 @@ export function buildRubricExcelWorkbook(key: RubricVersion["key"]) {
       ])
     ), [32, 12, 45, 14, 45, 52, 55, 52, 52, 55]);
   }
+  appendRubricHistory(book, key);
   return book;
 }
 
@@ -1664,18 +1792,18 @@ export default function QARubricMockup({
 
   const [exportBusy, setExportBusy] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
-  async function exportRubricExcel() {
+  async function exportRubricExcel(historyOnly = false) {
     if (exportBusy) return;
     setExportBusy(true);
     setExportMessage("");
     try {
       const key = selectedKey;
-      const book = buildRubricExcelWorkbook(key);
+      const book = historyOnly ? buildRubricHistoryWorkbook() : buildRubricExcelWorkbook(key);
       const blob = await exportCorporateReport(book);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `QA_Rubric_${RUBRIC_SHARE_CODES[key]}.xlsx`;
+      link.download = historyOnly ? "QA_Rubric_Change_Log_2026.xlsx" : `QA_Rubric_${RUBRIC_SHARE_CODES[key]}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1869,6 +1997,8 @@ export default function QARubricMockup({
             </div>
           </div>
         </div>
+
+        <RubricHistoryPanel selectedKey={selectedKey} busy={exportBusy} onExport={() => void exportRubricExcel(true)} />
 
         {selectedKey === "JUNE_2026" ? (
           <RubricWorkbook

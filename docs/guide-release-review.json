@@ -1,12 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-11T08:15:00Z",
-  "reason": "Review SCH workbook index, deferred selected-sheet validation and original schedule import/export semantics; include source review of existing tag navigation warning, latest-only appeal timeline and non-blocking maintenance badge. Browser and production verification pending. Follow-up: preserve explicit permission guard for existing workspace permission regression. SKY CC: reviewed same monthly Coaching workspace with explicit existing view grant, PDF permission and unchanged write restrictions. Added scope regression tests; runtime verification pending. Reconcile concurrent Weekly Operations source edits (custom period, Songpon-only cell mapping, missing-data display) after source review; no changes to those modules in this PR.",
+  "reviewedAt": "2026-12-11T09:15:00.000Z",
+  "reason": "Source review: add read-only reconstructed Rubric Change Log for six versions, selected-version workbook sheet and all-version history export. Existing scoring, access and date selection unchanged. Manual steps updated; browser verification pending.",
   "contentChanged": true,
   "reviewedChapters": [
-    "exports",
-    "evaluation",
-    "coaching"
+    "rubrics"
   ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
@@ -612,7 +610,7 @@
     "src/ProcessSlidePickerPortal.tsx": "dbe61bddab8995dd9dc2f5ed5d75edbd28354f6635787058e1419a08fd384ccb",
     "src/ProfileMakeoverQuest.tsx": "c3138d300e0aec68945b33b134f4fd5efce04b32f98fa396beaa604aa1aaa71f",
     "src/QALottery.tsx": "cb949e36de97f4e4fe982840d386429b7b23d324fd1773da6e49acc67fb46864",
-    "src/QARubricMockup.tsx": "ceab6f8b16ff006250ef6ff737d068bd9cf48cefdbb215e9d45806590664c7a0",
+    "src/QARubricMockup.tsx": "d02ab53f4d3580d154cee4e3a389c72f5ccad60794934c8c769d856e1ea0ef67",
     "src/QASparks.tsx": "3111f580b185f68054d5aadfe30685a7811c500e650e4fcd31b1aaca6706c857",
     "src/QaAccessCaseHistoryPopup.tsx": "da29c8b43c9aa32c23cde37fa447f41764477b6659cb2a6bc9384aff71dcf5a7",
     "src/QaAccessCheckOverview.tsx": "348de0058ce1552e358582cf6486812a4c2a6a1801e26361c25ad126b74765ba",
@@ -773,7 +771,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "7724026f902315fb739af91efa522ab4030b32fb05738e19e1495327068a959b",
+    "src/knowledge/manual.json": "dacbd40dc21c565bb06c5b215c4ba2ac1ba278741b35d929007438fbad8e70e4",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",
