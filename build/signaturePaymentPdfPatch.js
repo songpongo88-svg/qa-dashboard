@@ -5,7 +5,7 @@ const replacement = String.raw`function generatePaymentPdfFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const sortedDocs = [...requireCurrentMonthIncentiveDocuments(monthKey, readyDocs)]
+  const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const sourceDocs = allMonthDocs.length ? allMonthDocs : sortedDocs;
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, sourceDocs, sortedDocs);
@@ -339,7 +339,7 @@ const replacement = String.raw`function generatePaymentPdfFile(
 
   section("3. TEAM TOPIC PERFORMANCE");
   const topicMap = new Map<string, { code: string; title: string; max: number; total: number; count: number }>();
-  sourceDocs.forEach((doc) => {
+  currentMonthIncentiveDocuments(monthKey, sourceDocs).forEach((doc) => {
     doc.cases.forEach((item) => {
       item.topics?.forEach((topic) => {
         if (!topic.code || topic.code === SIGNATURE_TOPIC_MISSING) return;
