@@ -19,6 +19,7 @@ import { appealWorkflowStatus, isAppealAwaitingReview } from "./appealWorkflow";
 import { fetchStoredEvaluations, excludeTestEvaluations, type StoredEvaluation } from "./evaluationStore";
 import { getIncentiveByGrade, scoreToGrade } from "./lib/scoreIncentivePolicy";
 import { canonicalAgentIdentityKey, canonicalizeAgentName } from "./lib/agentIdentity";
+import { resolveCaseAgentProfile, resolveCaseAgentTeam } from "./lib/caseAgentTeam";
 import { resolveMonthlySignatureDocument } from "./lib/monthlyPdfExport";
 import { fetchStoredCoachingRecords, type StoredCoachingRecord } from "./coachingStore";
 import { monthlyCoachingPaymentStatus } from "./monthlyCoachingPayment";
@@ -107,6 +108,7 @@ type SignatureDocument = {
   monthLabel: string;
   agentName: string;
   agentId?: string;
+  agentRole?: string;
   seniorName: string;
   supervisorName: string;
   qaName: string;
@@ -693,10 +695,8 @@ function canonicalAgentName(value: unknown) {
   return name;
 }
 
-function findAccountForAgent(accounts: UserAccountSnapshot[], agentName: string) {
-  return accounts.find((account) =>
-    [account.agentName, account.displayName, account.username].some((identity) => isSamePerson(identity, agentName))
-  );
+function findAccountForAgent(accounts: UserAccountSnapshot[], agentName: string, targetUsername?: string) {
+  return resolveCaseAgentProfile({ targetUsername, agent: agentName }, accounts);
 }
 
 function isSuspendedAccount(account?: UserAccountSnapshot | null) {
@@ -1290,6 +1290,18 @@ function buildDocumentsFromStoredEvaluations(
 
 // signature-canonical-report-source: use the Dashboard's complete case snapshot.
 export async function loadCanonicalSignatureDocuments(accounts: UserAccountSnapshot[] = []) {
+  // Bulk PDF generation can call this loader without App's effective User directory.
+  // Read the same persistent User source as User Management; never infer an account
+  // from a first-name substring or from historical case team labels.
+  let directory = accounts;
+  if (!directory.length && typeof window !== "undefined") {
+    try {
+      const { fetchStoredUserProfiles } = await import("./userRoleStore");
+      directory = await fetchStoredUserProfiles();
+    } catch (error) {
+      console.warn("Signature User directory unavailable; current assignments cannot be verified", error);
+    }
+  }
   const { cases: sourceCases } = await loadCanonicalReportData();
   const documents = new Map<string, SignatureDocument>();
   excludeTestEvaluations(sourceCases).forEach(item => {
@@ -1300,14 +1312,19 @@ export async function loadCanonicalSignatureDocuments(accounts: UserAccountSnaps
     const identityKey = `${monthKey}::${canonicalAgentIdentityKey(agentName)}`;
     let document = documents.get(identityKey);
     if (!document) {
-      const account = findAccountForAgent(accounts, agentName);
+      const account = findAccountForAgent(directory, agentName, item.targetUsername);
+      const assignment = account ? resolveCaseAgentTeam({ targetUsername: account.username }, directory) : null;
+      const currentAssignment = monthKey >= "2026-11";
+      const senior = currentAssignment
+        ? safeName(assignment?.teamLead, "-")
+        : resolveSeniorNameForAgent(account, item.seniorName || "");
       document = {
         id, monthKey, monthLabel: getMonthLabel(monthKey), agentName,
-        ...(account ? { agentId: account.username } : {}),
-        seniorName: assignedMonthlySenior(monthKey, agentName, resolveSeniorNameForAgent(account, item.seniorName || "")),
+        ...(account ? { agentId: account.username, agentRole: account.role } : {}),
+        seniorName: assignedMonthlySenior(monthKey, agentName, senior),
         supervisorName: resolveSupervisorName(item.supervisorName || ""),
         qaName: safeName(item.evaluatorName, getQaSignerNameByMonth(monthKey)),
-        teamName: safeName(account?.teamName || item.teamName, "-"),
+        teamName: currentAssignment ? safeName(assignment?.teamName, "-") : safeName(account?.teamName || item.teamName, "-"),
         cases: [], caseCount: 0, averageScore: 0, grade: "F",
         eligibleByScore: false, documentHash: "",
       };
@@ -1390,7 +1407,7 @@ function getQaSignerNameByMonth(monthKey: string, fallback = "Quality Assurance"
 function getRoleSigner(doc: SignatureDocument, role: SignRole) {
   if (role === "QA") return getQaSignerNameByMonth(doc.monthKey, doc.qaName);
   if (role === "Supervisor") return resolveSupervisorName(doc.supervisorName);
-  if (role === "Senior") return assignedMonthlySenior(doc.monthKey, doc.agentName, resolveFallbackSignerName(doc.seniorName, DEFAULT_SUPERVISOR_SIGNER));
+  if (role === "Senior") return assignedMonthlySenior(doc.monthKey, doc.agentName, doc.monthKey >= "2026-11" ? safeName(doc.seniorName, "-") : resolveFallbackSignerName(doc.seniorName, DEFAULT_SUPERVISOR_SIGNER));
   return doc.agentName;
 }
 
@@ -2848,7 +2865,19 @@ export default function SignatureCenterMockup({
       try {
         setLoading(true);
         setLoadMessage("");
-        const nextDocs = await loadCanonicalSignatureDocuments(accounts);
+        let currentAccounts = accounts;
+        try {
+          const { fetchStoredUserProfiles } = await import("./userRoleStore");
+          const fresh = await fetchStoredUserProfiles({ requireFresh: true });
+          if (fresh.length) {
+            const byUsername = new Map(accounts.map(account => [account.username.trim().toLowerCase(), account]));
+            for (const profile of fresh) byUsername.set(profile.username.trim().toLowerCase(), profile);
+            currentAccounts = Array.from(byUsername.values());
+          }
+        } catch (error) {
+          console.warn("Signature User refresh unavailable; retaining effective User directory", error);
+        }
+        const nextDocs = await loadCanonicalSignatureDocuments(currentAccounts);
         if (!alive) return;
         setDocuments(nextDocs);
         setSelectedDocumentId((current) =>
@@ -3296,7 +3325,7 @@ export default function SignatureCenterMockup({
   const selectedEvaluationHold = selectedDocumentSource ? evaluationScopeHold(evaluationActivity, [selectedDocumentSource.agentName], [selectedDocumentSource.monthKey]) : null;
   const selectedDocument = selectedDocumentSource && !selectedEvaluationHold ? sortSignatureDocumentCases(selectedDocumentSource) : null;
   const selectedEntries = selectedDocument ? effectiveEntriesForDoc(selectedDocument, signatures) : [];
-  const selectedAgentAccount = selectedDocument ? findAccountForAgent(accounts, selectedDocument.agentName) : undefined;
+  const selectedAgentAccount = selectedDocument ? findAccountForAgent(accounts, selectedDocument.agentName, selectedDocument.agentId) : undefined;
   const selectedAgentUsesAutoWaiver = isResignedAccountForAutoWaiver(selectedAgentAccount);
   const selectedDocumentRef = selectedDocument ? getMonthlyDocumentRef(selectedDocument, documents) : "";
   const mySignedRoles = selectedDocument
@@ -5903,7 +5932,7 @@ export default function SignatureCenterMockup({
                                 <div className="min-w-0">
                                   <div className="truncate text-sm font-semibold text-slate-950">{doc.agentName}</div>
                                   <div className="mt-0.5 truncate text-xs font-normal text-slate-500">
-                                    {doc.teamName || "-"} • {doc.caseCount} เคส • {evaluationScopeHold(evaluationActivity, [doc.agentName], [doc.monthKey])?.label || doc.averageScore.toFixed(2)}
+                                    {[doc.agentRole, doc.teamName].filter(value => value && value !== "-").join(" • ") || "-"} • {doc.caseCount} เคส • {evaluationScopeHold(evaluationActivity, [doc.agentName], [doc.monthKey])?.label || doc.averageScore.toFixed(2)}
                                   </div>
                                 </div>
                                 <div className="min-w-0 overflow-hidden">
