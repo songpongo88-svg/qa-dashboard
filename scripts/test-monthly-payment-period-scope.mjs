@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { currentMonthIncentiveDocuments, requireCurrentMonthIncentiveDocuments } from "../src/lib/monthlyIncentiveExportScope.mjs";
+import { currentMonthIncentiveDocuments, requireCurrentMonthIncentiveDocuments, paymentCycleIncentiveDocuments, requirePaymentCycleIncentiveDocuments } from "../src/lib/monthlyIncentiveExportScope.mjs";
 import { shiftPaymentMonth } from "../src/lib/paymentCarryOverCycle.mjs";
 const october=[["Chachiya",700],["Chatkonnaphat",1000],["Jureeporn",1000],
  ["Krivut",1000],["Natcha",1000],["Sompartana",1000],["Sunijtra",1000],
@@ -20,11 +20,18 @@ assert.equal(shiftPaymentMonth("2026-10",-1),"2026-09");
 assert.equal(shiftPaymentMonth("2026-11",-1),"2026-10");
 const src=await readFile(new URL("../src/SignatureCenterMockup.tsx",import.meta.url),"utf8");
 const rendered=await readFile(new URL("../build/signaturePaymentPdfPatch.js",import.meta.url),"utf8");
-assert.ok(src.includes("return currentMonthIncentiveDocuments(selectedMonth, selectedMonthExportDocs)"));
-assert.ok(!src.includes("return [...selectedMonthExportDocs, ...selectedMonthCarryOverDocs]"));
+const late=["Darunee Teparsa","Wachiraporn Chailittichai"].map(agentName=>({id:"2026-10::"+agentName,agentName,monthKey:"2026-10",carryOverFrom:"2026-10",paymentCycle:"2026-11"}));
+assert.equal(paymentCycleIncentiveDocuments("2026-11",late).length,2);
+assert.equal(paymentCycleIncentiveDocuments("2026-10",mixed).length,9);
+assert.equal(paymentCycleIncentiveDocuments("2026-11",[...late,...late,...may]).length,2);
+assert.throws(()=>requirePaymentCycleIncentiveDocuments("2026-11",[...late,...may]),/invalid or duplicate/);
+assert.throws(()=>requirePaymentCycleIncentiveDocuments("2026-11",[...late,...late]),/invalid or duplicate/);
+assert.ok(src.includes("paymentCycleIncentiveDocuments(selectedMonth, [...selectedMonthExportDocs, ...selectedMonthCarryOverDocs])"));
+assert.ok(src.includes("lateSignaturePaymentCycle(doc, entries, records) === selectedMonth"));
+assert.ok(src.includes("sourceBatch?.confirmedSentAt"));
 assert.ok(src.includes("doc.monthKey === shiftPaymentMonth(selectedMonth, -1)"));
-assert.ok(src.includes("requireCurrentMonthIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs)"));
+assert.ok(src.includes("requirePaymentCycleIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs)"));
 assert.ok(src.includes("const monthDocs = currentMonthIncentiveDocuments(monthKey, allMonthDocs)"));
-assert.ok(src.includes("const sortedDocs = [...requireCurrentMonthIncentiveDocuments(monthKey, readyDocs)]"));
-assert.ok(rendered.includes("const sortedDocs = [...requireCurrentMonthIncentiveDocuments(monthKey, readyDocs)]"));
-console.log("PASS monthly incentive scope: October only, 9 rows/7900 THB, no May bleed, correct Team Cases/average and separate prior-month carry-over");
+assert.ok(src.includes("const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]"));
+assert.ok(rendered.includes("const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]"));
+console.log("PASS monthly incentive scope: October only, 9 rows/7900 THB, no May bleed, correct Team Cases/average and verified prior-month carry-over in payment cycle");
