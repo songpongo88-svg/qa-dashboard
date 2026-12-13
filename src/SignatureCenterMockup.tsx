@@ -26,7 +26,8 @@ import { monthlyCoachingPaymentStatus } from "./monthlyCoachingPayment";
 import { assignedMonthlySenior, isAssignedSeniorSignature, isDaruneeOctober } from "./lib/monthlySeniorAssignment.mjs";
 import { canvasContainsSignatureInk, signatureImageContainsInk } from "./lib/signatureInk.mjs";
 import { carryOverCycle, shiftPaymentMonth } from "./lib/paymentCarryOverCycle.mjs";
-import { currentMonthIncentiveDocuments, requireCurrentMonthIncentiveDocuments } from "./lib/monthlyIncentiveExportScope.mjs";
+import { currentMonthIncentiveDocuments, paymentCycleIncentiveDocuments, requirePaymentCycleIncentiveDocuments } from "./lib/monthlyIncentiveExportScope.mjs";
+import { fetchMonthlyPaymentBatch } from "./monthlyPaymentBatchStore";
 import { monthlyResultKey, monthlyResultScope } from "./monthlyResultLockStore";
 import { COACHING_WORKFLOW_START } from "./monthlyCoachingModel";
 import {
@@ -1977,7 +1978,7 @@ function generatePaymentExcelFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const sortedDocs = [...requireCurrentMonthIncentiveDocuments(monthKey, readyDocs)]
+  const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
   const exportRuleText = monthKey >= COACHING_WORKFLOW_START
@@ -2117,6 +2118,16 @@ function generatePaymentExcelFile(
     { s: { r: summaryStartRow - 1, c: 0 }, e: { r: summaryStartRow - 1, c: 14 } },
   ];
   XLSX.utils.book_append_sheet(workbook, sheet, "Monthly_Team_Summary");
+  const paymentCycleRows = sortedDocs.map(doc => ({
+    Agent: doc.agentName,
+    "Performance Month": doc.monthKey,
+    "Payment Cycle": monthKey,
+    "Carry Over From": doc.carryOverFrom || "",
+    "Document Ref.": getMonthlyDocumentRef(doc, allMonthDocs),
+    "Cash Incentive (THB)": getDocumentIncentive(doc).cash,
+    "RBH Promo (THB)": getDocumentIncentive(doc).promo,
+  }));
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(paymentCycleRows), "Payment_Cycle_Detail");
   XLSX.writeFile(workbook, makePaymentFileName(monthKey,suffix));
 }
 
@@ -2133,7 +2144,7 @@ function generatePaymentPdfFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const sortedDocs = [...requireCurrentMonthIncentiveDocuments(monthKey, readyDocs)]
+  const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
   const exportRuleText = monthKey >= COACHING_WORKFLOW_START
@@ -3209,12 +3220,12 @@ export default function SignatureCenterMockup({
       }));
   }, [appealStatusVerified, coachingStatusVerified, coachingRecords, currentUser, documents, pendingAppealCaseMap, selectedMonth, signatures]);
 
-  // Performance-month payment documents must NEVER include prior months.
-  // Next-cycle late signatures are kept in selectedMonthCarryOverDocs only.
+  // The existing buttons export the payment cycle, not just the performance
+  // month. Only verified preceding-month carry-over can enter this cycle.
   const selectedMonthPaymentExportDocs = useMemo(() => {
     if (selectedMonth === "all") return [];
-    return currentMonthIncentiveDocuments(selectedMonth, selectedMonthExportDocs);
-  }, [selectedMonth, selectedMonthExportDocs]);
+    return paymentCycleIncentiveDocuments(selectedMonth, [...selectedMonthExportDocs, ...selectedMonthCarryOverDocs]);
+  }, [selectedMonth, selectedMonthExportDocs, selectedMonthCarryOverDocs]);
 
   const selectedMonthLateSignedDocs = useMemo(() => {
     if (selectedMonth === "all" || !appealStatusVerified || (!coachingStatusVerified && selectedMonth >= COACHING_WORKFLOW_START)) return [];
@@ -3312,8 +3323,7 @@ export default function SignatureCenterMockup({
 
   const selectedMonthTotalDocs = selectedMonthAllDocs.length;
 
-  // Report Center shows only on-time-signed documents for the selected
-  // performance month. Late-signature carry-over stays in its own workflow.
+  // Keep the current performance-month count separate from carry-over.
   const selectedMonthReportOnTimeDocs = selectedMonthPaymentExportDocs.filter(doc =>
     doc.monthKey === selectedMonth && !doc.carryOverFrom);
   const canGenerateMonthlyPayment = canExportMonthlyPayment(currentUser) && selectedMonth !== "all" &&
@@ -5102,10 +5112,26 @@ export default function SignatureCenterMockup({
         throw new Error("Coaching / QA Review Verification Failed. Refresh before exporting payment.");
       }
     }
-    const candidates = requireCurrentMonthIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs);
-    const eligible = candidates.filter(doc =>
-      isPaymentReadyDocument(doc, effectiveEntriesForDoc(doc, signatures), pendingAppealCaseMap, records));
-    const scopedEligible = eligible.filter(doc => canExportMonthlyPaymentDocument(currentUser, doc));
+    const candidates = requirePaymentCycleIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs);
+    const eligible = candidates.filter(doc => {
+      const entries = effectiveEntriesForDoc(doc, signatures);
+      return doc.carryOverFrom
+        ? isLateSignedDocument(doc, entries, pendingAppealCaseMap, records) &&
+          lateSignaturePaymentCycle(doc, entries, records) === selectedMonth
+        : isPaymentReadyDocument(doc, entries, pendingAppealCaseMap, records);
+    });
+    // Exporting is not proof of payment. Only a confirmed-sent ledger
+    // excludes an already paid prior-month recipient.
+    const sourceMonths = [...new Set(eligible.filter(doc => doc.carryOverFrom).map(doc => doc.monthKey))];
+    const confirmedPaid = new Set<string>();
+    for (const sourceMonth of sourceMonths) {
+      const sourceBatch = await fetchMonthlyPaymentBatch(sourceMonth);
+      if (sourceBatch?.confirmedSentAt) {
+        for (const id of sourceBatch.documentIds) confirmedPaid.add(id);
+      }
+    }
+    const scopedEligible = eligible.filter(doc => canExportMonthlyPaymentDocument(currentUser, doc) &&
+      (!doc.carryOverFrom || !confirmedPaid.has(doc.id)));
     const verifiedEligible: SignatureDocument[] = [];
     for (const doc of scopedEligible) {
       const entries = effectiveEntriesForDoc(doc, signatures);
@@ -5215,7 +5241,7 @@ export default function SignatureCenterMockup({
           </label>
         </div>
         <div className="mt-4 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">
-          {selectedMonth === "all" ? "กรุณาเลือกเดือน" : `เดือน ${getMonthLabel(selectedMonth)} · พร้อมออกไฟล์เฉพาะเอกสารประเมินเดือนนี้ ${selectedMonthReportOnTimeDocs.length} คน · รายการยกยอดจากเดือนก่อน ${selectedMonthCarryOverDocs.length} คน (ไม่รวมในไฟล์นี้)`}
+          {selectedMonth === "all" ? "กรุณาเลือกเดือน" : `เดือน ${getMonthLabel(selectedMonth)} · พร้อมออกไฟล์เอกสารประเมินเดือนนี้ ${selectedMonthReportOnTimeDocs.length} คน · ยกยอดจากเดือนก่อน ${selectedMonthCarryOverDocs.length} คน · รวม ${selectedMonthPaymentExportDocs.length} รายการ`}
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" onClick={generatePaymentPdf} disabled={!canGenerateMonthlyPayment} className="rounded-xl bg-violet-700 px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-300">Monthly Payment PDF</button>
@@ -5717,7 +5743,7 @@ export default function SignatureCenterMockup({
               <div className="mt-1 text-sm font-semibold text-slate-500">
                 {selectedMonth === "all"
                   ? "เลือกเดือนเพื่อสร้างเอกสารส่งจ่าย"
-                  : `${getMonthLabel(selectedMonth)} • พร้อมส่งออกเฉพาะเดือนนี้ ${selectedMonthPaymentExportDocs.length} คน · ยกยอดจากเดือนก่อน ${selectedMonthCarryOverDocs.length} คน (แยกจากไฟล์นี้)`}
+                  : `${getMonthLabel(selectedMonth)} • เดือนนี้ ${selectedMonthReportOnTimeDocs.length} คน · ยกยอดจากเดือนก่อน ${selectedMonthCarryOverDocs.length} คน · รวม ${selectedMonthPaymentExportDocs.length} รายการ`}
               </div>
             </div>
             <div className="flex flex-wrap gap-2" data-signature-payment-export-restored="true">
