@@ -42,12 +42,12 @@ assert.ok(src.includes("canvasContainsSignatureInk(canvas)"),"drawing must have 
 assert.ok(src.includes("!await signatureImageContainsInk(signatureDataUrl"),"saved PNG cannot be blank");
 assert.ok(src.includes("const selectedMonthCarryOverDocs = useMemo("),"late signatures remain visible in a separate next-cycle review queue");
 assert.ok(src.includes("lateSignaturePaymentCycle(doc, entries, coachingRecords) === selectedMonth"),"separate review queue checks next-cycle eligibility");
-assert.ok(src.includes("return currentMonthIncentiveDocuments(selectedMonth, selectedMonthExportDocs)"),"late signatures never merge into ordinary monthly authorization");
-assert.ok(!src.includes("sourceBatch?.confirmedSentAt && priorIds.includes(doc.id)"),"ordinary monthly export must not process prior-month carry-over recipients");
+assert.ok(src.includes("paymentCycleIncentiveDocuments(selectedMonth, [...selectedMonthExportDocs, ...selectedMonthCarryOverDocs])"),"verified late signatures enter the selected payment cycle");
+assert.ok(src.includes("sourceBatch?.confirmedSentAt") && src.includes("!confirmedPaid.has(doc.id)"),"confirmed prior payment blocks duplicate carry-over");
 assert.ok(src.includes("previousSignerEvidence"),"prior signer metadata survives QA reset");
 assert.ok(pdf.includes("verifiedSignatureImage"),"PDF does not claim all signed based on timestamps alone");
 assert.ok(pdf.includes("isAssignedSeniorSignature(selectedDocument, signed)"),"Senior image is not attributed to a different person");
 assert.ok(signatures.includes("previousSignerEvidence"),"Firestore preserves signer audit evidence");
 assert.ok(batch.includes("fetchMonthlyPaymentBatch"),"payment history remains available for a separately authorized carry-over workflow");
 assert.ok(patch.includes("doc.carryOverFrom ?"),"PDF labels carry-over rows");
-console.log("PASS Darunee October Senior / blank signature / true-time re-sign / separate November carry-over review without mixed-month authorization");
+console.log("PASS Darunee October Senior / blank signature / true-time re-sign / November carry-over within verified payment cycle");
