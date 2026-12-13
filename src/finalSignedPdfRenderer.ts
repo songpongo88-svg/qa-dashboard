@@ -41,6 +41,7 @@ export type FinalSignedDocumentData = {
   monthLabel: string;
   agentName: string;
   teamName?: string;
+  seniorName?: string;
   caseCount: number;
   averageScore: number;
   grade: string;
@@ -507,6 +508,12 @@ export async function renderFinalSignedPdf({
     // to newly assigned Senior Suphitcha on Darunee's October report.
     if (role === "Senior" && isDaruneeOctober(selectedDocument.monthKey, selectedDocument.agentName) &&
       !isAssignedSeniorSignature(selectedDocument, signed)) return;
+    // Current documents use the User directory assignment. Keep old ink in
+    // storage, but never print it under a different person's name.
+    if (role === "Senior" && selectedDocument.monthKey >= "2026-11" && selectedDocument.seniorName !== undefined) {
+      const expected = canonicalAgentIdentityKey(selectedDocument.seniorName);
+      if (!expected || canonicalAgentIdentityKey(signed.signedBy) !== expected) return;
+    }
     verifiedSignatureImage.set(role, signed.signatureDataUrl || "");
   }));
   const signedRoles = SIGNATURE_FLOW.filter(role =>
@@ -641,6 +648,9 @@ export async function renderFinalSignedPdf({
 
   const signerName = (role: FinalSignedRole) => {
     const signed = getSignedEntry(entries, role);
+    if (role === "Senior" && selectedDocument.monthKey >= "2026-11" && selectedDocument.seniorName !== undefined) {
+      return normalizeText(selectedDocument.seniorName) || "-";
+    }
     return roleSignerNames[role] || signed?.signerName || signed?.signedBy || "-";
   };
   const signerDate = (role: FinalSignedRole) => {
