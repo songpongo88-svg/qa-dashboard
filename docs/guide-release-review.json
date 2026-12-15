@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T04:55:50.012Z",
-  "reason": "แก้ความเข้ากันได้ของสคริปต์ Appeal PDF และ bounded loading โดยคงการอ่านข้อมูลสำรองและสิทธิ์เดิม",
+  "reviewedAt": "2026-12-15T05:02:17.071Z",
+  "reason": "จัดตำแหน่ง Recovery prop ให้เข้ากันได้กับ Appeal prebuild v33–v38 และ v52 โดยคงพฤติกรรมเดิม",
   "contentChanged": false,
   "reviewedChapters": [],
   "termsVersions": {
@@ -577,7 +577,7 @@
     "src/appealEvidenceNaming.ts": "f1df5fd693446869bbc55978119c61c946d6d63847973b9cc86d8a195d861177",
     "src/AppealInformationCard.tsx": "1a73400a6f4a30b2a2c06a9d0f040bb6a0dd6d69b3b839e3acad32d5824d27a6",
     "src/AppealIssueTags.tsx": "62fa947120cc314ebf3b8153a2fada6ad07aac32fc74a7ebb7fdc432e8a8c4a5",
-    "src/AppealMockup.tsx": "828faeafc35ec9f14293c5efbcfb8b8707869bb23d22895c8a9b3cefefc3ef58",
+    "src/AppealMockup.tsx": "d520b4e4a71d62eaa478b24a6c3a8d52bd7fb8dd1303f185c3bb2454c0557187",
     "src/AppealOverrideMockup.tsx": "e7cd300596eb1818bbf4a25a336ec2eb157d3edea1418ed57a4211f427c30ad9",
     "src/AppealRequestsMockup.tsx": "c4a7f0b1d609c04c132250b87593c85257e95957a209c058200e8728116446a7",
     "src/appealReview.ts": "75f7add042ee34d0da4b9e8adef5d15f039ab1fe316dca2d80d1e6adebc5e147",
