@@ -8193,16 +8193,16 @@ export default function DashboardMockup({
       <div className="flex flex-wrap items-center gap-2">
         {quotaReadWaitMs > 0 ? (
           <span data-firestore-read-pause="true" className="rounded-lg bg-amber-50 px-2 py-1 text-amber-800">
-            พักการอ่านข้อมูลเพื่อประหยัดโควต้า · ลองใหม่ได้ในอีกประมาณ {Math.max(1,Math.ceil(quotaReadWaitMs/60_000))} นาที
+            จำกัดการโหลดข้อมูลจำนวนมากชั่วคราว · ตรวจสอบการเชื่อมต่อได้โดยไม่ต้องรอหมดเวลา
           </span>
         ) : null}
         {(!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? (
           <button type="button" onClick={() => { setReadDiagnosticsOpen(value => !value); setReadDiagnostics(getFirestoreReadDiagnostics()); }}
             className="rounded-lg border border-slate-200 px-3 py-1.5 font-bold text-slate-700">ตรวจ Reads</button>
         ) : null}
-        <button type="button" disabled={isLoading || isRefreshing || (recoveryOnly && quotaReadWaitMs > 0)}
+        <button type="button" disabled={isLoading || isRefreshing}
           title={quotaReadWaitMs > 0 ? "ตรวจการฟื้นตัวของ Firestore (จำกัดครั้ง ไม่โหลดข้อมูลซ้ำ)" : "ตรวจข้อมูลล่าสุดจากระบบ"}
-          onClick={() => { if (firestoreReadWaitMs() > 0) { window.dispatchEvent(new Event("qa-dashboard:quota-recovery-check")); return; } loadRetriesRef.current.count = 0; if (onRefreshData) onRefreshData(); else setLoadRetryNonce((value) => value + 1); }}
+          onClick={() => { if (firestoreReadWaitMs() > 0) { window.dispatchEvent(new Event("qa-dashboard:quota-recovery-check")); return; } if (recoveryOnly) window.dispatchEvent(new Event("qa-dashboard:quota-recovery-check")); loadRetriesRef.current.count = 0; if (onRefreshData) onRefreshData(); else setLoadRetryNonce((value) => value + 1); }}
           className="rounded-lg border border-sky-200 px-3 py-1.5 font-bold text-sky-700 disabled:opacity-50">อัปเดตข้อมูล</button>
       </div>
       {readDiagnosticsOpen && (!currentUser?.personalRecovery && isQualityAssuranceRole(currentUser?.role)) ? (
