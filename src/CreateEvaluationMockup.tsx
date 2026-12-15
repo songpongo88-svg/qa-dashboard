@@ -1768,6 +1768,8 @@ export default function CreateEvaluationMockup({
 
   function resetEvaluationForm() {
     clearEvaluateTabMemory();
+    // Every fresh evaluation starts at Topic 1, including after a successful local Draft save.
+    setExpandedGroups(Object.fromEntries(RUBRIC_GROUP_LABELS.map((group, index) => [group.key, index === 0])));
     callRecordingUploads.current.clear();
     setAgentName("");
     setAuditDate(todayInputValue());
