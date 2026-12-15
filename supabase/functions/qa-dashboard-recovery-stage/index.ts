@@ -40,8 +40,10 @@ async function verifiedScope(actor:any, batch:any) {
   const profile=await one(batch.generation,"profiles",username);
   const role=roleKey(actor.role);
   if(!profile||normalize(profile.status)!=="active"||normalize(profile.username)!==username||roleKey(profile.role)!==role)bad(403);
-  const rolePermission=await one(batch.generation,"role_permissions",role);
-  const all=["senior","supervisor","quality assurance","sky cc","department head"].includes(role)&&rolePermission?.permissions?.viewAllAgents===true&&rolePermission?.permissions?.viewAgentsInOverview!==false;
+  // The normal Dashboard uses roleHasAllAgentScope for these two selectors,
+  // not the unrelated viewAgentsInOverview toggle. Preserve only the known
+  // production role scopes after independent identity and profile verification.
+  const all=["senior","supervisor","quality assurance","sky cc","department head","virtual rider"].includes(role);
   return {username,scope:all?"all":"own",agentName:String(profile.agentName||profile.displayName||""),displayName:String(profile.displayName||actor.displayName||username),uniqueAgentAliases:Array.isArray(profile.uniqueAgentAliases)?profile.uniqueAgentAliases.filter((v:unknown)=>typeof v==="string"&&v.length<=200).slice(0,5):[]};
 }
 Deno.serve(async (req:Request)=>{
