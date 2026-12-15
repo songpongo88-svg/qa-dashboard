@@ -191,7 +191,7 @@ assert.doesNotMatch(mainUi,/QaOwnerRecoveryWorkspace/);
 assert.match(recoveryUi,/result\.actor\?\.username !== "songpon"/);
 assert.match(recoveryUi,/result\.recovery !== true/);
 assert.match(recoveryUi,/draftOnly:true/);
-assert.match(recoveryUi,/recoveryOnly=\{offlineQa\}/);
+assert.match(recoveryUi,/recoveryOnly=\{offlineQa \|\| individualPermissionQuota\}/);
 assert.match(recoveryUi,/if \(sessionValidationPending \|\| offlineQa\) return/);
 assert.match(recoveryUi,/qa-global-sidebar-v39/);
 assert.match(recoveryUi,/data-login-flow-v4/);
@@ -391,3 +391,11 @@ assert.deepEqual(await exerciseExpiry(),["login:songpon","verify:songpon"]);
 assert.deepEqual(await exerciseExpiry({success:false,username:"agent.demo"}),["login:agent.demo","verify:agent.demo","error:กรุณายืนยันด้วยรหัสผ่าน QA เดิม"]);
 assert.deepEqual(await exerciseExpiry({manual:true}),["login:songpon","verify:songpon"]);
 console.log("PASS executed expiry flow: valid lease untouched, expired cookie verified once, unsuccessful retry uses normal login, stale retry cancelled");
+
+// Read-only Dashboard projection must preserve known locks and never replace the live state for normal views.
+assert.match(recoveryDashboard,/const readOnlyRecovery = recoveryOnly \|\| readOnlyRecoveryState/);
+assert.match(recoveryDashboard,/\{ \.\.\.liveEvaluationActivity, ready: true, error: false \}/);
+assert.match(recoveryDashboard,/const displayActivity = props\.readOnly \? \{ \.\.\.activity, ready: true, error: false \} : activity/);
+assert.match(recoveryDashboard,/if \(!currentUser\?\.draftOnly && sourceCases\.length\)/);
+assert.match(recoveryUi,/if \(individual\.quota && actor && [^\n]+\) \{\s*beginQuotaReauthentication\(actor\.username\)/);
+console.log("PASS verified Role quota Dashboard keeps mounted cache and existing scope; unknown activity does not hide read-only scores");
