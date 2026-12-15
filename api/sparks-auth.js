@@ -4,6 +4,7 @@ import {
 } from "../server/sparksSupabaseAuth.js";
 import { getSparksAccessState, invalidateSparksAccessState } from "../server/sparksAccessControl.js";
 import { qaFirestoreQuotaActive } from "../server/quickAccessHandler.js";
+import { getQaRecoveryGrant, readQaRecoveryPage } from "../server/qaRecoveryStage.js";
 
 // Maintenance compensation owner RPC accepts only an outage interval; never an
 // arbitrary number of Sparks, usernames or a free-form award request.
@@ -98,7 +99,18 @@ export default async function handler(req, res) {
           if (actor.status !== "Active" || !actor.username || actor.username === "songpon")
             throw Object.assign(new Error("Active personal recovery account required"),{status:403});
           if (!await qaFirestoreQuotaActive()) return {ok:true,recovery:false,actor};
-          return {ok:true,recovery:true,actor,verifiedAt:Date.now()};
+          const centralRecovery=await getQaRecoveryGrant(actor);
+          return {ok:true,recovery:true,actor,centralRecovery,verifiedAt:Date.now()};
+        });
+        return res.status(200).json(result);
+      }
+      if (action === "qa-recovery-page") {
+        const generation=String(req.query?.generation||""),kind=String(req.query?.kind||""),offset=Number(req.query?.offset||0);
+        if(!/^[a-f0-9-]{36}$/i.test(generation)||!["evaluations","appeals","activity"].includes(kind)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return res.status(400).json({error:"Invalid recovery page"});
+        const result=await withSparksRequest(req,res,async()=>{
+          const actor=await getSparksRequestActor();
+          if(actor.status!=="Active"||!actor.username)throw Object.assign(new Error("Active QA account required"),{status:403});
+          return readQaRecoveryPage(actor,generation,kind,offset);
         });
         return res.status(200).json(result);
       }
