@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { runSparksProfileReconciliation } from "../../server/sparksProfileReconcile.js";
 
-// Shared scheduled endpoint: Sparks profiles at 18:15 and QA recovery at 15:15 Bangkok.
+// Shared scheduled endpoint: Sparks profiles at 18:15 and QA migration at 15:15 Bangkok.
 // The default Sparks task never reads QA scores. Disabled by default until
 // the owner enables SPARKS_PROFILE_SYNC_ENABLED after verification.
 export const config={maxDuration:300};
@@ -13,6 +13,20 @@ export default async function handler(req,res) {
   if(secret.length<20||presented.length!==expected.length||!timingSafeEqual(presented,expected))
     return res.status(401).json({error:"unauthorized"});
   const task=req.query?.task;
+  if(task==="qa-migration"){
+    try {
+      const {runPostgresMigration}=await import("../../server/qaPostgresMigration.js");
+      const result=await runPostgresMigration();
+      console.info("qa_pg_migration_step",JSON.stringify(result));
+      return res.status(200).json(result);
+    }catch(error){
+      const code=String(error?.code||"QA_MIGRATION_UNAVAILABLE");
+      console.warn("qa_pg_migration_failed",/^QA_MIGRATION_[A-Z0-9_]+$/.test(code)?code:"QA_MIGRATION_UNAVAILABLE");
+      return res.status(503).json({error:"migration-unavailable"});
+    }
+  }
+  // Legacy complete-snapshot capture is retained for explicit reconciliation,
+  // but no longer consumes a full scan on the scheduled migration job.
   if(task==="qa-recovery"){
     try {
       const {captureQaRecovery}=await import("../../server/qaRecoveryStage.js");
