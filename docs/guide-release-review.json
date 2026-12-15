@@ -1,12 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T04:10:00.000Z",
-  "reason": "ตรวจการสำรองข้อมูล QA กลางแบบแยกสิทธิ์จากฐานเดิม การตรวจขอบเขต Admin และ Senior การอ่านข้อมูลสำรอง และเงื่อนไขก่อนเปิดใช้งานจริง",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "getting-started",
-    "dashboard"
-  ],
+  "reviewedAt": "2026-12-15T04:12:00.000Z",
+  "reason": "รวมเส้นทาง Cron ระบบสำรอง QA กับ Cron เดิมเพื่อรองรับจำนวน Serverless Functions ตามแพ็กเกจเดิม โดยไม่เปลี่ยนสิทธิ์หรือขั้นตอนผู้ใช้",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -38,8 +35,7 @@
     "api/cron/expire-additional-appeals.js": "8138305c1e5afc454288c969d0b51bd3290740884287cf690805961060df1485",
     "api/cron/fruit-match-weekly.js": "4e3771e819baa621df4c07e678f30297e0886f31e296c8534c4673c091c02609",
     "api/cron/qa-lottery.js": "b902239b21fb739b0001cfea8cb24deb5286897c235eb9ca6d6df6fc67043239",
-    "api/cron/qa-recovery-sync.js": "c7b128477c9c073d48f3ffad011a86f6dcaeb7256a23eaf16204e6ef480f47ae",
-    "api/cron/sparks-profile-reconcile.js": "5ebdc742bb08f93fa339b9b198d2c896008da601f95d457127656355a0a5b916",
+    "api/cron/sparks-profile-reconcile.js": "8b2d022c63d1e08bef0a43908c78d7bc9805ad807bd86ddc4502223035ca4fcb",
     "api/google-drive-download.js": "57bd976d0d46a2a92dc68504d815efd00a23cde37d04c1c9054480a8fbb963bb",
     "api/google-drive-upload.js": "c5ac2144471a77bfd02e07bf7c32a96235310af964498e7f7877f73be5a96917",
     "api/reverse-geocode.js": "46065dca9cf37f8adafc6d68958fb4cbd481334fc16b1bccf7a89526a76f1e00",
@@ -452,7 +448,7 @@
     "scripts/test-qa-access-typing-error-report.mjs": "a66ef7a8b8eea06b49334d6278076ed8e5baa0fbb6283f3961f410067f178a80",
     "scripts/test-qa-audio-download.mjs": "413d20530a8553737271d32ac1c3558e83dd47c840c3d8eef7aef031276d0637",
     "scripts/test-qa-auto-pass.mjs": "28f164c14de802c7d740e48c0fee8d04d8a202e0953728f55cb565c30934c6e9",
-    "scripts/test-qa-central-recovery-stage.mjs": "5f12923e79a883cd8108c9db8ea0ccf864a579db330671625a90b63d96d61353",
+    "scripts/test-qa-central-recovery-stage.mjs": "774cf5ff2376ed54acbc578246b01c8c7170a1ece47fd2388c8bbc39421f58c0",
     "scripts/test-qa-emergency-draft-export.mjs": "7707f5f194da2de2a3a1d0681ab7a6fb0f7265fa4b79f6c14a412faee00fbe7d",
     "scripts/test-qa-lottery-items.mjs": "290f971aeb4885cdba46a142cca195a56773404b72e4a451f88bea033e5e52dc",
     "scripts/test-qa-lottery-popup.mjs": "7989dbf94d61401fccee74cc55f394af75d77aa54150a0812e69ae62f79bb8f3",

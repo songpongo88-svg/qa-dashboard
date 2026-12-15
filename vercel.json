@@ -21,7 +21,7 @@
       "schedule": "0 4 1 * *"
     },
     {
-      "path": "/api/cron/qa-recovery-sync",
+      "path": "/api/cron/sparks-profile-reconcile?task=qa-recovery",
       "schedule": "15 8 * * *"
     }
   ],

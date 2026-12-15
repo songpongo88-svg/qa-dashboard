@@ -61,3 +61,18 @@ const filtered=client.filterQaRecoveryReport({cases:[{id:"own",targetUsername:"a
 assert.deepEqual(filtered.cases.map(x=>x.id),["own","historical"]);
 await assert.rejects(client.fetchQaCentralRecovery(grant,async()=>Response.json({ok:true,generation:"wrong",scope:"own",sourceReadAt,rows:[],nextOffset:null})));
 console.log("PASS recovery Edge identity/role parity, Admin row isolation, Senior access, client generation validation");
+
+// Both scheduled jobs must share one serverless entrypoint on Hobby.
+const recoveryCronConfig=JSON.parse(readFileSync(new URL("../vercel.json",import.meta.url),"utf8"));
+assert.ok(recoveryCronConfig.crons.some(c=>c.path==="/api/cron/sparks-profile-reconcile?task=qa-recovery"&&c.schedule==="15 8 * * *"));
+assert.ok(recoveryCronConfig.crons.some(c=>c.path==="/api/cron/sparks-profile-reconcile"&&c.schedule==="15 11 * * *"));
+assert.ok(!recoveryCronConfig.crons.some(c=>c.path==="/api/cron/qa-recovery-sync"));
+const sharedCron=(await import("../api/cron/sparks-profile-reconcile.js")).default;
+const responseFor=()=>({code:0,setHeader(){},status(n){this.code=n;return this},json(){return this}});
+const previousSecret=process.env.CRON_SECRET;
+try{
+ process.env.CRON_SECRET="fixture-cron-secret-not-for-production";
+ const unauthorized=responseFor();await sharedCron({method:"GET",headers:{},query:{task:"qa-recovery"}},unauthorized);assert.equal(unauthorized.code,401);
+ const invalid=responseFor();await sharedCron({method:"GET",headers:{authorization:"Bearer "+process.env.CRON_SECRET},query:{task:"unknown"}},invalid);assert.equal(invalid.code,400);
+}finally{if(previousSecret===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=previousSecret;}
+console.log("PASS shared cron route schedules and rejects unauthorized recovery calls");

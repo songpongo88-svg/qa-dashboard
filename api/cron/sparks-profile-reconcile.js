@@ -1,14 +1,31 @@
+import { timingSafeEqual } from "node:crypto";
 import { runSparksProfileReconciliation } from "../../server/sparksProfileReconcile.js";
 
-// Runs daily at 18:15 Bangkok, before the user's 19:30 local QA backup sync.
-// No Firebase writes. Never reads QA case scores. Disabled by default until
+// Shared scheduled endpoint: Sparks profiles at 18:15 and QA recovery at 15:15 Bangkok.
+// The default Sparks task never reads QA scores. Disabled by default until
 // the owner enables SPARKS_PROFILE_SYNC_ENABLED after verification.
+export const config={maxDuration:300};
 export default async function handler(req,res) {
   res.setHeader("Cache-Control","no-store");
   if(req.method!=="GET")return res.status(405).json({error:"method-not-allowed"});
   const secret=String(process.env.CRON_SECRET||"");
-  if(secret.length<20||req.headers?.authorization!=="Bearer "+secret)
+  const expected=Buffer.from("Bearer "+secret), presented=Buffer.from(String(req.headers?.authorization||""));
+  if(secret.length<20||presented.length!==expected.length||!timingSafeEqual(presented,expected))
     return res.status(401).json({error:"unauthorized"});
+  const task=req.query?.task;
+  if(task==="qa-recovery"){
+    try {
+      const {captureQaRecovery}=await import("../../server/qaRecoveryStage.js");
+      const result=await captureQaRecovery();
+      console.info("qa_recovery_capture",JSON.stringify(result));
+      return res.status(result.ok?200:503).json(result);
+    }catch(error){
+      const code=String(error?.code||"QA_RECOVERY_CAPTURE_FAILED");
+      console.warn("qa_recovery_capture_failed",/^QA_RECOVERY_[A-Z0-9_]+$/.test(code)?code:"QA_RECOVERY_CAPTURE_FAILED");
+      return res.status(503).json({error:"recovery-capture-unavailable"});
+    }
+  }
+  if(task!==undefined)return res.status(400).json({error:"unknown-task"});
   try {
     const result=await runSparksProfileReconciliation();
     return res.status(200).json(result);
