@@ -55,6 +55,19 @@ export function signaturePaymentPdfExactPreviewPatch() {
         }
 
         block = block.replace(/\["Agent Signature",\s*signatureW\],?/g, "");
+        // Partition only the already validated payment roster. Never change the ledger,
+        // reference lookup, score, amount, signature status or eligibility rules.
+        const replaceOnce = (from, to) => {
+          if (block.split(from).length !== 2) throw new Error("Payment table split: missing/ambiguous anchor " + from);
+          block = block.replace(from, () => to);
+        };
+        replaceOnce('  section("2. AGENT MONTHLY RANKING & PAYMENT DETAILS");', '  const currentPaymentDocs = sortedDocs.filter(doc => doc.monthKey === monthKey && !doc.carryOverFrom);\n  const retroPaymentDocs = sortedDocs.filter(doc => doc.monthKey !== monthKey || Boolean(doc.carryOverFrom));\n  ensureSpace(10 + 8 + 9);\n  section("2. AGENT MONTHLY RANKING & PAYMENT DETAILS");');
+        replaceOnce('  const rankingHeaders: Array<[string, number]> = [', '  const currentRankingHeaders: Array<[string, number]> = [');
+        replaceOnce('  const drawRankingHeader = () => {', '  const drawPaymentRanking = (rows: SignatureDocument[], retroactive: boolean, title: string) => {\n  const rankingHeaders: Array<[string, number]> = retroactive ? [["Seq", 9], ["Agent", 39], ["Document Ref.", 31], ["Cases", 12], ["Avg", 13], ["Grade", 11], ["Incentive", 20], ["Period", 21], ["Status", 24]] : currentRankingHeaders;\n  const drawRankingHeader = () => {');
+        replaceOnce('  sortedDocs.forEach((doc, index) => {', '  rows.forEach((doc, index) => {');
+        replaceOnce('    ensureSpace(rowH, "2. AGENT MONTHLY RANKING & PAYMENT DETAILS (CONTINUED)");', '    if (y + rowH > bottom) { ensureSpace(rowH + 18, title + " (CONTINUED)"); drawRankingHeader(); }');
+        replaceOnce('      formatBahtAmount(incentive.cash),\n    ];', '      formatBahtAmount(incentive.cash),\n      ...(retroactive ? [doc.monthKey] : []),\n    ];');
+        replaceOnce('    y += rowH;\n  });', '    y += rowH;\n  });\n  if (!rows.length) { drawTableCell(left, y, tableW, 9, "No current-period payment records", { color: muted, size: 10, align: "center" }); y += 9; }\n  };\n  const currentPaymentCash = currentPaymentDocs.reduce((sum, doc) => sum + getDocumentIncentive(doc).cash, 0);\n  const retroPaymentCash = retroPaymentDocs.reduce((sum, doc) => sum + getDocumentIncentive(doc).cash, 0);\n  const drawPaymentSubtotal = (label: string, cash: number) => {\n    ensureSpace(9);\n    text(label, left + 2, y + 5.6, 10.2, true, purple2);\n    text(formatBahtAmount(cash) + " THB", right - 2, y + 5.6, 10.5, true, green, { align: "right" });\n    y += 9;\n  };\n  drawPaymentRanking(currentPaymentDocs, false, "2. AGENT MONTHLY RANKING & PAYMENT DETAILS");\n  if (retroPaymentDocs.length) {\n    drawPaymentSubtotal("Current Period Subtotal", currentPaymentCash);\n    y += 3.5;\n    ensureSpace(10 + 8 + 9);\n    section("2A. RETROACTIVE INCENTIVE PAYMENT DETAILS");\n    drawPaymentRanking(retroPaymentDocs, true, "2A. RETROACTIVE INCENTIVE PAYMENT DETAILS");\n    drawPaymentSubtotal("Retroactive Payment Subtotal", retroPaymentCash);\n    drawPaymentSubtotal("Grand Total Payment", totalCashAmount);\n  }');
         next = next.slice(0, section2Start) + block + next.slice(section2End);
       }
 
@@ -67,7 +80,7 @@ export function signaturePaymentPdfExactPreviewPatch() {
       // Add a small visual gap after the Agent table so Section 3 does not feel cramped.
       next = next.replace(
         '  section("3. TEAM TOPIC PERFORMANCE");',
-        '  y += 3.5;\n  section("3. TEAM TOPIC PERFORMANCE");'
+        '  y += 3.5;\n  ensureSpace(10 + 8 + 13.5);\n  section("3. TEAM TOPIC PERFORMANCE");'
       );
 
       const section3Start = next.indexOf('  section("3. TEAM TOPIC PERFORMANCE");');
@@ -111,6 +124,7 @@ export function signaturePaymentPdfExactPreviewPatch() {
       }
 
       // Increase certification text readability without changing its structure.
+      next = next.replace('  section("4. PAYMENT CERTIFICATION");', '  ensureSpace(31);\n  section("4. PAYMENT CERTIFICATION");');
       const section4Start = next.indexOf('  section("4. PAYMENT CERTIFICATION");');
       const authStartForSection4 = next.indexOf('  section("5. AUTHORIZATION & SIGNATURE");', section4Start);
       const footerStartForSection4 = next.indexOf("  const totalPages = pdf.getNumberOfPages();", section4Start);
@@ -136,6 +150,8 @@ export function signaturePaymentPdfExactPreviewPatch() {
         `      console.error("Generate payment PDF failed", error);\n      const paymentPdfError = error instanceof Error ? error.message : "Unknown PDF error";\n      setPaymentMessage("Generate PDF failed: " + paymentPdfError);\n      window.alert("Monthly Payment PDF failed: " + paymentPdfError);`
       );
 
+      next = next.replace('{ label: "Eligible Agents", value: sortedDocs.length }', '{ label: sortedDocs.some(doc => doc.monthKey !== monthKey || doc.carryOverFrom) ? "Eligible Payment Records" : "Eligible Agents", value: sortedDocs.length }');
+      next = next.replace('{ label: "Total Eligible Agents", value: sortedDocs.length }', '{ label: sortedDocs.some(doc => doc.monthKey !== monthKey || doc.carryOverFrom) ? "Total Eligible Records" : "Total Eligible Agents", value: sortedDocs.length }');
       return { code: next, map: null };
     },
   };
