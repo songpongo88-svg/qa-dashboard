@@ -12,7 +12,7 @@ import { scoreToGrade, type Grade } from "./lib/scoreIncentivePolicy";
 import { buildAppealRequests } from "./AppealRequestsMockup";
 import AppealActionTimeline from "./AppealActionTimeline";
 import type { AppealAction } from "./appealActionHistory";
-import { fetchAppealEvents, fetchAppealReviewDisplay } from "./appealStore";
+import { fetchAppealEvents as fetchLiveAppealEvents, fetchAppealReviewDisplay } from "./appealStore";
 import { type UsageLogEvent } from "./usageLog";
 import { canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME } from "./lib/agentIdentity";
 import LoadingMascot from "./LoadingMascot";
@@ -1314,21 +1314,25 @@ function AppealedTopicsCorporateTable({
 
 export default function AppealMockup({
   currentUser,
-  recoveryReadOnly = false,
   externalSelectedAgent,
   externalSelectedCaseId,
   roleScopedAgentNames,
   onSelectedAgentChange,
   onGeneratePdf,
+  recoveryReadOnly = false,
 }: {
   currentUser: any;
-  recoveryReadOnly?: boolean;
   externalSelectedAgent?: string;
   externalSelectedCaseId?: string;
   roleScopedAgentNames?: string[];
   onSelectedAgentChange?: (agentName: string) => void;
   onGeneratePdf?: (caseId: string, agentName?: string, pdfType?: string) => void;
+  recoveryReadOnly?: boolean;
 }) {
+  // Keep the original loader call shape for the legacy bounded-loading patches.
+  const fetchAppealEvents: typeof fetchLiveAppealEvents = recoveryReadOnly
+    ? async (eventTypes) => (await fetchAppealReviewDisplay(eventTypes || [], currentUser, false, true)).events || []
+    : fetchLiveAppealEvents;
   const liveActivity = useEvaluationActivity();
   const evaluationActivity = recoveryReadOnly ? {...liveActivity,ready:true,error:false} : liveActivity;
   const [allCases, setAllCases] = useState<AppealCaseItem[]>([]);
@@ -1702,17 +1706,17 @@ export default function AppealMockup({
         let firebaseLoadError = "";
 
         try {
-          const appealTypes = [
+          if(recoveryReadOnly) firebaseLoadError="ข้อมูลสำรอง · ยังไม่ได้ตรวจสอบกับฐานข้อมูลล่าสุด";
+          const appealEvents = (await fetchAppealEvents(
+            [
               "appeal_request_submitted",
               "appeal_request_reviewed",
               "appeal_request_reset",
               "appeal_additional_round_opened", "appeal_additional_round_cancelled", "appeal_additional_round_expired", "appeal_additional_evidence_submitted",
               "appeal_submission_resubmitted",
-            ];
-          const appealEvents = (recoveryReadOnly
-            ? (await fetchAppealReviewDisplay(appealTypes,currentUser,false,true)).events || []
-            : await fetchAppealEvents(appealTypes,{limit:2000})) as UsageLogEvent[];
-          if(recoveryReadOnly) firebaseLoadError="ข้อมูลสำรอง · ยังไม่ได้ตรวจสอบกับฐานข้อมูลล่าสุด";
+            ],
+            { limit: 2000 }
+          )) as UsageLogEvent[];
 
           const firebaseAppealRequests = (buildAppealRequests(appealEvents) as any[])
             .filter((request) => request.status === "Approved" || request.status === "Rejected" || request.status === "Partially Approved")
