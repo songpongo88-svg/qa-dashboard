@@ -1317,9 +1317,9 @@ export default function AppealMockup({
   externalSelectedAgent,
   externalSelectedCaseId,
   roleScopedAgentNames,
+  recoveryReadOnly = false,
   onSelectedAgentChange,
   onGeneratePdf,
-  recoveryReadOnly = false,
 }: {
   currentUser: any;
   externalSelectedAgent?: string;
