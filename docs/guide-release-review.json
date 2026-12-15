@@ -1,9 +1,11 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T03:07:00.000Z",
-  "reason": "ตรวจข้อความหน้า Angel Number: นำรายละเอียดการย้ายเลขลับออกจากหน้าผู้เล่น โดยคงข้อมูลสิทธิ์ลุ้น Jackpot ค่าเปิด โบนัส และคู่มือเดิม",
-  "contentChanged": false,
-  "reviewedChapters": [],
+  "reviewedAt": "2026-12-15T03:25:00.000Z",
+  "reason": "ตรวจโค้ดและคู่มือการดาวน์โหลดสำเนา Case Detail PDF จากข้อมูลสำรองของ QA โดยคงการตรวจสิทธิ์ปกติ การปิดการแก้ไข และการส่งออกไฟล์รวมเดิม",
+  "contentChanged": true,
+  "reviewedChapters": [
+    "dashboard"
+  ],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -582,7 +584,7 @@
     "src/CrabColorMemoryGame.tsx": "775067f19c6cd6eda81004765f5bf5672e83bbd9b29c9bb5183786d551d7d97a",
     "src/CreateEvaluationMockup.tsx": "77abd6489883838b71205010bd2d9021ac35e445d66d2927b81f8b6d5dfc6cd9",
     "src/DailyCheckinQuest.tsx": "ebe564c357c43226b1ba0c6b2ac294d258c696ce0dca932a4e6fde8f427c5c4a",
-    "src/DashboardMockup.tsx": "c0040398e9d6fcd8e8d494d13ef889fb8ff060394d8bffd52f5b67096b54b803",
+    "src/DashboardMockup.tsx": "a9ad3d2e360bb6d1ec3423a9a794414a8e77372932bc5685cd0266b167b1efe2",
     "src/DateTime24Input.tsx": "faee21dbf86173fbc03e270adc0a764f3a61e3ff79ff68cf81838082b16f9f68",
     "src/DecemberCheckinQuest.tsx": "e5796e767cd72fed057880141a3193d62e56736a7820344769d94e88535f9663",
     "src/EvaluationActivityContext.tsx": "4bf722f964bcd04f4eb28de953b4943f6caa9e389a29d7675ecc91d7f7bb9f3f",
@@ -699,7 +701,7 @@
     "src/callRecordingState.ts": "aa1a60ff66293c77832defa28831b3b73aeb98c47307fa1a562e185630bb9629",
     "src/cartoonTheme.css": "d6748736b56145608cbb7caa1e78d765a4687f631c42ef956b5ea777c0e08385",
     "src/caseAppealPdfAddon.ts": "eaf8cb693bc13932d7cb845904204e5faef470c8051c26973e1ff5d3a97e319d",
-    "src/caseDetailOfficialPdf.ts": "8c52fe92613e0653891590be6d36d6c88b5af104a37786a07595d037f34fd2e8",
+    "src/caseDetailOfficialPdf.ts": "c66160542683b7c1ebf9576d2f7b47138051ce319f38de5477fb38f5e8124c6f",
     "src/caseHistoryModel.d.ts": "16575a6486ecd8ad78324bc68b4e0ca0036362e10a417b2285bedd8931146914",
     "src/caseHistoryModel.js": "58eb201469d7148e98f5385aaf36fabfdb34514fb2fad9d1cf7085ed42feec0c",
     "src/caseIssueTagsPdf.ts": "718fa0e920cf35dfb9738ef6d067e2bea746dd0cf36f012522626f9e89787ae6",
@@ -769,7 +771,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "111db92361e717d83542302794c11544a3bc2be8007450bd97df0a34dc4c8efc",
+    "src/knowledge/manual.json": "9365789f4d110faf1b6cc07c9d8499b17c411d8493ecc2f146fff833a60d81e5",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/terms.json": "e15cdce9896c155db82721381ff1e9f4fc0402b25cfaa396a1c5db282c2e26af",

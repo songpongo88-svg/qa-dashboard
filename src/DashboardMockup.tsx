@@ -4595,18 +4595,29 @@ function CaseDetailContent({
     }
   };
 
+  // A verified QA role already has permission to inspect the displayed case.
+  // Only a marked recovery copy is allowed; personal recovery and other roles
+  // retain the existing central activity verification / export restrictions.
+  const canDownloadRecoveryCasePdf = readOnly && currentUser?.role === "Quality Assurance" &&
+    !currentUser?.personalRecovery && Boolean(String(currentUser?.username || "").trim());
   const handleGenerateCaseDetailPdf = async (pdfVariant: "original" | "appeal" = "original") => {
-    if (readOnly) return;
+    if (readOnly && !canDownloadRecoveryCasePdf) return;
+    const recoveryCopy = readOnly && canDownloadRecoveryCasePdf;
     try {
-      await assertEvaluationCaseVisible(caseItem, currentUser);
-      const officialPdf = await generateCasePdfWithAppealHistory({
-        caseItem,
+      if (!recoveryCopy) await assertEvaluationCaseVisible(caseItem, currentUser);
+      const generatedPdf = await generateCasePdfWithAppealHistory({
+        caseItem: recoveryCopy ? { ...caseItem, pdfRecoveryCopy: true } : caseItem,
         currentUser,
         pdfVariant,
         fallback: generateOfficialCaseDetailPdf,
       });
 
-      await assertEvaluationCaseVisible(caseItem, currentUser);
+      if (!recoveryCopy) await assertEvaluationCaseVisible(caseItem, currentUser);
+      const officialPdf = recoveryCopy ? {
+        ...generatedPdf,
+        fileName: generatedPdf.fileName.replace(/\.pdf$/i, "_RECOVERY_COPY.pdf"),
+        title: generatedPdf.title + " - Recovery Copy",
+      } : generatedPdf;
       downloadGeneratedPdfFile(officialPdf);
 
       const pdfUrl = URL.createObjectURL(officialPdf.blob);
@@ -4625,7 +4636,8 @@ function CaseDetailContent({
         };
       });
 
-      onGeneratePdf?.(caseItem.caseId, caseItem.agent, officialPdf.fileSuffix);
+      // Recovery export must not require a central usage-log write.
+      if (!recoveryCopy) onGeneratePdf?.(caseItem.caseId, caseItem.agent, officialPdf.fileSuffix);
     } catch (error) {
       console.error("Generate Case Detail PDF failed:", error);
       alert(error instanceof Error ? error.message : "Generate PDF failed. Please retry.");
@@ -5127,7 +5139,7 @@ function CaseDetailContent({
                 {readOnly ? <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ข้อมูลสำรอง · ดูอย่างเดียว</span> : null}
                 {hasAppealCase && !readOnly ? <CaseHeaderAction label="Open Appeal" tooltip="เปิดรายละเอียดเคสอุทธรณ์" icon="appeal" tone="violet" onClick={() => onOpenAppealCase?.(caseItem.caseId, caseItem.agent)} /> : null}
                 <CaseHeaderAction label="Share Link" tooltip={shareCopied ? "คัดลอกลิงก์แล้ว" : "แชร์ลิงก์รายละเอียดเคส"} icon="share" tone="violet" onClick={() => { onShareCaseDetail?.(caseItem.caseId, caseItem.agent); setShareCopied(true); window.setTimeout(() => setShareCopied(false), 3000); }} />
-                <CaseHeaderAction label={`Case Detail PDF - ${caseItem.caseId}`} tooltip={`ดาวน์โหลดรายงาน ${caseItem.caseId} (PDF)`} icon="pdf" tone="amber" disabled={readOnly} onClick={() => handleGenerateCaseDetailPdf("original")} />
+                <CaseHeaderAction label={`Case Detail PDF - ${caseItem.caseId}`} tooltip={readOnly && canDownloadRecoveryCasePdf ? "ดาวน์โหลด PDF จากข้อมูลสำรอง (อาจไม่ใช่ข้อมูลล่าสุด)" : `ดาวน์โหลดรายงาน ${caseItem.caseId} (PDF)`} icon="pdf" tone="amber" disabled={readOnly && !canDownloadRecoveryCasePdf} onClick={() => handleGenerateCaseDetailPdf("original")} />
                 {!readOnly && !monthlyResult.locked && shouldShowAppealActionV32 ? <CaseAppealHeaderAction
                   key={`${caseItem.caseId}:${caseItem.agent}`}
                   label={appealActionLabelV32} detail={appealActionTooltipV32} countdown={appealActionCountdownV32}
