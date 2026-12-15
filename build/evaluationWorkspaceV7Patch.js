@@ -2,6 +2,13 @@ export function evaluationWorkspaceV7Patch(){
  const replace=(s,a,b)=>{if(!s.includes(a))throw Error("Evaluation V7: missing "+a.slice(0,100));return s.replace(a,b)};
  return {name:"evaluation-workspace-v7",enforce:"pre",transform(code,id){
  if(id.split("?")[0].replaceAll("\\","/").endsWith("/src/App.tsx"))return {code:editCompletionAppV7(code),map:null};
+ if(id.split("?")[0].replaceAll("\\","/").endsWith("/src/monthlyResultLockStore.ts")){
+   // Record the original quota error before the monthly lock store wraps it.
+   let next=replace(code,'import { firebaseDb } from "./firebaseClient";','import { firebaseDb } from "./firebaseClient";\nimport { noteFirestoreReadError } from "./firestoreReadPolicy";');
+   next=replace(next,'async function readMonth(monthKey: string) {','async function readMonth(monthKey: string) {');
+   next=replace(next,'return getDocsFromServer(query(collection(firebaseDb, SIGNATURE_DOCUMENT_COLLECTION),\n    where(documentId(), ">=", `${monthKey}::`), where(documentId(), "<", `${monthKey}::\\uf8ff`)));','try { return await getDocsFromServer(query(collection(firebaseDb, SIGNATURE_DOCUMENT_COLLECTION),\n    where(documentId(), ">=", `${monthKey}::`), where(documentId(), "<", `${monthKey}::\\uf8ff`))); } catch (error) { noteFirestoreReadError(error); throw error; }');
+   return {code:next,map:null};
+ }
  if(!id.split("?")[0].replaceAll("\\","/").endsWith("/src/CreateEvaluationMockup.tsx"))return null;
  let s=code;
  s=replace(s,'  const topics = activeRubric.topics;','  const topics = activeRubric.topics;\n  const workspaceGroupsV7 = RUBRIC_GROUP_LABELS.filter(group => topics.some(topic => topic.group === group.key));\n  const activeGroupV7 = workspaceGroupsV7.find(group => expandedGroups[group.key])?.key || workspaceGroupsV7[0]?.key;\n  const activeGroupIndexV7 = workspaceGroupsV7.findIndex(group => group.key === activeGroupV7);\n  const goToGroupV7 = (index: number) => { const next = workspaceGroupsV7[index]; if (next) setExpandedGroups(Object.fromEntries(RUBRIC_GROUP_LABELS.map(group => [group.key, group.key === next.key]))); };');
@@ -88,6 +95,7 @@ export function evaluationWorkspaceV7Patch(){
  s=exactV7Shell(s);
  s=removeDuplicateTagWarnings(s);
  s=finalTopicSubmitV7(s);
+ s=quotaDraftActionV7(s);
  s=editCompletionFormV7(s);
  s=lockConfirmationV7(s);
  s=tagNavigationGuardV7(s);
@@ -153,6 +161,54 @@ function finalTopicSubmitV7(s){
  const next='<button type="button" title="ไปหัวข้อถัดไป" disabled={activeGroupIndexV7>=workspaceGroupsV7.length-1} onClick={()=>goToGroupV7(activeGroupIndexV7+1)}>Next →</button>';
  const finish=`{activeGroupIndexV7===workspaceGroupsV7.length-1 && workspaceGroupsV7.length>0 ? <button type="button" title={missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : missingScoreTopics.length ? "กรุณาเลือกคะแนนให้ครบทุก Topic" : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ตรวจสอบและส่งผลประเมิน"} onClick={submitEvaluation} disabled={${guard}}>{submitPreparingV7 || submitInProgress ? "Working…" : activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}</button> : ${next}}`;
  rep(next,finish);
+ return s;
+}
+
+function quotaDraftActionV7(s){
+ const rep=(a,b)=>{if(s.split(a).length!==2)throw Error("V7 quota draft anchor missing or ambiguous: "+a.slice(0,120));s=s.replace(a,()=>b)};
+ rep('import { readDraftQueue, writeDraftQueue } from "./lib/evaluation/draftPersistence";','import { readDraftQueue, writeDraftQueue } from "./lib/evaluation/draftPersistence";\nimport { hasFirestoreReadBackoff, isFirestoreQuotaError, noteFirestoreReadError } from "./firestoreReadPolicy";');
+ rep('  const [submitPreparingV7, setSubmitPreparingV7] = useState(false);',`  const [submitPreparingV7, setSubmitPreparingV7] = useState(false);
+  const [quotaDetectedV7, setQuotaDetectedV7] = useState(() => hasFirestoreReadBackoff());
+  const quotaDraftOnlyV7 = draftOnly || quotaDetectedV7;
+  useEffect(() => {
+    // Observe the existing browser-wide quota signal; no extra server reads.
+    let previous = hasFirestoreReadBackoff();
+    const sync = () => {
+      const next = hasFirestoreReadBackoff();
+      setQuotaDetectedV7(next);
+      if (previous && !next && !draftOnly) window.dispatchEvent(new Event("qa-monthly-result-refresh"));
+      previous = next;
+    };
+    sync();
+    const timer = window.setInterval(sync, 2000);
+    window.addEventListener("storage", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, [draftOnly]);`);
+ rep('    try { await prepareEvaluationSubmitV7(); }','    try {\n      if (draftOnly || hasFirestoreReadBackoff()) { await saveDraft(); }\n      else { await prepareEvaluationSubmitV7(); }\n    }');
+ rep('      setDraftMessage(error instanceof Error ? error.message : "Could not validate duplicate Case ID before submit.");','      if (isFirestoreQuotaError(error) || hasFirestoreReadBackoff()) {\n        noteFirestoreReadError(error); setQuotaDetectedV7(true); await saveDraft(); return;\n      }\n      setDraftMessage(error instanceof Error ? error.message : "Could not validate duplicate Case ID before submit.");');
+ rep('      const message = error instanceof Error ? error.message : "ยังไม่ได้บันทึกเคส กรุณาตรวจสอบไฟล์เสียง";','      if (isFirestoreQuotaError(error) || hasFirestoreReadBackoff()) {\n        noteFirestoreReadError(error); setQuotaDetectedV7(true); await saveDraft(); return;\n      }\n      const message = error instanceof Error ? error.message : "ยังไม่ได้บันทึกเคส กรุณาตรวจสอบไฟล์เสียง";');
+ rep('    if (!submitPreview || submitInProgress) return;','    if (!submitPreview || submitInProgress) return;\n    if (hasFirestoreReadBackoff()) { setQuotaDetectedV7(true); setSubmitPreview(null); await saveDraft(); return; }');
+ rep('      if (/quota[ -]?exceeded|resource[ -]?exhausted/i.test(message)) {','      if (isFirestoreQuotaError(error) || (error instanceof MonthlyResultLockCheckError && hasFirestoreReadBackoff())) {\n        noteFirestoreReadError(error); setQuotaDetectedV7(true);');
+ rep('          setDraftSavedAt(savedAt);\n          const notice = `Firestore quota exceeded.','          setDraftSavedAt(savedAt);\n          setEvaluationStatus("Draft");\n          setSubmitPreview(null);\n          const notice = `Firestore quota exceeded.');
+ // The original header retains its separate Save Draft action. Only its central
+ // Submit action is disabled while quota is known to be exhausted.
+ const buttons=[...s.matchAll(/onClick=\{submitEvaluation\}\s+disabled=\{([^}\n]+)\}/g)];
+ if(buttons.length!==2)throw Error("V7 expected header and final topic submit buttons");
+ const guard=buttons[0][1];
+ if(guard!==buttons[1][1]||!guard.includes("monthlyResult.editable")||!guard.includes("missingIssueTagTopics.length"))throw Error("V7 central submission guard changed");
+ const marker='onClick={submitEvaluation} disabled={'+guard+'}';
+ const header=s.indexOf(marker),footer=s.lastIndexOf(marker);
+ // Footer is after the header in the generated component.
+ const draftGuard='draftQueueLoading || inlineImageUploads > 0 || submitPreparingV7 || submitInProgress || Boolean(submitPreview)';
+ s=s.slice(0,footer)+s.slice(footer).replace(marker,'onClick={submitEvaluation} disabled={quotaDraftOnlyV7 ? ('+draftGuard+') : ('+guard+')}');
+ s=s.slice(0,header)+s.slice(header).replace(marker,'onClick={submitEvaluation} disabled={quotaDraftOnlyV7 || ('+guard+')}');
+ rep('title={missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : missingScoreTopics.length ? "กรุณาเลือกคะแนนให้ครบทุก Topic" : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ตรวจสอบและส่งผลประเมิน"}','title={quotaDraftOnlyV7 ? "บันทึก Draft ในเบราว์เซอร์ ยังไม่ส่งผลประเมินเข้าระบบกลาง" : missingIssueTagTopics.length ? "กรุณาเลือก Tag ใน Topic: " + missingIssueTagText : missingScoreTopics.length ? "กรุณาเลือกคะแนนให้ครบทุก Topic" : activeSubmittedRecordId ? "บันทึกการแก้ไขลงในเคสเดิม" : "ตรวจสอบและส่งผลประเมิน"}');
+ rep('{submitPreparingV7 || submitInProgress ? "Working…" : activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}','{submitPreparingV7 || submitInProgress ? "Working…" : quotaDraftOnlyV7 ? "Save Draft" : activeSubmittedRecordId ? "Save Changes" : "Submit Evaluation"}');
  return s;
 }
 
