@@ -4,6 +4,8 @@ import { exportCorporateReport } from "./corporateQaReportXlsx";
 import { getCaseDetailTopicTitle } from "./lib/rubricVersions";
 import { jsPDF } from "jspdf";
 import { loadCanonicalReportData, type CanonicalReportCase } from "./DashboardMockup";
+import { readCachedEvaluationsForDisplay } from "./evaluationStore";
+import { fetchAppealReviewDisplay } from "./appealStore";
 import { buildYearlyTeamReport, createYearlyTeamSummaryXlsx } from "./yearlyTeamSummaryData";
 import { createYearlyTeamSummaryPdf } from "./yearlyTeamSummaryPdf";
 import { createYearlyAgentMonthlyPdf, createYearlyAgentMonthlyXlsx } from "./yearlyAgentMonthlyExport";
@@ -408,9 +410,10 @@ function drawPdf(title: string, period: string, scope: string, rows: CanonicalRe
   return pdf;
 }
 export default function ReportCenterMockup({
-  currentUser, userDirectory, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false,
+  currentUser, recoveryReadOnly = false, userDirectory, roleScopedAgentNames = [], canExport = false, canViewAllAgents = false, canViewAllTeams = false, canViewOwnTeam = false,
 }: {
   currentUser: any;
+  recoveryReadOnly?: boolean;
   userDirectory?: CaseAgentDirectoryEntry[];
   roleScopedAgentNames?: string[];
   canExport?: boolean;
@@ -438,7 +441,10 @@ export default function ReportCenterMockup({
   const refresh = async () => {
     setLoading(true); setMessage("");
     try {
-      const result = await loadCanonicalReportData();
+      const result = recoveryReadOnly
+        ? await loadCanonicalReportData({cachedEvaluations:readCachedEvaluationsForDisplay(),cachedAppealEvents:(await fetchAppealReviewDisplay(["appeal_request_submitted","appeal_request_reviewed","appeal_request_reset","appeal_additional_round_opened","appeal_additional_round_cancelled","appeal_additional_round_expired","appeal_additional_evidence_submitted","appeal_additional_access_requested","appeal_additional_access_decided","appeal_submission_edit_started","appeal_submission_draft_saved","appeal_submission_resubmitted"],currentUser,false,true)).events||[]})
+        : await loadCanonicalReportData();
+      if(recoveryReadOnly) setMessage("ข้อมูลสำรอง · ยังไม่ได้ตรวจสอบกับฐานข้อมูลล่าสุด");
       setCases(result.cases.filter(item => !isTestCaseEvaluation(item) && Number.isFinite(rowScore(item))));
     } catch (error) {
       setCases([]);
@@ -496,7 +502,7 @@ export default function ReportCenterMockup({
   const scopeLabel = scope === "case" ? caseId : scope === "agent" ? effectiveAgent : scope === "team" ? effectiveTeam : "All_Agents";
   const fail = (error: unknown) => setMessage(error instanceof Error ? error.message : String(error));
   const handleGenerate = async () => {
-    if (!canExport || busy || loading || !selectedCases.length) return;
+    if (recoveryReadOnly || !canExport || busy || loading || !selectedCases.length) return;
     if (scope === "agent" && effectiveAgent === "all") { setMessage("กรุณาเลือก Agent"); return; }
     if (scope === "case" && caseId === "all") { setMessage("กรุณาเลือก Case ID"); return; }
     setBusy(true); setMessage(""); setProgress("");
