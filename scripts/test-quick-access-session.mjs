@@ -263,6 +263,8 @@ assert.match(recoveryCheck,/if\(denied\)\{handleLogout\(\)/);
 assert.match(recoveryCheck,/beginQuotaReauthentication\(name\)/);
 assert.match(recoveryCheck,/const isCurrent=\(\)=>recoveryAutoAttemptRef\.current===request/);
 assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
+assert.match(recoveryCheck,/window\.addEventListener\("qa-dashboard:quota-recovery-check",onReturn\)/);
+assert.match(recoveryCheck,/if\(result\.recovery===false\)\{noteFirestoreDisplayReadSuccess\(\);setRecoveryCentralReady\(true\)/);
 assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
 assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
 assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && recoveryRestoreHintIsRecent\(\) && await enterOwnerRecovery\("songpon",undefined,\(\)=>!cancelled\)/);
