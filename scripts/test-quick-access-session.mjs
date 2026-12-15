@@ -298,6 +298,8 @@ assert.match(recoveryUi,/const navigationAllowed = \(item:SidebarNavItem\) => it
 assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "appeal-requests"/);
 assert.match(recoveryUi,/recoveryReadOnly allowReview=\{false\}/);
 assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "report-center"/);
+assert.match(recoveryUi,/analyticsContent=\{analyticsAllowed \? \(\s*<SummaryMockup/,"existing analytics must mount for eligible recovery sessions");
+assert.doesNotMatch(recoveryUi,/!verifiedOwnerRecovery \? <SummaryMockup/,"never hide owner Agent Performance during quota recovery");
 assert.match(recoveryUi,/data-qa-recovery-workspace=\{activeTab\}/);
 assert.match(recoveryUi,/activeTab === "user-roles" && \(\(verifiedOwnerRecovery && userAdminSection==="maintenance"\) \|\| \(backupMaintenanceIncident/);
 const systemSetup=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.url),"utf8");
