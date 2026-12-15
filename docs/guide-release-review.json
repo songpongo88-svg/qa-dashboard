@@ -1,11 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T02:59:51.107Z",
-  "reason": "ตรวจขั้นตอนยืนยันบันทึกและการปิดแท็บเคส Appeal Review หลังบันทึกสำเร็จ",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "appeal-review"
-  ],
+  "reviewedAt": "2026-12-15T03:07:00.000Z",
+  "reason": "ตรวจข้อความหน้า Angel Number: นำรายละเอียดการย้ายเลขลับออกจากหน้าผู้เล่น โดยคงข้อมูลสิทธิ์ลุ้น Jackpot ค่าเปิด โบนัส และคู่มือเดิม",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -553,7 +551,7 @@
     "server/typingReliefCloudService.js": "bfbd2ce2bb82ac5548028174ad509901b511fffbea7e9237ae987bddf593e2b2",
     "src/ActiveCardBenefits.tsx": "0bd6c47c16fe9687d2c9c15227e68fdb17beda6bf416d2a209827dbf85e1ff8f",
     "src/AnalyticsTagDetails.tsx": "426b503de479a884b0feea04fb03acddecfa67a97877c8c079a1eb6cbbf96385",
-    "src/AngelNumberGame.tsx": "e333e2ec442a05f3958491d4cc7c0dd74e2af315899f72e62e8dbce787e6c893",
+    "src/AngelNumberGame.tsx": "49e7a9063fb7ba0a94f4b5e54172232c8f867a25faf01e02917e590eb81b7241",
     "src/AnnouncementDetail.tsx": "a1d50e3977f13337b86bd4a935d484ceba1f91f7d116e875f62fd177378f2c4c",
     "src/AnnouncementHub.tsx": "5ded6aed48a9d660151cb2a07651ba37d56b94c8c26b083fba1b53437d37d474",
     "src/AnnouncementShieldItem.tsx": "00dad867643cdda564c0767fa596d3fb8d15e4ee7f77597c05c86eff200382d8",
