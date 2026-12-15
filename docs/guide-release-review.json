@@ -1,17 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T04:36:12.833Z",
-  "reason": "แยกการเปิด Tab ของ Owner ที่ยืนยันตัวตนแล้วจากการอ่านและบันทึกข้อมูล เปิดหน้าที่มีข้อมูลสำรองแบบอ่านอย่างเดียว และไม่ขยายสิทธิ์บัญชีอื่น",
-  "contentChanged": true,
-  "reviewedChapters": [
-    "getting-started",
-    "dashboard",
-    "appeal",
-    "appeal-cases",
-    "appeal-review",
-    "exports",
-    "rubrics"
-  ],
+  "reviewedAt": "2026-12-15T04:45:58.642Z",
+  "reason": "รักษาความเข้ากันได้ของสคริปต์ Build Analytics โดยคงเงื่อนไข Recovery และคู่มือเดิม",
+  "contentChanged": false,
+  "reviewedChapters": [],
   "termsVersions": {
     "1.0": "2e97fff788769ee950d8135cebe9d742f64b354ae85274a3dde5fb9513ac4d0a",
     "1.1": "a60915de4e1f986f22b78b9666a3fd5db8b88cfa9ff6cd1d5fae53652f3fcecf",
@@ -573,7 +565,7 @@
     "src/AnnouncementShieldItem.tsx": "00dad867643cdda564c0767fa596d3fb8d15e4ee7f77597c05c86eff200382d8",
     "src/announcementStore.ts": "1bd8eea5dec1c407d42d44abfe1829497a013104b757c705511b03523758f37e",
     "src/announcementTicker.css": "a50df53eca311d493d8c4214748e77dc3f2d094ff5f798334b34921069af55e8",
-    "src/App.tsx": "f12638f52e38da4945f9e98e8781a924f00419e1c0e9cc522d2f7c522f6e94e7",
+    "src/App.tsx": "485c61db8ffaed8f07da29d97434808ff50bc27a925a1d1fb4cc366e15cffa29",
     "src/appealActionHistory.ts": "58bb0ab1b18eba2a26d2b2a7c601fc6ff2256770dd7890a4fdcba42d3684b864",
     "src/appealActionPdfHtml.ts": "08e44105d875c45b6048f7494f9cef1ba6c568a68c9e7e0481c7587931724e4f",
     "src/AppealActionTimeline.tsx": "7c5faea2d3b55d47b4c5260b726664c5b416b67c199b177b48ef0e8a21490e05",

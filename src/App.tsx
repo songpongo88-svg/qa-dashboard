@@ -8938,8 +8938,8 @@ export default function App() {
               onRefreshData={offlineQa ? undefined : refreshQaDashboardData}
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
-              analyticsContent={analyticsAllowed && !verifiedOwnerRecovery ? (
-                <SummaryMockup
+              analyticsContent={analyticsAllowed ? (
+                !verifiedOwnerRecovery ? <SummaryMockup
                   userDirectory={reportUserDirectory}
                   embedded
                   currentUser={currentUser}
@@ -8968,7 +8968,7 @@ export default function App() {
                   onSelectedMonthChange={setCaseSelectedMonth}
                   onSelectedWeekChange={setCaseSelectedWeek}
                   onSelectedYearChange={setCaseSelectedYear}
-                />
+                /> : null
               ) : null}
               reportGeneratorContent={reportCenterAllowed ? (
                 <ReportCenterMockup
