@@ -66,7 +66,7 @@ async function requestGoogleToken(raw) {
 }
 
 let googleTokenPending;
-async function getGoogleToken() {
+export async function getGoogleToken() {
   if (googleToken && Date.now() < googleTokenExpires - 60_000) return googleToken;
   if (!googleTokenPending) {
     googleTokenPending = (async () => {

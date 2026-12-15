@@ -1,5 +1,6 @@
 import { buildAppealDiscussionTasks } from "./appealDiscussionTasks";
 import { WORKSPACE_PERMISSION_KEYS, WORKSPACE_PAGE_PERMISSION, defaultWorkspacePermissions, effectiveWorkspacePermission } from "./lib/workspaceRolePermissions.mjs";
+import { parseQaRecoveryGrant, sameQaRecoveryGrant, type QaRecoveryGrant } from "./qaCentralRecovery";
 import { effectiveIndividualPermission } from "./lib/individualPermissions.mjs";
 import { fetchIndividualPermissions, type IndividualPermissionSnapshot } from "./individualPermissionStore";
 import { qaSessionPredatesReset, QA_SESSION_RESET_BEFORE_MS } from "./lib/qaSessionReset.mjs";
@@ -203,6 +204,7 @@ type UserProfileSnapshot = {
 type CurrentUser = {
   draftOnly?: boolean;
   personalRecovery?: boolean;
+  recoveryGrant?: QaRecoveryGrant | null;
   username: string;
   displayName: string;
   role: UserRole;
@@ -1394,7 +1396,7 @@ function buildRolePermissionOverrides(logs: UsageLogEvent[]) {
 
 function hasRolePermission(user: CurrentUser | null, permissions: RolePermissionMap, key: RolePermissionKey) {
   if (!user) return false;
-  if (user.personalRecovery) return key === "viewQaSparks";
+  if (user.personalRecovery) return key === "viewQaSparks" || (user.recoveryGrant?.scope === "all" && ["viewAllAgents","viewAgentsInOverview"].includes(key));
   if (user.draftOnly) return ["createEvaluation","viewAgentsInOverview","viewAllAgents","viewAllTeams","viewOwnTeam","viewSummary","viewQaSparks"].includes(key);
   const displayName = String(user.displayName || "").trim().toLowerCase();
   const username = String(user.username || "").trim().toLowerCase();
@@ -4585,7 +4587,8 @@ export default function App() {
         ownerRecoveryFailureRef.current = "กรุณายืนยันตัวตนด้วยรหัสผ่าน QA เดิม"; return false;
       }
       if (maintenanceState.enabled) {ownerRecoveryFailureRef.current=maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message;return false;}
-      const next: CurrentUser = {username:actor.username,displayName:actor.displayName,agentName:actor.displayName,role:normalizeRoleName(actor.role),loginAt:new Date().toISOString(),draftOnly:true,personalRecovery:true};
+      const recoveryGrant=parseQaRecoveryGrant(result.centralRecovery,expected);
+      const next: CurrentUser = {username:actor.username,displayName:actor.displayName,agentName:recoveryGrant?.agentName||actor.displayName,role:normalizeRoleName(actor.role),loginAt:new Date().toISOString(),draftOnly:true,personalRecovery:true,recoveryGrant};
       ownerRecoveryGrantRef.current = Date.now()+recoveryIdentityLeaseMs;
       recoveryActivityWriteRef.current=Date.now();
       writeSessionStorageSafely(RECOVERY_RESTORE_HINT,String(recoveryActivityWriteRef.current));
@@ -4598,8 +4601,8 @@ export default function App() {
       setIndividualPermissionError("");setIndividualPermissionQuota(false);setSessionRestoreQuota(false);
       setAccessRulesReady(true);setSessionValidationPending(false);setCurrentUser(next);
       setShowChangePasswordModal(false);setShowResetPasswordModal(false);setPassword("");setLoginError("");
-      setOwnerRecoveryNotice("Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว · ยังตรวจสอบสิทธิ์ทีมและสิทธิ์เพิ่มเติมไม่ได้");
-      setDashboardSubTab("overview");setSelectedDashboardCaseId("");setSelectedAgentGlobal(actor.displayName);
+      setOwnerRecoveryNotice(recoveryGrant ? "Firestore quota · ข้อมูลสำรองกลางตามสิทธิ์ที่ตรวจสอบแล้ว · อ่านอย่างเดียว" : "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว");
+      setDashboardSubTab("overview");setSelectedDashboardCaseId("");setSelectedAgentGlobal(recoveryGrant?.scope==="all"?"":next.agentName);
       const url=new URL(window.location.href);url.searchParams.delete("qa-recovery");
       url.searchParams.set("tab","dashboard");url.searchParams.delete("workspace");url.searchParams.delete("editCaseId");url.searchParams.delete("caseId");url.searchParams.delete("subTab");url.searchParams.delete("agent");
       window.history.replaceState({}, "", url.toString());
@@ -5152,7 +5155,7 @@ export default function App() {
   }, [coachingRecords, currentUser]);
 
   const roleScopedAgentNames = useMemo(() => {
-    if (currentUser?.personalRecovery) return [currentUser.agentName].filter(Boolean);
+    if (currentUser?.personalRecovery) return currentUser.recoveryGrant?.scope==="all"?[]:[currentUser.agentName].filter(Boolean);
     if (!currentUser || roleHasAllAgentScope(currentUser.role)) return [];
     return [currentUser.agentName || currentUser.displayName || currentUser.username].filter(Boolean);
   }, [currentUser]);
@@ -7533,7 +7536,17 @@ export default function App() {
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
           if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
-          else {setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);setOwnerRecoveryNotice(currentUser?.personalRecovery ? "Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว" : "ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");}
+          else {
+            setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);
+            if(currentUser?.personalRecovery){
+              const grant=parseQaRecoveryGrant(result.centralRecovery,currentUser.username);
+              if(!sameQaRecoveryGrant(currentUser.recoveryGrant,grant)){
+                setCurrentUser(previous=>previous?.personalRecovery&&previous.username===currentUser.username?{...previous,recoveryGrant:grant,agentName:grant?.agentName||result.actor.displayName}:previous);
+                setSelectedDashboardCaseId("");setDashboardSubTab("overview");setSelectedAgentGlobal(grant?.scope==="all"?"":grant?.agentName||result.actor.displayName);
+              }
+              setOwnerRecoveryNotice(grant?"Firestore quota · ข้อมูลสำรองกลางตามสิทธิ์ที่ตรวจสอบแล้ว · อ่านอย่างเดียว":"Firestore quota · ดูข้อมูลล่าสุดของบัญชีนี้แบบอ่านอย่างเดียว");
+            }else setOwnerRecoveryNotice("ข้อมูลสำรองล่าสุด · Save Draft ได้ · ยังไม่สามารถบันทึกข้อมูลกลาง");
+          }
         }
       }catch{/* Transient transport failure cannot revoke a verified session. */}
       finally{checking=false;}
@@ -8879,7 +8892,7 @@ export default function App() {
           ) : activeTab === "dashboard" ? (
             <>
               <DashboardMockup
-              key={currentUser.username + ":" + (currentUser.personalRecovery ? "personal-recovery" : "normal")}
+              key={currentUser.username + ":" + (currentUser.personalRecovery ? "personal-recovery:"+ (currentUser.recoveryGrant ? currentUser.recoveryGrant.generation+":"+currentUser.recoveryGrant.scope : "local") : "normal")}
               currentUser={currentUser}
               recoveryOnly={offlineQa || individualPermissionQuota}
               caseAgentDirectory={currentUser.personalRecovery ? [] : caseAgentDirectory}
