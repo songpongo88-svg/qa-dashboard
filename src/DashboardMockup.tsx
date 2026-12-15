@@ -3,7 +3,8 @@ import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
 import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, readPersonalDashboardRecovery, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
-import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold } from "./evaluationActivity";
+import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold, normalizeEvaluationActivity, type EvaluationActivity } from "./evaluationActivity";
+import { fetchQaCentralRecovery, filterQaRecoveryReport } from "./qaCentralRecovery";
 import { assertEvaluationCaseVisible, assertEvaluationScopeComplete } from "./evaluationEditingStore";
 import { WORKFLOW_STATUS, workflowStatusTone, workflowStatusTextTone } from "./workflowStatusLabels";
 import { getAppealTopicDecision, appealTopicIssueTags, appealIssueTagsChanged, type AppealIssueTagFields, type AppealDecision, type AppealTopicDecision } from "./appealReview";
@@ -30,6 +31,7 @@ import { useMonthlyResultLock } from "./useMonthlyResultLock";
 import { MonthlyResultLockedError, MonthlyResultLockCheckError } from "./monthlyResultLockStore";
 import { getAppealScoreHold, withAppealScoreState, nextAppealScoreDeadline, type AppealScoreState } from "./pendingAppealScore";
 import {
+  decodeQaRecoveryEvaluationRows,
   fetchStoredEvaluations,
   readCachedEvaluationsForDisplay,
   getEvaluationLastUpdatedAt,
@@ -5423,7 +5425,7 @@ export type CanonicalReportData = {
   noCaseEvaluations: StoredEvaluation[];
   appealMergeCount: number;
 };
-export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[] }): Promise<CanonicalReportData> {
+export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluations: StoredEvaluation[]; cachedAppealEvents?: UsageLogEvent[] }): Promise<CanonicalReportData> {
   let evaluationCases: CaseItem[] = [];
   let loadedNoCaseEvaluations: StoredEvaluation[] = [];
   let evaluationCasesPromise: Promise<CaseItem[]> | null = null;
@@ -5859,7 +5861,7 @@ export async function loadCanonicalReportData(displayRecovery?: { cachedEvaluati
         let appealScoreRequests: ReturnType<typeof buildAppealRequests> | null = null;
 
         try {
-          const reviewedLogs = displayRecovery ? [] : await fetchAppealEvents(
+          const reviewedLogs = displayRecovery ? (displayRecovery.cachedAppealEvents || []) : await fetchAppealEvents(
             [
               "appeal_request_submitted",
               "appeal_request_reviewed",
@@ -6244,13 +6246,16 @@ export default function DashboardMockup({
   const currentMonthKey = getMonthKey(firstDayOfCurrentMonth);
 
   const liveEvaluationActivity = useEvaluationActivity();
+  const [centralRecoveryActivity, setCentralRecoveryActivity] = useState<EvaluationActivity[] | null>(null);
   const [readOnlyRecoveryState, setReadOnlyRecovery] = useState(recoveryOnly);
   const readOnlyRecovery = recoveryOnly || readOnlyRecoveryState;
   // This projection is for Dashboard display only. The original live state
   // and authoritative mutation/export checks remain unchanged.
   const evaluationActivity = useMemo(() => readOnlyRecovery
-    ? { ...liveEvaluationActivity, ready: true, error: false }
-    : liveEvaluationActivity, [liveEvaluationActivity, readOnlyRecovery]);
+    ? centralRecoveryActivity
+      ? { ...liveEvaluationActivity, ready: true, error: false, records:centralRecoveryActivity, now:Date.now() }
+      : { ...liveEvaluationActivity, ready: true, error: false }
+    : liveEvaluationActivity, [liveEvaluationActivity, readOnlyRecovery, centralRecoveryActivity]);
   const [reportGeneratorOpen, setReportGeneratorOpen] = useState(false);
   const dashboardAccountScope = [
     String(currentUser?.username || "").trim().toLowerCase(),
@@ -6692,6 +6697,33 @@ export default function DashboardMockup({
           };
         }
         if (recoveryOnly) {
+          const centralGrant=currentUser?.personalRecovery?currentUser.recoveryGrant:null;
+          if(centralGrant){
+            try{
+              const backup=await fetchQaCentralRecovery(centralGrant);
+              const records=decodeQaRecoveryEvaluationRows(backup.evaluations);
+              const report=filterQaRecoveryReport(await loadCanonicalReportData({
+                cachedEvaluations:records,cachedAppealEvents:backup.appeals as UsageLogEvent[]
+              }),centralGrant);
+              if(cancelled)return;
+              setCentralRecoveryActivity(backup.activity.map(row=>normalizeEvaluationActivity(row,String(row.id||""))).filter((row):row is EvaluationActivity=>Boolean(row)));
+              setAllCases(report.cases);setNoCaseEvaluations(report.noCaseEvaluations);setAppealMergeCount(report.appealMergeCount);
+              setLastLoadedAt(Date.parse(centralGrant.sourceReadAt));
+              setReadOnlyRecovery(true);
+              setLoadError("ข้อมูลสำรองกลางล่าสุดตามสิทธิ์ · ดูอย่างเดียว");
+              if(report.cases.length&&!report.cases.some(row=>row.monthKey===selectedMonthKey)){
+                const latestMonth=report.cases.map(row=>row.monthKey).filter(Boolean).sort().at(-1);
+                if(latestMonth){setSelectedMonthKey(latestMonth);setSelectedYear(latestMonth.slice(0,4));onSelectedMonthKeyChange?.(latestMonth);}
+              }
+              return;
+            }catch(error){
+              if(cancelled)return;
+              setAllCases([]);setNoCaseEvaluations([]);setAppealMergeCount(0);setLastLoadedAt(0);setCentralRecoveryActivity(null);
+              setLoadError("ยังโหลดข้อมูลสำรองกลางไม่สำเร็จ กรุณาอัปเดตอีกครั้ง");
+              setReadOnlyRecovery(true);
+              return;
+            }
+          }
           // A normal session reaching this branch has a retained verified role.
           // Keep its mounted snapshot and existing role filters without live reads.
           if (!currentUser?.draftOnly && sourceCases.length) {
