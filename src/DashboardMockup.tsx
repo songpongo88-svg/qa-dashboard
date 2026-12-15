@@ -3948,7 +3948,10 @@ function CaseAppealStatusBadge({ status, additional }: { status?: AppealDecision
 function SlideOverCaseDetail(props: React.ComponentProps<typeof CaseDetailContent>) {
   const activity = useEvaluationActivity();
   if (!props.open || !props.caseItem) return null;
-  if (evaluationCaseBlocked(props.caseItem, activity, props.currentUser)) return <EvaluationActivityUnavailable label={activity.ready ? "Editing in Progress" : "Evaluation Status Unavailable"} />;
+  // In a read-only snapshot, unknown live activity is not a reason to hide
+  // already authorized saved scores. Known edit locks remain in force.
+  const displayActivity = props.readOnly ? { ...activity, ready: true, error: false } : activity;
+  if (evaluationCaseBlocked(props.caseItem, displayActivity, props.currentUser)) return <EvaluationActivityUnavailable label={activity.ready ? "Editing in Progress" : "Evaluation Status Unavailable"} />;
   return <CaseDetailContent {...props} />;
 }
 
@@ -6240,7 +6243,14 @@ export default function DashboardMockup({
   const firstDayOfCurrentMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
   const currentMonthKey = getMonthKey(firstDayOfCurrentMonth);
 
-  const evaluationActivity = useEvaluationActivity();
+  const liveEvaluationActivity = useEvaluationActivity();
+  const [readOnlyRecoveryState, setReadOnlyRecovery] = useState(recoveryOnly);
+  const readOnlyRecovery = recoveryOnly || readOnlyRecoveryState;
+  // This projection is for Dashboard display only. The original live state
+  // and authoritative mutation/export checks remain unchanged.
+  const evaluationActivity = useMemo(() => readOnlyRecovery
+    ? { ...liveEvaluationActivity, ready: true, error: false }
+    : liveEvaluationActivity, [liveEvaluationActivity, readOnlyRecovery]);
   const [reportGeneratorOpen, setReportGeneratorOpen] = useState(false);
   const dashboardAccountScope = [
     String(currentUser?.username || "").trim().toLowerCase(),
@@ -6300,7 +6310,6 @@ export default function DashboardMockup({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [readOnlyRecovery, setReadOnlyRecovery] = useState(recoveryOnly);
   const [lastLoadedAt, setLastLoadedAt] = useState(() => initialDashboardCache?.cachedAt || 0);
   const [loadRetryNonce, setLoadRetryNonce] = useState(0);
   const [quotaReadWaitMs, setQuotaReadWaitMs] = useState(() => firestoreReadWaitMs());
@@ -6683,7 +6692,15 @@ export default function DashboardMockup({
           };
         }
         if (recoveryOnly) {
-          // Independent owner verification is required before this component mounts.
+          // A normal session reaching this branch has a retained verified role.
+          // Keep its mounted snapshot and existing role filters without live reads.
+          if (!currentUser?.draftOnly && sourceCases.length) {
+            setReadOnlyRecovery(true);
+            setLoadError("Firestore จำกัดการอ่านข้อมูลชั่วคราว · แสดงข้อมูลสำรองล่าสุดตามสิทธิ์เดิม");
+            setQuotaReadWaitMs(firestoreReadWaitMs());
+            return;
+          }
+          // Independent owner verification is required before owner recovery mounts.
           // Never refresh live case data or promote a stale snapshot to live data.
           const ownUsername=String(currentUser?.username||"").trim().toLowerCase();
           // Legacy browser caches may predate the team-scoped snapshot format.
