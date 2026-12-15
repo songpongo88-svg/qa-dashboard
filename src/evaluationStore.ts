@@ -544,7 +544,16 @@ function toEvaluation(row: any): StoredEvaluation {
 }
 
 export function decodeQaRecoveryEvaluationRows(rows: unknown[]): StoredEvaluation[] {
-  return rows.map(row=>toEvaluation(row)).filter(isStoredEvaluationRecord);
+  const decoded=rows.map(row=>toEvaluation(row)).filter(isStoredEvaluationRecord);
+  const deleted=new Set(decoded.filter(row=>row.deletedAt).flatMap(row=>[row.id,row.evaluationKey].filter(Boolean)));
+  const byKey=new Map<string,StoredEvaluation>();
+  for(const row of decoded){
+    if(row.deletedAt||[row.id,row.evaluationKey].some(key=>deleted.has(key)))continue;
+    const key=row.evaluationKey||row.id, previous=byKey.get(key);
+    const updated=(item:StoredEvaluation)=>Date.parse(item.updatedAt||item.submittedAt||item.createdAt||"")||0;
+    if(!previous||updated(row)>=updated(previous))byKey.set(key,row);
+  }
+  return [...byKey.values()];
 }
 
 function normalizeLocalString(value: unknown) {
