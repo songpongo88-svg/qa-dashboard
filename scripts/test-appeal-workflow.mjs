@@ -22,6 +22,9 @@ const { Simulate } = await import("react-dom/test-utils");
 const root = createRoot(document.getElementById("root"));
 const storeMock = `
   export async function fetchAppealEvents(types,options){globalThis.__workflowFixture.lastAppealFetch=options;return globalThis.__workflowFixture.logs.filter(event=>(!types||types.includes(event.event_type))&&(!options?.requestId||event.details?.requestId===options.requestId))}
+  export async function fetchAppealReviewDisplay(types, _user, forceRefresh) {
+    return { events: await fetchAppealEvents(types, { limit: 2000, forceRefresh }), verified: true };
+  }
   export async function fetchAdditionalAppealReasonOptions(){return []}
   export async function fetchAssignedAppealRequestIds(){return globalThis.__workflowFixture.assigned}
   export async function fetchAppealDiscussionEvents(requestId){globalThis.__workflowFixture.discussionReads=(globalThis.__workflowFixture.discussionReads||0)+1;return globalThis.__workflowFixture.logs.filter(row=>row.event_type==='appeal_internal_message'&&row.details?.requestId===requestId)}
@@ -431,6 +434,10 @@ try {
   await act(async () => root.unmount());
   const storeOutput = resolve(temp, "store.mjs");
   await build({ jsx: "automatic", entryPoints: ["src/appealStore.ts"], outfile: storeOutput, bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "silent", plugins: [unlockedMonthlyResultFixture({storage:true,sourceCases:true}), { name: "transaction-boundary", setup(builder) {
+    builder.onResolve({ filter: /^\.\/dashboardRevision$/ }, () => ({ path: "dashboard-revision", namespace: "fixture" }));
+    builder.onLoad({ filter: /^dashboard-revision$/, namespace: "fixture" }, () => ({
+      loader: "js", contents: "export async function fetchDashboardRevision(){return null}",
+    }));
     builder.onResolve({ filter: /^firebase\/firestore$/ }, () => ({ path: "db", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/firebaseClient$/ }, () => ({ path: "client", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/appealCaseAvailability$/ }, () => ({ path: "available", namespace: "fixture" }));

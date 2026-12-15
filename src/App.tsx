@@ -5608,13 +5608,20 @@ export default function App() {
   const closeWorkspaceTab = useCallback((workspaceKey: WorkspaceTabKey) => {
     if (workspaceKey === "dashboard") return;
     const currentIndex = openWorkspaceTabs.indexOf(workspaceKey);
+    if (currentIndex === -1) return;
     const nextTabs = openWorkspaceTabs.filter((item) => item !== workspaceKey);
-    setOpenWorkspaceTabs(nextTabs);
+    setOpenWorkspaceTabs((current) => current.filter((item) => item !== workspaceKey));
     if (activeWorkspaceTab === workspaceKey) {
       const fallback = nextTabs[Math.max(0, currentIndex - 1)] || "dashboard";
       activateWorkspaceTab(fallback);
     }
   }, [activeWorkspaceTab, activateWorkspaceTab, openWorkspaceTabs]);
+
+  // A saved review can finish after the reviewer switches workspace tabs.
+  const closeWorkspaceTabRef = useRef(closeWorkspaceTab);
+  useLayoutEffect(() => {
+    closeWorkspaceTabRef.current = closeWorkspaceTab;
+  }, [closeWorkspaceTab]);
 
   const reorderWorkspaceTab = useCallback((
     sourceKey: WorkspaceTabKey,

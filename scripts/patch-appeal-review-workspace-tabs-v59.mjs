@@ -149,7 +149,21 @@ function patchAppWorkspaceTabs() {
   );
 
   const reviewWorkspacePropsAnchor = `            externalCaseDetailCases={dashboardEffectiveCases || []}\n`;
-  const reviewWorkspaceProps = `            externalCaseDetailCases={dashboardEffectiveCases || []}\n            externalRequestId={isAppealReviewWorkspaceTabKey(activeWorkspaceTab) ? parseAppealReviewWorkspaceKey(activeWorkspaceTab).requestId : ""}\n            onOpenRequestWorkspace={(requestId, caseId) => {\n              const workspaceKey = buildAppealReviewWorkspaceKey(requestId, caseId);\n              navigateToTab("appeal-requests", {\n                workspaceKey,\n                params: { requestId: "" },\n              });\n            }}\n`;
+  const reviewWorkspaceProps = `            externalCaseDetailCases={dashboardEffectiveCases || []}
+            externalRequestId={isAppealReviewWorkspaceTabKey(activeWorkspaceTab) ? parseAppealReviewWorkspaceKey(activeWorkspaceTab).requestId : ""}
+            onReviewSaved={(requestId) => {
+              if (parseAppealReviewWorkspaceKey(activeWorkspaceTab).requestId === requestId) {
+                closeWorkspaceTabRef.current(activeWorkspaceTab);
+              }
+            }}
+            onOpenRequestWorkspace={(requestId, caseId) => {
+              const workspaceKey = buildAppealReviewWorkspaceKey(requestId, caseId);
+              navigateToTab("appeal-requests", {
+                workspaceKey,
+                params: { requestId: "" },
+              });
+            }}
+`;
   source = replaceRequired(source, reviewWorkspacePropsAnchor, reviewWorkspaceProps, "Appeal Review workspace wiring");
 
   fs.writeFileSync(appPath, source, "utf8");

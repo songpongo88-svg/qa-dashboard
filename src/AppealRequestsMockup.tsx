@@ -726,6 +726,7 @@ export default function AppealRequestsMockup({
   externalCaseDetailCases = [],
   externalRequestId,
   onOpenRequestWorkspace,
+  onReviewSaved,
   allowReview: reviewPermission = false,
   allowRawdataExport = true,
   allowedAgentNames = null,
@@ -738,6 +739,7 @@ export default function AppealRequestsMockup({
   externalCaseDetailCases?: any[];
   externalRequestId?: string;
   onOpenRequestWorkspace?: (requestId: string, caseId: string) => void;
+  onReviewSaved?: (requestId: string) => void;
   allowReview?: boolean;
   allowRawdataExport?: boolean;
   // appeal-review-workspace-tabs-v59-review
@@ -1492,13 +1494,19 @@ export default function AppealRequestsMockup({
       }
       setEditingReview(false);
       setSavePreview(null);
-      setNotice({ kind: "success", title: preview.isEdit ? "แก้ไขผลอุทธรณ์เรียบร้อย" : "บันทึกผลอุทธรณ์เรียบร้อย",
-        caseId: preview.caseId, decision: review.decision, finalScore: review.finalScore,
-        message: preview.isEdit ? "คำขอเดิมใช้ผลที่แก้ไขล่าสุดแล้ว ผลก่อนหน้ายังอยู่ในประวัติการพิจารณา" : "บันทึกผลรายข้อแล้ว หากต้องแก้ผล ให้เปิดรายละเอียดคำขอเดิมแล้วกดแก้ไขผลอุทธรณ์" });
+      const closeAfterSave = standaloneRequestId === preview.requestId ? onReviewSaved : undefined;
+      if (closeAfterSave) {
+        setNotice(null);
+      } else {
+        setNotice({ kind: "success", title: preview.isEdit ? "แก้ไขผลอุทธรณ์เรียบร้อย" : "บันทึกผลอุทธรณ์เรียบร้อย",
+          caseId: preview.caseId, decision: review.decision, finalScore: review.finalScore,
+          message: preview.isEdit ? "คำขอเดิมใช้ผลที่แก้ไขล่าสุดแล้ว ผลก่อนหน้ายังอยู่ในประวัติการพิจารณา" : "บันทึกผลรายข้อแล้ว หากต้องแก้ผล ให้เปิดรายละเอียดคำขอเดิมแล้วกดแก้ไขผลอุทธรณ์" });
+      }
       try {
         onTasksChanged?.();
-      notifyQaAnalyticsDataChanged();
+        notifyQaAnalyticsDataChanged();
       } catch (error) { console.warn("Refresh appeal tasks failed", error); }
+      closeAfterSave?.(preview.requestId);
     } catch (error) {
       const code = String((error as { code?: string })?.code || "");
       setNotice({ kind: "error", title: "บันทึกผลอุทธรณ์ไม่สำเร็จ", caseId: preview.caseId,

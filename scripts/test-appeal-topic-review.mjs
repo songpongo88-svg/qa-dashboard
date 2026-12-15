@@ -281,6 +281,9 @@ try {
         return globalThis.__appealFixtureLogs.filter(event=>(!types||types.includes(event.event_type))&&
           (options?.requestId ? event.details?.requestId===options.requestId : event.details?.requestId!==outOfWindow));
       }
+      export async function fetchAppealReviewDisplay(types, _user, forceRefresh) {
+        return { events: await fetchAppealEvents(types, { limit: 2000, forceRefresh }), verified: true };
+      }
       export async function fetchAdditionalAppealReasonOptions(){return []}
       export async function fetchAssignedAppealRequestIds(){return []}
       export async function fetchAppealDiscussionEvents(){return []}
@@ -462,11 +465,38 @@ try {
   assert.ok(document.querySelector('[role="alertdialog"]').textContent.includes("Reset"));
   console.log("PASS rejecting a previously approved topic restores original scores; saved-but-unacknowledged retry is idempotent; validation, newer reviews and Reset block stale saves");
 
+  globalThis.__appealFixtureLogs = [saved, submission];
+  const closedReviews = [];
+  await act(async () => root.render(React.createElement(ReviewComponent, {
+    key: "review-workspace",
+    currentUser: { username: "fixture-qa", displayName: "Test Reviewer", role: "Quality Assurance" },
+    allowReview: true,
+    externalRequestId: submission.details.requestId,
+    onReviewSaved: requestId => closedReviews.push(requestId),
+  })));
+  await click(button("แก้ไขผลอุทธรณ์"));
+  await click(button("Save Review"));
+  assert.deepEqual(closedReviews, [], "the case tab stays open during confirmation");
+  globalThis.__appealFixtureFailure = "before";
+  await click(button("ยืนยันบันทึก"));
+  assert.ok(document.querySelector('[role="alertdialog"]').textContent.includes("ผลที่กรอกยังอยู่"));
+  assert.deepEqual(closedReviews, [], "a failed save keeps the case tab open");
+  await click(button("กลับไปตรวจสอบ"));
+  await click(button("ยืนยันบันทึก"));
+  assert.equal(globalThis.__appealFixtureWrites.length, 4);
+  assert.deepEqual(closedReviews, [submission.details.requestId], "a confirmed save closes the matching case tab");
+  assert.equal(document.querySelector("dialog"), null, "no success dialog remains over the returning workspace");
+  console.log("PASS only a successful, confirmed Appeal Review requests closure of its case tab");
+
   globalThis.__appealStoredDocs = new Map([["qa_appeal_events/legacy-submission", submission], ["qa_appeal_events/legacy-review", reviewEvent]]);
   const storeOutput = resolve(temp, "store.mjs");
   await build({ jsx: "automatic", entryPoints: ["src/appealStore.ts"], outfile: storeOutput, bundle: true, platform: "node", format: "esm", packages: "external", logLevel: "silent", plugins: [unlockedMonthlyResultFixture({storage:true,sourceCases:true}), { name: "fixture-firestore-boundary", setup(builder) {
     builder.onResolve({ filter: /^\.\/appealCaseAvailability$/ }, () => ({ path: "available-cases", namespace: "fixture" }));
     builder.onLoad({ filter: /^available-cases$/, namespace: "fixture" }, () => ({ loader: "js", contents: "export async function checkAppealSourceCases(events){return events}" }));
+    builder.onResolve({ filter: /^\.\/dashboardRevision$/ }, () => ({ path: "dashboard-revision", namespace: "fixture" }));
+    builder.onLoad({ filter: /^dashboard-revision$/, namespace: "fixture" }, () => ({
+      loader: "js", contents: "export async function fetchDashboardRevision(){return null}",
+    }));
     builder.onResolve({ filter: /^firebase\/firestore$/ }, () => ({ path: "firestore", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/firebaseClient$/ }, () => ({ path: "client", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\/lib\/agentIdentity$/ }, () => ({ path: "identity", namespace: "fixture" }));
