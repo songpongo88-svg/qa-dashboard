@@ -174,6 +174,7 @@ export async function generateOfficialCaseDetailPdf({
   pdfVariant = "original",
 }: GenerateOfficialCaseDetailPdfInput): Promise<GeneratedOfficialPdf> {
   void currentUser;
+  const recoveryCopy = caseItem.pdfRecoveryCopy === true;
 
   const includeAppeal = pdfVariant === "appeal" && caseItem.reviewStatus === "Revised";
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
@@ -194,7 +195,7 @@ export async function generateOfficialCaseDetailPdf({
   await Promise.all([...inlineImages.entries()].map(async ([url, image]) => {
     const id = new URL(url, "https://qa.local").searchParams.get("id");
     try { image.dataUrl = await loadAppealEvidenceJpeg({ id }); }
-    catch { throw new Error("โหลดรูปใน Assessment Reason ไม่สำเร็จ กรุณาลองดาวน์โหลด PDF อีกครั้ง"); }
+    catch { if (!recoveryCopy) throw new Error("โหลดรูปใน Assessment Reason ไม่สำเร็จ กรุณาลองดาวน์โหลด PDF อีกครั้ง"); }
   }));
 
   type PdfImageRun = RichTextRun & { pdfImageWidth?: number; pdfImageHeight?: number };
@@ -601,7 +602,11 @@ export async function generateOfficialCaseDetailPdf({
       if (!run.image) { textRuns.push(run); return; }
       flush();
       const image = inlineImages.get(run.image.url);
-      if (!image?.dataUrl) throw new Error("ไม่พบรูปใน Assessment Reason สำหรับ PDF");
+      if (!image?.dataUrl) {
+        if (!recoveryCopy) throw new Error("ไม่พบรูปใน Assessment Reason สำหรับ PDF");
+        lines.push(...layoutTextRuns([{ text: "[Evidence image unavailable in recovery copy]" }], w, size));
+        return;
+      }
       const ratio = image.width / image.height;
       const imageWidth = Math.min(w - TEXT_INNER_PAD_X * 2, 110 * ratio);
       lines.push([{ ...run, pdfImageWidth: imageWidth, pdfImageHeight: imageWidth / ratio } as PdfImageRun]);
@@ -1408,6 +1413,18 @@ export async function generateOfficialCaseDetailPdf({
     }
     else writeText("Unable to load attached image", left + 3, y + 9, fullW - 6, 12, { size: BODY_TEXT_SIZE, color: [180, 35, 35] });
     y += blockH + 3;
+  }
+
+  if (recoveryCopy) {
+    const totalPages = doc.getNumberOfPages();
+    for (let page = 1; page <= totalPages; page++) {
+      doc.setPage(page);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.setTextColor(160, 45, 30);
+      doc.text("RECOVERY COPY - NOT VERIFIED LIVE", doc.internal.pageSize.getWidth() / 2, 4.5, { align: "center" });
+    }
+    doc.setTextColor(0, 0, 0);
   }
 
   return {
