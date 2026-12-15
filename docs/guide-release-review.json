@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-15T06:19:58.776Z",
-  "reason": "แก้การอ่านข้อมูลสำรองให้รักษาจำนวนเคสเดิมและขอบเขตบัญชี โดยไม่เปลี่ยนขั้นตอนใช้งานหรือคู่มือ",
+  "reviewedAt": "2026-12-15T06:44:57.586Z",
+  "reason": "คืน Agent Performance เดิมให้ Owner ระหว่าง Recovery ใช้ข้อมูล Dashboard ชุดเดิม ไม่เปลี่ยนสิทธิ์หรือขั้นตอน",
   "contentChanged": false,
   "reviewedChapters": [],
   "termsVersions": {
@@ -462,7 +462,7 @@
     "scripts/test-qa-sparks-ui.mjs": "899f815ddd9320ab07708ffbb617461ee938a8ae2b1d9b710b99c43ce7342117",
     "scripts/test-qa-typing-gate.mjs": "e87d95162a5396f04d3027a7b44a3c41c281027643496d4e2272beac625b6352",
     "scripts/test-quick-access-excel-groups.mjs": "caef1943eb7d9fb9bbc544f0c6edf1895966316e41001b6a26048be91b28e669",
-    "scripts/test-quick-access-session.mjs": "0215f5dbd3d719ebf492aec6a34ad2ee9e07a8e66f844a118d47c19cb7672d42",
+    "scripts/test-quick-access-session.mjs": "c1cbbe81c712d305d55ae1b8139cfc4f2905f94be03eeef7e52d30667355e73e",
     "scripts/test-receipt-first-ui.mjs": "bf9463f341f0653be65b08e4bcd98cc0bdb52a16eecd73bbf0990b989a7e6dd2",
     "scripts/test-receipt-recognition.mjs": "e8aed5e833a39162b060a5d2356e07b8bfdfe42964e467f3606605b7cf40eebe",
     "scripts/test-report-team-directory.mjs": "2b362534ef7be70be23b33ddf047f458813edf8dfc43038ae740fe241579fa99",
@@ -565,7 +565,7 @@
     "src/AnnouncementShieldItem.tsx": "00dad867643cdda564c0767fa596d3fb8d15e4ee7f77597c05c86eff200382d8",
     "src/announcementStore.ts": "1bd8eea5dec1c407d42d44abfe1829497a013104b757c705511b03523758f37e",
     "src/announcementTicker.css": "a50df53eca311d493d8c4214748e77dc3f2d094ff5f798334b34921069af55e8",
-    "src/App.tsx": "485c61db8ffaed8f07da29d97434808ff50bc27a925a1d1fb4cc366e15cffa29",
+    "src/App.tsx": "f1f2d8ad1a431bf6f8ba1f3ffab6781b348a71afafbb75d6f437f98171c58294",
     "src/appealActionHistory.ts": "58bb0ab1b18eba2a26d2b2a7c601fc6ff2256770dd7890a4fdcba42d3684b864",
     "src/appealActionPdfHtml.ts": "08e44105d875c45b6048f7494f9cef1ba6c568a68c9e7e0481c7587931724e4f",
     "src/AppealActionTimeline.tsx": "7c5faea2d3b55d47b4c5260b726664c5b416b67c199b177b48ef0e8a21490e05",
