@@ -293,8 +293,13 @@ const renewalStart=recoveryCheck.indexOf("ownerRecoveryGrantRef.current=Date.now
 const quotaProbeStart=recoveryCheck.indexOf("await (currentUser?.personalRecovery ? verifyPersonalRecovery() : verifyOwnerRecovery())",renewalStart);
 assert.ok(heartbeatStart>=0&&renewalStart>heartbeatStart&&quotaProbeStart>renewalStart,"verified identity must renew before Firestore quota probe");
 assert.match(recoveryCheck,/if\(Date\.now\(\)-lastQuotaProbeAt<5\*60_000\)return/);
-assert.match(recoveryUi,/verifiedOwnerRecovery && key === "system-setup"/);
-assert.match(recoveryUi,/activeTab === "user-roles" && \(verifiedOwnerRecovery \|\| \(backupMaintenanceIncident/);
+assert.match(recoveryUi,/if \(verifiedOwnerRecovery\) return "";/);
+assert.match(recoveryUi,/const navigationAllowed = \(item:SidebarNavItem\) => item.allowed \|\| \(verifiedOwnerRecovery/);
+assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "appeal-requests"/);
+assert.match(recoveryUi,/recoveryReadOnly allowReview=\{false\}/);
+assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "report-center"/);
+assert.match(recoveryUi,/data-qa-recovery-workspace=\{activeTab\}/);
+assert.match(recoveryUi,/activeTab === "user-roles" && \(\(verifiedOwnerRecovery && userAdminSection==="maintenance"\) \|\| \(backupMaintenanceIncident/);
 const systemSetup=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.url),"utf8");
 const maintenancePanel=systemSetup.slice(systemSetup.indexOf("export function MaintenancePanel("),systemSetup.indexOf("function MaintenanceHelp("));
 assert.match(maintenancePanel,/recoveryReadOnly \? \[Promise\.resolve\(readCachedMaintenanceControlState\(\)\)/);
@@ -399,3 +404,9 @@ assert.match(recoveryDashboard,/const displayActivity = props\.readOnly \? \{ \.
 assert.match(recoveryDashboard,/if \(!currentUser\?\.draftOnly && sourceCases\.length\)/);
 assert.match(recoveryUi,/if \(individual\.quota && actor && [^\n]+\) \{\s*beginQuotaReauthentication\(actor\.username\)/);
 console.log("PASS verified Role quota Dashboard keeps mounted cache and existing scope; unknown activity does not hide read-only scores");
+
+const recoveryAppealUi=readFileSync(new URL("../src/AppealRequestsMockup.tsx",import.meta.url),"utf8");
+assert.match(recoveryAppealUi,/const allowReview = !recoveryReadOnly && reviewPermission/);
+assert.match(recoveryAppealUi,/const canDiscuss = !recoveryReadOnly/);
+assert.match(recoveryAppealUi,/fetchAppealReviewDisplay\(eventTypes,currentUser,false,true\)/);
+console.log("PASS Owner recovery navigation across tabs; cached Appeal Review and report actions remain read-only");

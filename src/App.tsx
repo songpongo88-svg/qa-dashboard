@@ -5381,7 +5381,8 @@ export default function App() {
 
   const getTabBlockedReason = useCallback((tab: AppTab) => {
     if (currentUser?.personalRecovery && !["dashboard","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: only personal cached data verified";
-    if (verifiedOwnerRecovery && tab === "user-roles") return "";
+    // Navigation is not authorization to read live data or commit writes.
+    if (verifiedOwnerRecovery) return "";
     if (currentUser?.draftOnly && !["dashboard","create-evaluation","summary","qa-sparks","user-guide"].includes(tab)) return "Firebase quota: temporarily unavailable";
     if (!currentUser || sessionValidationPending || !accessRulesReady) return "";
     const workspacePermission = WORKSPACE_PAGE_PERMISSION[tab as keyof typeof WORKSPACE_PAGE_PERMISSION] as RolePermissionKey | undefined;
@@ -5709,7 +5710,11 @@ export default function App() {
   };
 
   const handleAccountMenuChange = (value: string) => {
-    if (offlineQa && value !== "logout") {setSidebarPermissionNotice(value);return;}
+    if (offlineQa && value !== "logout") {
+      if (verifiedOwnerRecovery && value==="usage-log") {navigateToTab("usage-log");return;}
+      if (verifiedOwnerRecovery && value==="user-roles") {navigateToTab("user-roles");return;}
+      setSidebarPermissionNotice(value);return;
+    }
     setAccountMenuValue(value);
 
     if (value === "change-password") {
@@ -6620,7 +6625,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!currentUser || sessionValidationPending || !accessRulesReady) return;
+    if (!currentUser || sessionValidationPending || !accessRulesReady || verifiedOwnerRecovery) return;
 
     if (activeTab === "coaching" && !coachingAllowed) {
       navigateToTab("dashboard", { replace: true });
@@ -6649,7 +6654,7 @@ export default function App() {
     if ((activeTab === "team-chat" || activeTab === "call-history") && !teamChatAllowed) {
       navigateToTab("dashboard", { replace: true });
     }
-  }, [accessRulesReady, activeTab, appealOverrideAllowed, appealRequestsAllowed, coachingAllowed, createEvaluationAllowed, currentUser, navigateToTab, preTestAllowed, roleAdminAllowed, sessionValidationPending, teamChatAllowed, trainingAttendanceAllowed, usageLogAllowed]);
+  }, [accessRulesReady, activeTab, appealOverrideAllowed, appealRequestsAllowed, coachingAllowed, createEvaluationAllowed, currentUser, navigateToTab, preTestAllowed, roleAdminAllowed, sessionValidationPending, teamChatAllowed, trainingAttendanceAllowed, usageLogAllowed, verifiedOwnerRecovery]);
 
   useEffect(() => {
     let cancelled = false;
@@ -7102,7 +7107,7 @@ export default function App() {
   const openTaskInbox = () => {
     setInboxReturnTitle("");
     navigateToTab("task-inbox");
-    void loadInboxTasks();
+    if (!offlineQa) void loadInboxTasks();
   };
 
   function resizeProfilePhotoFile(file: File): Promise<string> {
@@ -8646,7 +8651,8 @@ export default function App() {
           <nav className="qa-sidebar-nav-v39 mt-3 flex-1 space-y-1 overflow-y-auto overflow-x-hidden pb-2" aria-label="Main navigation">
             {sidebarGroups.map((group) => {
               const visibleItems = group.items;
-              const quotaUnavailable = (key:string) => offlineQa && !(verifiedOwnerRecovery && key === "system-setup") && !(currentUser.personalRecovery ? ["dashboard","qa-sparks","user-guide","logout"] : ["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"]).includes(key);
+              const quotaUnavailable = (key:string) => offlineQa && !(verifiedOwnerRecovery && !["change-password","reset-password"].includes(key)) && !(currentUser.personalRecovery ? ["dashboard","qa-sparks","user-guide","logout"] : ["dashboard","create-evaluation","summary","qa-sparks","user-guide","logout"]).includes(key);
+              const navigationAllowed = (item:SidebarNavItem) => item.allowed || (verifiedOwnerRecovery && !["change-password","reset-password"].includes(item.key));
               const isOpen = sidebarGroupsOpen[group.id] !== false;
               return <section key={group.id} className="rounded-xl">
                 {!globalSidebarCollapsed ? <button type="button" onClick={() => toggleSidebarGroup(group.id)} aria-label={group.title} aria-expanded={isOpen} title={group.description} className="qa-sidebar-section-label flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-violet-300 transition hover:bg-white/10 hover:text-white">
@@ -8654,11 +8660,11 @@ export default function App() {
                   <svg viewBox="0 0 24 24" className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </button> : null}
                 {(globalSidebarCollapsed || isOpen) ? <div className="space-y-0.5">
-                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (quotaUnavailable(item.key) || !item.allowed) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={quotaUnavailable(item.key) ? `${item.label}. ฐานข้อมูลยังไม่พร้อม` : item.allowed ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={quotaUnavailable(item.key) || !item.allowed} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={quotaUnavailable(item.key) ? `${item.label} - ฐานข้อมูลยังไม่พร้อม` : item.allowed ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${quotaUnavailable(item.key) ? "text-white/85 hover:bg-white/10" : !item.allowed ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
+                  {visibleItems.map((item) => <button key={item.key} type="button" onClick={() => { if (quotaUnavailable(item.key) || !navigationAllowed(item)) { setSidebarPermissionNotice(item.label); return; } setSidebarPermissionNotice(""); item.onClick(); }} aria-label={quotaUnavailable(item.key) ? `${item.label}. ฐานข้อมูลยังไม่พร้อม` : navigationAllowed(item) ? item.label : `${item.label}. ไม่มีสิทธิ์ใช้งาน`} aria-disabled={quotaUnavailable(item.key) || !navigationAllowed(item)} aria-current={item.active ? "page" : undefined} data-qa-nav-key={item.key} title={quotaUnavailable(item.key) ? `${item.label} - ฐานข้อมูลยังไม่พร้อม` : navigationAllowed(item) ? `${item.label} - ${item.description}` : `${item.label} - ไม่มีสิทธิ์ใช้งาน: ${item.description}`} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${quotaUnavailable(item.key) ? "text-white/85 hover:bg-white/10" : !navigationAllowed(item) ? "cursor-not-allowed border border-white/10 text-violet-300/70 hover:bg-white/5" : item.active ? "bg-white text-violet-800 shadow-sm" : item.danger ? "qa-sidebar-danger text-rose-100 hover:bg-rose-500/20" : "text-white hover:bg-white/10"}`}>
                     <SidebarGlyph name={item.icon} />
                     {!globalSidebarCollapsed ? <span className="qa-sidebar-label min-w-0 flex-1 truncate">{item.label}</span> : null}
-                    {quotaUnavailable(item.key) ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 opacity-75" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> : !item.allowed ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
-                    {item.allowed && item.badge ? <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-semibold text-white">{item.badge}</span> : null}
+                    {quotaUnavailable(item.key) ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0 opacity-75" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> : !navigationAllowed(item) ? <svg viewBox="0 0 24 24" className="ml-auto h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> : null}
+                    {navigationAllowed(item) && item.badge ? <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-semibold text-white">{item.badge}</span> : null}
                   </button>)}
                 </div> : null}
               </section>;
@@ -8878,9 +8884,29 @@ export default function App() {
           active={Boolean((activeTab==="dashboard"&&(dashboardSubTab==="case-detail"||isCaseWorkspaceTabKey(activeWorkspaceTab))&&selectedDashboardCaseId)
             ||(activeTab==="rubric"&&rubricAllowed)||(activeTab==="coaching"&&coachingAllowed))}/>
         </SparksEnabledOnly>}
-        <WorkspaceKeepAlive activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
+        <WorkspaceKeepAlive key={currentUser.username+":"+currentUser.loginAt+":"+(offlineQa?"recovery":"live")} activeKey={activeTab} retainedKeys={retainedWorkspaceAppTabs.filter(tab => !getTabBlockedReason(tab))}>
           {getTabBlockedReason(activeTab) ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700" role="status">{offlineQa ? "ฐานข้อมูลยังไม่พร้อมสำหรับเมนูนี้ สิทธิ์บัญชีไม่ได้ถูกเปลี่ยน" : "คุณไม่มีสิทธิ์เปิดหน้านี้ กรุณาติดต่อ QA หากต้องการใช้งาน"}</div>
+          ) : verifiedOwnerRecovery && activeTab === "appeal-requests" ? (
+            <AppealRequestsMockup currentUser={currentUser} recoveryReadOnly allowReview={false} allowRawdataExport={false} allowedAgentNames={null} />
+          ) : verifiedOwnerRecovery && activeTab === "report-center" ? (
+            <ReportCenterMockup currentUser={currentUser} recoveryReadOnly canViewAllAgents canExport={false} />
+          ) : verifiedOwnerRecovery && activeTab === "rubric" ? (
+            <QARubricMockup currentUser={currentUser} canManageRubric={false} initialRubricCode={selectedRubricCode} onShareLink={shareRubricLink} />
+          ) : verifiedOwnerRecovery && activeTab === "schedule" ? (
+            <ScheduleMockup currentUser={currentUser} canManagePermission={false} />
+          ) : verifiedOwnerRecovery && activeTab === "appeal" ? (
+            <AppealMockup currentUser={currentUser} recoveryReadOnly externalSelectedAgent={selectedAgentGlobal} externalSelectedCaseId={selectedAppealCaseId} roleScopedAgentNames={roleScopedAgentNames} onSelectedAgentChange={setSelectedAgentGlobal} />
+          ) : verifiedOwnerRecovery && !["dashboard","create-evaluation","summary","qa-sparks","user-guide","appeal","appeal-requests","report-center","rubric","schedule"].includes(activeTab) && !(activeTab === "user-roles" && userAdminSection === "maintenance") ? (
+            <div className="min-h-screen bg-slate-50 p-6" data-qa-recovery-workspace={activeTab}>
+              <PageHero eyebrow="QA Operations" title={sidebarGroups.flatMap(group=>group.items).find(item=>item.key===(activeTab==="user-roles"?(userAdminSection==="users"?"admin-users":"admin-roles"):activeTab))?.label || activeTab} subtitle="Read-only recovery" />
+              <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
+                <h2 className="text-lg font-bold text-slate-900">ข้อมูลในหน้านี้ยังไม่พร้อม</h2>
+                <p className="mt-2 text-sm text-slate-600">เปิด Tab ได้ตามปกติ แต่ยังไม่มีข้อมูลสำรองของหน้านี้ที่ตรวจสอบได้ การบันทึกหรือเปลี่ยนแปลงข้อมูลยังไม่เปิดใช้งาน</p>
+                {activeTab==="user-roles" && userAdminSection==="users" && ownerRecoveryDirectory.length>0 ? <div className="mt-4 overflow-x-auto"><p className="mb-2 text-xs text-slate-500">รายชื่อเป้าหมาย QA ที่ยืนยันได้จากระบบสำรอง ไม่ใช่รายชื่อผู้ใช้ทั้งหมด</p><table className="w-full text-left text-sm"><thead><tr><th className="p-2">Username</th><th className="p-2">Name</th><th className="p-2">Role</th></tr></thead><tbody>{ownerRecoveryDirectory.map(row=><tr key={row.username} className="border-t"><td className="p-2">{row.username}</td><td className="p-2">{row.displayName}</td><td className="p-2">{row.role}</td></tr>)}</tbody></table></div>:null}
+                <button type="button" className="mt-4 rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800" onClick={()=>window.dispatchEvent(new Event("qa-dashboard:quota-recovery-check"))}>ตรวจสอบการเชื่อมต่อ</button>
+              </section>
+            </div>
           ) : activeTab === "user-guide" ? (
             <UserGuide user={currentUser} permissions={knowledgePermissions} canManage={guideManageAllowed} repository={offlineQa ? bundledGuideRepository : undefined} />
           ) : activeTab === "terms" ? (
@@ -8912,7 +8938,7 @@ export default function App() {
               onRefreshData={offlineQa ? undefined : refreshQaDashboardData}
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
-              analyticsContent={analyticsAllowed ? (
+              analyticsContent={analyticsAllowed && !verifiedOwnerRecovery ? (
                 <SummaryMockup
                   userDirectory={reportUserDirectory}
                   embedded
@@ -8997,8 +9023,8 @@ export default function App() {
                 });
               }}
               onOpenAppealCase={(caseId, agentName) => {
-                if (offlineQa) return;
-                logUsageEvent(currentUser, "appeal_case_open", {
+                if (offlineQa && !verifiedOwnerRecovery) return;
+                if (!offlineQa) logUsageEvent(currentUser, "appeal_case_open", {
                   tab: "appeal",
                   case_id: caseId,
                   target_agent: agentName || "",
@@ -9178,7 +9204,7 @@ export default function App() {
           />
         ) : activeTab === "usage-log" && usageLogAllowed ? (
           <UsageLogMockup />
-        ) : activeTab === "user-roles" && (verifiedOwnerRecovery || (backupMaintenanceIncident && userAdminSection==="maintenance" && canBypassMaintenance(currentUser))) ? (
+        ) : activeTab === "user-roles" && ((verifiedOwnerRecovery && userAdminSection==="maintenance") || (backupMaintenanceIncident && userAdminSection==="maintenance" && canBypassMaintenance(currentUser))) ? (
           <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} backupControl={emergencyMaintenance} onBackupSave={changeEmergencyMaintenance} saving={emergencyBusy} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{throw Error("ยังไม่สามารถบันทึก Maintenance ใน Firestore");}} onExportPdf={()=>{}} />
         ) : activeTab === "user-roles" && roleAdminAllowed ? (
           <UserRoleAdminMockup

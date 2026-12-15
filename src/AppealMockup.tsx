@@ -12,7 +12,7 @@ import { scoreToGrade, type Grade } from "./lib/scoreIncentivePolicy";
 import { buildAppealRequests } from "./AppealRequestsMockup";
 import AppealActionTimeline from "./AppealActionTimeline";
 import type { AppealAction } from "./appealActionHistory";
-import { fetchAppealEvents } from "./appealStore";
+import { fetchAppealEvents, fetchAppealReviewDisplay } from "./appealStore";
 import { type UsageLogEvent } from "./usageLog";
 import { canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME } from "./lib/agentIdentity";
 import LoadingMascot from "./LoadingMascot";
@@ -1314,6 +1314,7 @@ function AppealedTopicsCorporateTable({
 
 export default function AppealMockup({
   currentUser,
+  recoveryReadOnly = false,
   externalSelectedAgent,
   externalSelectedCaseId,
   roleScopedAgentNames,
@@ -1321,13 +1322,15 @@ export default function AppealMockup({
   onGeneratePdf,
 }: {
   currentUser: any;
+  recoveryReadOnly?: boolean;
   externalSelectedAgent?: string;
   externalSelectedCaseId?: string;
   roleScopedAgentNames?: string[];
   onSelectedAgentChange?: (agentName: string) => void;
   onGeneratePdf?: (caseId: string, agentName?: string, pdfType?: string) => void;
 }) {
-  const evaluationActivity = useEvaluationActivity();
+  const liveActivity = useEvaluationActivity();
+  const evaluationActivity = recoveryReadOnly ? {...liveActivity,ready:true,error:false} : liveActivity;
   const [allCases, setAllCases] = useState<AppealCaseItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -1699,16 +1702,17 @@ export default function AppealMockup({
         let firebaseLoadError = "";
 
         try {
-          const appealEvents = (await fetchAppealEvents(
-            [
+          const appealTypes = [
               "appeal_request_submitted",
               "appeal_request_reviewed",
               "appeal_request_reset",
               "appeal_additional_round_opened", "appeal_additional_round_cancelled", "appeal_additional_round_expired", "appeal_additional_evidence_submitted",
               "appeal_submission_resubmitted",
-            ],
-            { limit: 2000 }
-          )) as UsageLogEvent[];
+            ];
+          const appealEvents = (recoveryReadOnly
+            ? (await fetchAppealReviewDisplay(appealTypes,currentUser,false,true)).events || []
+            : await fetchAppealEvents(appealTypes,{limit:2000})) as UsageLogEvent[];
+          if(recoveryReadOnly) firebaseLoadError="ข้อมูลสำรอง · ยังไม่ได้ตรวจสอบกับฐานข้อมูลล่าสุด";
 
           const firebaseAppealRequests = (buildAppealRequests(appealEvents) as any[])
             .filter((request) => request.status === "Approved" || request.status === "Rejected" || request.status === "Partially Approved")
