@@ -49,25 +49,25 @@ begin
    update public.qa_pg_migration_state_v1 set reserved_reads=500,lease=null,lease_until=null,updated_at=now() where id=s.id;
    return jsonb_build_object('ok',true,'status','firestore_quota_paused');
  end if;
- if p_action<>'commit' or jsonb_typeof(p_rows)<>'array' then raise exception 'invalid migration action'; end if;
+ if p_action not in ('commit','commit-partial') or jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'invalid migration action'; end if;
  n:=jsonb_array_length(p_rows);
- if n>25 then raise exception 'page too large'; end if;
+ if n>25 or (p_action='commit-partial' and n=0) then raise exception 'invalid page size'; end if;
  prior_name:=s.cursor_name;
  for x in select value from jsonb_array_elements(p_rows) loop
    last_name:=x->>'name';
    if last_name is null or left(last_name,length(prefix))<>prefix or length(last_name)<=length(prefix)
       or position('/' in substr(last_name,length(prefix)+1))>0
       or (prior_name is not null and last_name collate "C" <= prior_name collate "C")
-      or jsonb_typeof(x->'fields')<>'object' or x->>'updateTime' is null then raise exception 'invalid source document'; end if;
+      or jsonb_typeof(x->'fields') is distinct from 'object' or x->>'updateTime' is null then raise exception 'invalid source document'; end if;
    insert into public.qa_pg_migration_rows_v1(kind,document_name,source_update_time,payload)
    values(k,last_name,(x->>'updateTime')::timestamptz,x)
    on conflict(kind,document_name) do update set source_update_time=excluded.source_update_time,payload=excluded.payload,captured_at=now()
    where public.qa_pg_migration_rows_v1.source_update_time<=excluded.source_update_time;
    prior_name:=last_name;
  end loop;
- update public.qa_pg_migration_state_v1 set kind_index=kind_index+case when n<25 then 1 else 0 end,
- cursor_name=case when n<25 then null else last_name end,lease=null,lease_until=null,updated_at=now() where id=s.id;
- return jsonb_build_object('ok',true,'status','committed','kind',k,'rows',n,'collection_complete',n<25);
+ update public.qa_pg_migration_state_v1 set kind_index=kind_index+case when n<25 and p_action='commit' then 1 else 0 end,
+ cursor_name=case when n<25 and p_action='commit' then null else last_name end,lease=null,lease_until=null,updated_at=now() where id=s.id;
+ return jsonb_build_object('ok',true,'status','committed','kind',k,'rows',n,'collection_complete',n<25 and p_action='commit');
 end $$;
 revoke all on function public.qa_pg_migration_step_v1(text,uuid,jsonb) from public,anon,authenticated;
 grant execute on function public.qa_pg_migration_step_v1(text,uuid,jsonb) to service_role;
