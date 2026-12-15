@@ -31,7 +31,14 @@ const newGeneratorCall = `const officialPdf = await generateCasePdfWithAppealHis
         fallback: generateOfficialCaseDetailPdf,
       });`;
 
-if (!source.includes(newGeneratorCall)) {
+const recoveryGeneratorCall = `const generatedPdf = await generateCasePdfWithAppealHistory({
+        caseItem: recoveryCopy ? { ...caseItem, pdfRecoveryCopy: true } : caseItem,
+        currentUser,
+        pdfVariant,
+        fallback: generateOfficialCaseDetailPdf,
+      });`;
+
+if (!source.includes(newGeneratorCall) && !source.includes(recoveryGeneratorCall)) {
   if (!source.includes(oldGeneratorCall)) {
     throw new Error("Case PDF generator call anchor was not found in DashboardMockup.tsx");
   }
