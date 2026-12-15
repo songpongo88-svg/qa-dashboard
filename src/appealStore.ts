@@ -635,7 +635,8 @@ export async function fetchAppealEvents(
 export async function fetchAppealReviewDisplay(
   eventTypes: string[],
   user: { username: string; role: string },
-  forceRefresh = false
+  forceRefresh = false,
+  cacheOnly = false
 ): Promise<{ events: AppealLogEvent[] | null; verified: boolean; savedAt?: number }> {
   if (!user.username || user.role !== "Quality Assurance") throw new Error("QA review access required");
   const identity = user.username.trim().toLowerCase() + ":" + user.role;
@@ -651,6 +652,7 @@ export async function fetchAppealReviewDisplay(
     } catch { /* Unavailable storage must not trigger another server read. */ }
     return { events: null, verified: false };
   };
+  if (cacheOnly) return savedSnapshot();
   let snapshot: RecentAppealSnapshot;
   try {
     snapshot = await recentAppealSnapshot(MAX_APPEAL_EVENT_LIMIT, forceRefresh);
