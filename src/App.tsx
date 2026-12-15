@@ -6476,6 +6476,11 @@ export default function App() {
           if (await enterOwnerRecovery(actor.username)) return;
           ownerQuotaLoginRef.current=true; // Keep the current session; a quota failure is not a logout.
         }
+        if (!stillCurrent()) return;
+        if (individual.quota && actor && /^[a-z0-9._-]{2,64}$/i.test(actor.username.trim())) {
+          beginQuotaReauthentication(actor.username);
+          return;
+        }
         setIndividualPermissionError(individual.error);
         setIndividualPermissionQuota(individual.quota);
         setAccessRulesReady(false);
@@ -6564,6 +6569,11 @@ export default function App() {
       if (quota && actor?.username.trim().toLowerCase() === "songpon") {
         if(await enterOwnerRecovery(actor.username))return;
         ownerQuotaLoginRef.current=true; // Keep the current session; a quota failure is not a logout.
+      }
+      if (!stillCurrent()) return;
+      if (quota && actor && /^[a-z0-9._-]{2,64}$/i.test(actor.username.trim())) {
+        beginQuotaReauthentication(actor.username);
+        return;
       }
       setIndividualPermissionQuota(quota);
       setIndividualPermissionError("โหลดสิทธิ์การเข้าถึงไม่สำเร็จ กรุณาลองใหม่");
@@ -6676,8 +6686,12 @@ export default function App() {
       const verified = verifiedAccessRef.current;
       if (!verified || verified.identity !== permissionActorRef.current || Date.now() - verified.verifiedAt >= INACTIVITY_LIMIT_MS) {
         verifiedAccessRef.current = null;
-        setIndividualPermissionError("กรุณาตรวจสอบสิทธิ์ล่าสุดอีกครั้ง");
-        setAccessRulesReady(false);
+        const name = currentUser.username;
+        beginQuotaReauthentication(name);
+        const request = ++recoveryAutoAttemptRef.current;
+        const isCurrent = () => recoveryAutoAttemptRef.current === request;
+        const recovered = await (name.trim().toLowerCase() === "songpon" ? enterOwnerRecovery(name, undefined, isCurrent) : enterPersonalRecovery(name, undefined, isCurrent));
+        if (!recovered && isCurrent()) setLoginError("กรุณายืนยันด้วยรหัสผ่าน QA เดิม");
         return;
       }
       if (Date.now() - lastCheck < 60_000 || firestoreReadWaitMs() > 0) return;
@@ -8867,7 +8881,7 @@ export default function App() {
               <DashboardMockup
               key={currentUser.username + ":" + (currentUser.personalRecovery ? "personal-recovery" : "normal")}
               currentUser={currentUser}
-              recoveryOnly={offlineQa}
+              recoveryOnly={offlineQa || individualPermissionQuota}
               caseAgentDirectory={currentUser.personalRecovery ? [] : caseAgentDirectory}
               dashboardSubTab={dashboardSubTab}
               caseDetailWorkspaceMode={isCaseWorkspaceTabKey(activeWorkspaceTab)}
