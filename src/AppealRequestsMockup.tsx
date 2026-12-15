@@ -727,6 +727,7 @@ export default function AppealRequestsMockup({
   externalRequestId,
   onOpenRequestWorkspace,
   onReviewSaved,
+  recoveryReadOnly = false,
   allowReview: reviewPermission = false,
   allowRawdataExport = true,
   allowedAgentNames = null,
@@ -740,6 +741,7 @@ export default function AppealRequestsMockup({
   externalRequestId?: string;
   onOpenRequestWorkspace?: (requestId: string, caseId: string) => void;
   onReviewSaved?: (requestId: string) => void;
+  recoveryReadOnly?: boolean;
   allowReview?: boolean;
   allowRawdataExport?: boolean;
   // appeal-review-workspace-tabs-v59-review
@@ -748,9 +750,10 @@ export default function AppealRequestsMockup({
   additionalCaseTopics?: any[];
   onTasksChanged?: () => void;
 }) {
-  const evaluationActivity = useEvaluationActivity();
-  const allowReview = reviewPermission && currentUser?.role === "Quality Assurance";
-  const canDiscuss = Boolean(currentUser?.username);
+  const liveActivity = useEvaluationActivity();
+  const evaluationActivity = recoveryReadOnly ? {...liveActivity,ready:true,error:false} : liveActivity;
+  const allowReview = !recoveryReadOnly && reviewPermission && currentUser?.role === "Quality Assurance";
+  const canDiscuss = !recoveryReadOnly && Boolean(currentUser?.username);
   const [logs, setLogs] = useState<UsageLogEvent[]>([]);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [discussionLogs, setDiscussionLogs] = useState<UsageLogEvent[]>([]);
@@ -1011,6 +1014,12 @@ export default function AppealRequestsMockup({
         "appeal_additional_access_requested", "appeal_additional_access_decided",
         "appeal_submission_edit_started", "appeal_submission_draft_saved", "appeal_submission_resubmitted",
       ];
+      if (recoveryReadOnly) {
+        const result=await fetchAppealReviewDisplay(eventTypes,currentUser,false,true);
+        setLogs((result.events||[]) as UsageLogEvent[]);
+        setHistoryError(result.savedAt ? "แสดงข้อมูลสำรอง ณ "+formatDateTime(new Date(result.savedAt).toISOString())+" · อ่านอย่างเดียว" : "ยังไม่มีข้อมูลอุทธรณ์สำรองที่ตรวจสอบได้");
+        return false;
+      }
       if (allowReview && allowedAgentNames === null && currentUser?.username) {
         const result = await fetchAppealReviewDisplay(eventTypes, currentUser, forceRefresh);
         if (result.events !== null) setLogs(result.events as UsageLogEvent[]);
@@ -1040,7 +1049,7 @@ export default function AppealRequestsMockup({
     window.addEventListener("qa-dashboard-data-refresh", reload);
     window.addEventListener("storage", onStorage);
     return () => { window.removeEventListener("qa-dashboard-data-refresh", reload); window.removeEventListener("storage", onStorage); };
-  }, [currentUser?.username, currentUser?.role, allowReview, allowedAgentNames === null]);
+  }, [currentUser?.username, currentUser?.role, allowReview, allowedAgentNames === null, recoveryReadOnly]);
 
   useEffect(() => {
     if (!selectedRequest) {
