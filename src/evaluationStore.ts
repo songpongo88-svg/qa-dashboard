@@ -543,6 +543,10 @@ function toEvaluation(row: any): StoredEvaluation {
   };
 }
 
+export function decodeQaRecoveryEvaluationRows(rows: unknown[]): StoredEvaluation[] {
+  return rows.map(row=>toEvaluation(row)).filter(isStoredEvaluationRecord);
+}
+
 function normalizeLocalString(value: unknown) {
   return String(value || "").trim();
 }
