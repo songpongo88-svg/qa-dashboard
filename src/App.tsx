@@ -8939,7 +8939,7 @@ export default function App() {
               dataCheckedAt={qaDataCheckedAt}
               dataRefreshKey={qaDataRefreshKey}
               analyticsContent={analyticsAllowed ? (
-                !verifiedOwnerRecovery ? <SummaryMockup
+                <SummaryMockup
                   userDirectory={reportUserDirectory}
                   embedded
                   currentUser={currentUser}
@@ -8968,7 +8968,7 @@ export default function App() {
                   onSelectedMonthChange={setCaseSelectedMonth}
                   onSelectedWeekChange={setCaseSelectedWeek}
                   onSelectedYearChange={setCaseSelectedYear}
-                /> : null
+                />
               ) : null}
               reportGeneratorContent={reportCenterAllowed ? (
                 <ReportCenterMockup
