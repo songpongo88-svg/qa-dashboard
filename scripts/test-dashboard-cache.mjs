@@ -20,6 +20,13 @@ try{
  window.sessionStorage.clear();
  assert.equal(cache.readDashboardRecoverySnapshot(scope).cases[0].caseId,'AA111111','fresh tab restores the same account from durable storage');
  assert.equal(await cache.readDashboardRecoverySnapshotForView(other),null,'never reuse another account snapshot');
+ const ownerScope='songpon|quality assurance|old team';
+ cache.saveDashboardRecoverySnapshot(ownerScope,{...snapshot('AA100001'),cases:[{caseId:'AA100001',targetUsername:'admin1'},{caseId:'AA100002',targetUsername:'admin2'}]});
+ cache.saveDashboardRecoverySnapshot('songpon|admin live chat|other team',snapshot('AA999999'));
+ const ownerBackup=await cache.readOwnerDashboardRecovery('songpon');
+ assert.equal(ownerBackup.cases.length,2,'verified owner can retrieve the fuller QA snapshot across team keys');
+ assert.equal(await cache.readOwnerDashboardRecovery('other'),null,'no owner recovery for another username');
+ assert.equal(await cache.readPersonalDashboardRecovery('admin1'),null,'never read cases out of the owner account snapshot');
  const stale=Date.now()-2*24*60*60*1000;
  const staleScope='stale|quality assurance|team a';
  cache.saveDashboardRecoverySnapshot(staleScope,snapshot('AA222222',stale));

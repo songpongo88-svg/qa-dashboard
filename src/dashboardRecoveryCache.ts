@@ -119,14 +119,23 @@ export function saveDashboardRecoverySnapshot<C, N>(accountScope: string, data: 
 // previous normal session. Read only its own username's prior snapshots, and
 // discard every case that does not carry the exact stable target username.
 export async function readPersonalDashboardRecovery<C extends {targetUsername?:string},N extends {targetUsername?:string}>(username:string):Promise<DashboardRecoverySnapshot<C,N>|null> {
+  return readRecoverySnapshotsByAccount<C,N>(username,false);
+}
+// Only the independently verified full-scope QA owner may use this reader.
+// Still restrict snapshots to the owner's exact username and historical QA role.
+export async function readOwnerDashboardRecovery<C extends {targetUsername?:string},N extends {targetUsername?:string}>(username:string):Promise<DashboardRecoverySnapshot<C,N>|null> {
+  if(username.trim().toLowerCase()!=="songpon")return null;
+  return readRecoverySnapshotsByAccount<C,N>(username,true);
+}
+async function readRecoverySnapshotsByAccount<C extends {targetUsername?:string},N extends {targetUsername?:string}>(username:string,owner:boolean):Promise<DashboardRecoverySnapshot<C,N>|null> {
   const user=username.trim().toLowerCase();
   if(!user||typeof window==="undefined")return null;
-  const prefix=PREFIX+encodeURIComponent(user+"|");
+  const prefix=PREFIX+encodeURIComponent(user+(owner?"|quality assurance|":"|"));
   const owns=(item:{targetUsername?:string})=>String(item.targetUsername||"").trim().toLowerCase()===user;
   let latest:DashboardRecoverySnapshot<C,N>|null=null;
   const accept=(value:unknown)=>{
     if(!validSnapshot<C,N>(value,VIEW_MAX_AGE_MS))return;
-    const cases=value.cases.filter(owns), noCaseEvaluations=value.noCaseEvaluations.filter(owns);
+    const cases=owner?value.cases:value.cases.filter(owns), noCaseEvaluations=owner?value.noCaseEvaluations:value.noCaseEvaluations.filter(owns);
     if(!cases.length&&!noCaseEvaluations.length)return;
     latest=preferRecoverySnapshot({...value,cases,noCaseEvaluations,appealMergeCount:cases.filter(item=>(item as C & {hasAppealHistory?:boolean}).hasAppealHistory).length},latest);
   };
