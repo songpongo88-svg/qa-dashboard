@@ -263,6 +263,8 @@ assert.match(recoveryCheck,/if\(denied\)\{handleLogout\(\)/);
 assert.match(recoveryCheck,/beginQuotaReauthentication\(name\)/);
 assert.match(recoveryCheck,/const isCurrent=\(\)=>recoveryAutoAttemptRef\.current===request/);
 assert.match(recoveryCheck,/window\.addEventListener\("focus",onReturn\)/);
+assert.match(recoveryCheck,/window\.addEventListener\("qa-dashboard:quota-recovery-check",onReturn\)/);
+assert.match(recoveryCheck,/if\(result\.recovery===false\)\{noteFirestoreDisplayReadSuccess\(\);setRecoveryCentralReady\(true\)/);
 assert.match(recoveryCheck,/document\.addEventListener\("visibilitychange",onReturn\)/);
 assert.doesNotMatch(recoveryCheck,/Date\.now\(\)>=ownerRecoveryGrantRef\.current\)handleLogout/);
 assert.match(recoveryUi,/\(legacyRecovery \|\| recoveryRestoreHintIsRecent\(\)\) && recoveryRestoreHintIsRecent\(\) && await enterOwnerRecovery\("songpon",undefined,\(\)=>!cancelled\)/);
@@ -298,6 +300,8 @@ assert.match(recoveryUi,/const navigationAllowed = \(item:SidebarNavItem\) => it
 assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "appeal-requests"/);
 assert.match(recoveryUi,/recoveryReadOnly allowReview=\{false\}/);
 assert.match(recoveryUi,/verifiedOwnerRecovery && activeTab === "report-center"/);
+assert.match(recoveryUi,/analyticsContent=\{analyticsAllowed \? \(\s*<SummaryMockup/);
+assert.doesNotMatch(recoveryUi,/!verifiedOwnerRecovery \? <SummaryMockup/);
 assert.match(recoveryUi,/data-qa-recovery-workspace=\{activeTab\}/);
 assert.match(recoveryUi,/activeTab === "user-roles" && \(\(verifiedOwnerRecovery && userAdminSection==="maintenance"\) \|\| \(backupMaintenanceIncident/);
 const systemSetup=readFileSync(new URL("../src/UserRoleAdminMockup.tsx",import.meta.url),"utf8");
