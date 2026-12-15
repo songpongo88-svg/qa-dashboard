@@ -1,7 +1,7 @@
 import CaseHistoryDrawer from "./CaseHistoryDrawer";
 import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
-import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, readPersonalDashboardRecovery, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
+import { readDashboardRecoverySnapshot, readDashboardRecoverySnapshotForView, readPersonalDashboardRecovery, readOwnerDashboardRecovery, saveDashboardRecoverySnapshot } from "./dashboardRecoveryCache";
 import { useEvaluationActivity, EvaluationActivityUnavailable } from "./EvaluationActivityContext";
 import { evaluationCaseBlocked, withEvaluationActivity, evaluationScopeHold, normalizeEvaluationActivity, type EvaluationActivity } from "./evaluationActivity";
 import { fetchQaCentralRecovery, filterQaRecoveryReport } from "./qaCentralRecovery";
@@ -6686,10 +6686,12 @@ export default function DashboardMockup({
       try {
         // Large complete snapshots live only in IndexedDB. Web Storage may
         // still contain a smaller, older copy: check both before reusing it.
-        const persisted = currentUser?.personalRecovery ? await readPersonalDashboardRecovery<CaseItem,StoredEvaluation>(String(currentUser.username||"")) : await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
+        const ownerRecovery = recoveryOnly && currentUser?.draftOnly && !currentUser.personalRecovery && String(currentUser.username||"").trim().toLowerCase()==="songpon" && isQualityAssuranceRole(currentUser.role);
+        const persisted = currentUser?.personalRecovery ? await readPersonalDashboardRecovery<CaseItem,StoredEvaluation>(String(currentUser.username||"")) : ownerRecovery ? await readOwnerDashboardRecovery<CaseItem,StoredEvaluation>(String(currentUser.username||"")) : await readDashboardRecoverySnapshotForView<CaseItem,StoredEvaluation>(dashboardAccountScope);
         if (cancelled) return;
-        if (persisted && (!cached || persisted.cachedAt > cached.cachedAt ||
-          (persisted.cachedAt === cached.cachedAt && persisted.cases.length > cached.cases.length))) {
+        if (persisted && (!cached || (recoveryOnly
+          ? persisted.cases.length > cached.cases.length || (persisted.cases.length === cached.cases.length && persisted.cachedAt > cached.cachedAt)
+          : persisted.cachedAt > cached.cachedAt || (persisted.cachedAt === cached.cachedAt && persisted.cases.length > cached.cases.length)))) {
           cached = {
             ...persisted, accountScope:dashboardAccountScope, cacheKey:initialDashboardCacheKey.current,
             cases:persisted.cases.map(item=>({...item,
@@ -6718,10 +6720,9 @@ export default function DashboardMockup({
               return;
             }catch(error){
               if(cancelled)return;
-              setAllCases([]);setNoCaseEvaluations([]);setAppealMergeCount(0);setLastLoadedAt(0);setCentralRecoveryActivity(null);
-              setLoadError("ยังโหลดข้อมูลสำรองกลางไม่สำเร็จ กรุณาอัปเดตอีกครั้ง");
-              setReadOnlyRecovery(true);
-              return;
+              // A failed central backup request must not erase an independently
+              // scoped local backup. Continue to the personal-only recovery below.
+              setCentralRecoveryActivity(null);
             }
           }
           // A normal session reaching this branch has a retained verified role.
