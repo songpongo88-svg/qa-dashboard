@@ -25,7 +25,7 @@ const fail=code=>{throw Object.assign(new Error(code),{code,status:503});};
 export async function qaRecoveryRequest(body,fetcher=fetch){
  const token=String(process.env.QA_RECOVERY_SYNC_TOKEN||"");
  if(!/^[a-f0-9]{64}$/.test(token))fail("QA_RECOVERY_TRANSPORT_UNCONFIGURED");
- const r=await fetcher(EDGE,{method:"POST",cache:"no-store",signal:AbortSignal.timeout(35000),headers:{"content-type":"application/json","x-qa-recovery-token":token},body:JSON.stringify(body)});
+ const r=await fetcher(EDGE,{method:"POST",cache:"no-store",signal:AbortSignal.timeout(body.action==="grant"?8000:35000),headers:{"content-type":"application/json","x-qa-recovery-token":token},body:JSON.stringify(body)});
  const j=await r.json().catch(()=>null);
  if(!r.ok||j?.ok!==true)fail("QA_RECOVERY_TRANSPORT_"+r.status);
  return j;
@@ -73,7 +73,7 @@ export function prepareRecoveryRows(source){
  }
  for(const row of result.profiles)row.payload.uniqueAgentAliases=[...new Set([row.payload.displayName,row.payload.agentName])].filter(n=>aliases.get(nameKey(n))?.size===1);
  const matchName=n=>{const ids=aliases.get(nameKey(n));return ids?.size===1?[...ids][0]:null;};
- const subject=(explicit,names)=>{const key=norm(explicit);if(key)return profiles.has(key)?key:null;const matches=new Set(names.map(matchName).filter(Boolean));return matches.size===1?[...matches][0]:null;};
+ const subject=(explicit,names)=>{const key=norm(explicit),matches=new Set(names.map(matchName).filter(Boolean));if(key)return profiles.has(key)&&(!matches.size||(matches.size===1&&matches.has(key)))?key:null;return matches.size===1?[...matches][0]:null;};
  const roles=new Set();
  for(const row of source.role_permissions){
    const p=row.payload,scopeKey=roleScopeKey(p.roleName||p.role_name||row.documentId);
