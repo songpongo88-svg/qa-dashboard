@@ -145,7 +145,6 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         <button type="button" className="an-refresh" onClick={()=>void refresh()} disabled={loading}>รีเฟรช</button>
       </div>
     </div>
-    {state.status==="open"?<div className="an-alert" role="status"><strong>{finalFive?"เข้าสู่ช่วงลุ้น Jackpot":"ช่วงสะสม Jackpot"}</strong> · เหลือ {remaining} หมายเลข<br/>กติกาใหม่: ก่อนเหลือ 5 หมายเลข หากเปิดตรงเลขลับ ระบบจะสุ่มย้ายเลขลับไปยังเลขที่ยังไม่เปิดและจ่ายโบนัสตามปกติ เมื่อเหลือ 5 หมายเลข ระบบจะล็อกเลขลับและสามารถพบ Jackpot ได้</div>:null}
     {dailyExhausted&&state.status==="open"?<div role="status" className="an-alert">ใช้สิทธิ์ครบ 5 ครั้งแล้ววันนี้ · เล่นใหม่ได้ตั้งแต่ 00:00 น. วันถัดไป (เวลาไทย)</div>:null}
     {error?<div role="alert" className="an-alert an-alert--danger">{error}</div>:null}
     {notice?<div role="status" className="an-alert">{notice}</div>:null}
@@ -188,7 +187,7 @@ export default function AngelNumberGame({username,sessionId,adminAccess=false,ba
         <p>{ANGEL_CAPTIONS[selected]}</p>
         <div className="an-price"><span>ค่าเปิดหมายเลข</span><strong>5 Sparks</strong></div>
         <div className="an-price"><span>Sparks ของคุณ (ล่าสุดที่โหลด)</span><strong>{fmt(balance)}</strong></div>
-        <p className="an-note">{finalFive?"ช่วง 5 หมายเลขสุดท้าย: หากเปิดตรงเลขลับ จะชนะ Jackpot ทันที":"ช่วงสะสม Jackpot: ยังไม่สามารถชนะ Jackpot ได้ หากเปิดตรงเลขลับ ระบบจะย้ายเลขลับไปยังเลขที่ยังไม่เปิด"} · หากไม่ชนะ รับคืน 5 Sparks พร้อมโบนัสสุ่ม 5–50 Sparks</p>
+        <p className="an-note">{finalFive?"ช่วง 5 หมายเลขสุดท้าย: หากเปิดตรงเลขลับ จะชนะ Jackpot ทันที":"ช่วงสะสมโบนัส: ยังไม่สามารถชนะ Jackpot ได้"} · หากไม่ชนะ รับคืน 5 Sparks พร้อมโบนัสสุ่ม 5–50 Sparks</p>
         <div className="an-actions"><button type="button" disabled={busy} onClick={()=>setSelected(null)}>ยกเลิก</button>
           <button type="button" className="an-primary" disabled={!canPlay||balance<5} onClick={()=>void open()}>{busy?"กำลังเปิด…":"ยืนยัน (ใช้ 5 Sparks)"}</button></div>
       </div></div>:null}
