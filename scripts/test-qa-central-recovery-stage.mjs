@@ -64,7 +64,8 @@ console.log("PASS recovery Edge identity/role parity, Admin row isolation, Senio
 
 // Both scheduled jobs must share one serverless entrypoint on Hobby.
 const recoveryCronConfig=JSON.parse(readFileSync(new URL("../vercel.json",import.meta.url),"utf8"));
-assert.ok(recoveryCronConfig.crons.some(c=>c.path==="/api/cron/sparks-profile-reconcile?task=qa-recovery"&&c.schedule==="15 8 * * *"));
+assert.ok(recoveryCronConfig.crons.some(c=>c.path==="/api/cron/sparks-profile-reconcile?task=qa-migration"&&c.schedule==="15 8 * * *"));
+assert.ok(!recoveryCronConfig.crons.some(c=>c.path.includes("task=qa-recovery")));
 assert.ok(recoveryCronConfig.crons.some(c=>c.path==="/api/cron/sparks-profile-reconcile"&&c.schedule==="15 11 * * *"));
 assert.ok(!recoveryCronConfig.crons.some(c=>c.path==="/api/cron/qa-recovery-sync"));
 const sharedCron=(await import("../api/cron/sparks-profile-reconcile.js")).default;
@@ -76,3 +77,26 @@ try{
  const invalid=responseFor();await sharedCron({method:"GET",headers:{authorization:"Bearer "+process.env.CRON_SECRET},query:{task:"unknown"}},invalid);assert.equal(invalid.code,400);
 }finally{if(previousSecret===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=previousSecret;}
 console.log("PASS shared cron route schedules and rejects unauthorized recovery calls");
+
+import {makeMigrationQuery,readMigrationPage,runPostgresMigration} from "../server/qaPostgresMigration.js";
+const migrationClaim={status:"claimed",kind:"profiles",collection:"qa_user_profiles",cursor:null,lease:generation,limit:25};
+const profileRoot="projects/qa-dashboard-b0b5d/databases/(default)/documents/qa_user_profiles/";
+assert.equal(makeMigrationQuery(migrationClaim).structuredQuery.limit,25);
+assert.ok(!makeMigrationQuery(migrationClaim).structuredQuery.select.fields.some(f=>f.fieldPath==="password"));
+assert.deepEqual(makeMigrationQuery({...migrationClaim,cursor:profileRoot+"a"}).structuredQuery.startAt,{values:[{referenceValue:profileRoot+"a"}],before:false});
+assert.throws(()=>makeMigrationQuery({...migrationClaim,cursor:profileRoot+"a/other"}),/INVALID_CURSOR/);
+const migrationDocument={name:profileRoot+"a",updateTime:sourceReadAt,fields:{username:{stringValue:"admin.a"},password:{stringValue:"must-not-copy"}}};
+const readFixture=async()=>Response.json([{readTime:sourceReadAt,document:migrationDocument}]);
+const firstPage=await readMigrationPage(migrationClaim,"fixture",readFixture);
+assert.equal(firstPage.action,"commit");
+assert.equal(firstPage.rows[0].fields.password,undefined);
+await assert.rejects(readMigrationPage(migrationClaim,"fixture",async()=>Response.json({error:{status:"RESOURCE_EXHAUSTED"}},{status:429})),/FIRESTORE_QUOTA/);
+await assert.rejects(readMigrationPage(migrationClaim,"fixture",async()=>Response.json([{document:migrationDocument}])),/SOURCE_UNAVAILABLE/);
+const actions=[];let claims=0;
+const paused=await runPostgresMigration({getToken:async()=>"fixture",request:async body=>{actions.push(body);if(body.action==="claim"){claims++;return {...migrationClaim,cursor:claims===2?profileRoot+"a":null};}if(body.action==="commit")return {status:"committed",rows:body.rows.length};if(body.action==="quota")return {status:"firestore_quota_paused"};throw new Error("unexpected action");},readPage:async claim=>{if(claim.cursor)throw Object.assign(new Error("quota"),{code:"QA_MIGRATION_FIRESTORE_QUOTA"});return firstPage;}});
+assert.equal(paused.status,"firestore_quota_paused");assert.equal(paused.rows,1);
+assert.deepEqual(actions.map(x=>x.action),["claim","commit","claim","quota"]);
+const budget=await runPostgresMigration({request:async()=>({status:"daily_budget_reached"}),getToken:async()=>{throw new Error("must not read Firebase");}});
+assert.equal(budget.status,"daily_budget_reached");assert.equal(budget.pages,0);
+const unauthorizedMigration=responseFor();await sharedCron({method:"GET",headers:{},query:{task:"qa-migration"}},unauthorizedMigration);assert.equal(unauthorizedMigration.code,401);
+console.log("PASS PostgreSQL migration: cursor resume, credential exclusion, verified checkpoint, quota pause, no read after daily budget");
