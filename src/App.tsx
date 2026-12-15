@@ -72,7 +72,7 @@ import { upsertStoredEvaluation, isTestCaseEvaluation, invalidateStoredEvaluatio
 import { useDeletedEvaluationRecovery } from "./useDeletedEvaluationRecovery";
 import { useDashboardAutoRefresh } from "./useDashboardAutoRefresh";
 import { fetchDashboardRevision } from "./dashboardRevision";
-import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs, hasFirestoreReadBackoff, probeFirestoreReadRecovery } from "./firestoreReadPolicy";
+import { firestoreReadWaitMs, isFirestoreQuotaError, noteFirestoreReadError, recordFirestoreSnapshotDocs, hasFirestoreReadBackoff, probeFirestoreReadRecovery, noteFirestoreDisplayReadSuccess } from "./firestoreReadPolicy";
 import { maintenanceStateAt, type MaintenanceControlState } from "./maintenanceControlStore";
 import PageHero from "./PageHero";
 import TeamChatMockup, { ChatAttachment, ChatMessage, OnlineUser, WebRtcSignal } from "./TeamChatMockup";
@@ -7540,7 +7540,7 @@ export default function App() {
         if(currentUser?.personalRecovery && result?.ok===true && (result.actor?.username!==currentUser.username || normalizeRoleName(result.actor?.role)!==currentUser.role || result.actor?.status!=="Active")) { clearLocalSession("บัญชีสำรองเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่");return; }
         if(result?.ok===true && (result.recovery===false || (currentUser?.personalRecovery ? (result.actor?.username===currentUser.username && result.actor?.role===currentUser.role && result.actor?.status==="Active") : (result.actor?.username==="songpon"&&result.actor?.role==="Quality Assurance"&&result.actor?.status==="Active")))){
           ownerRecoveryGrantRef.current=Date.now()+recoveryIdentityLeaseMs;
-          if(result.recovery===false){setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
+          if(result.recovery===false){noteFirestoreDisplayReadSuccess();setRecoveryCentralReady(true);setOwnerRecoveryNotice("Firebase ตอบสนองแล้ว · ตรวจสอบสิทธิ์เดิมอัตโนมัติ · หากมี Evaluate เปิดอยู่ให้ Save Draft ก่อนคืนสิทธิ์");}
           else {
             setRecoveryCentralReady(false);setRecoverySparksActor(result.actor);
             if(currentUser?.personalRecovery){
@@ -7581,12 +7581,16 @@ export default function App() {
     checkExpiry();
     const refresh=window.setInterval(()=>void check(),60_000);
     const expiry=window.setInterval(checkExpiry,1000);
+    // The existing Dashboard refresh button requests the same bounded probe.
+    // Never issue a bulk Firestore read or bypass the five-minute quota throttle.
+    window.addEventListener("qa-dashboard:quota-recovery-check",onReturn);
     window.addEventListener("focus",onReturn);
     window.addEventListener("online",onReturn);
     document.addEventListener("visibilitychange",onReturn);
     return()=>{
       alive=false;
       window.clearInterval(refresh);window.clearInterval(expiry);
+      window.removeEventListener("qa-dashboard:quota-recovery-check",onReturn);
       window.removeEventListener("focus",onReturn);
       window.removeEventListener("online",onReturn);
       document.removeEventListener("visibilitychange",onReturn);
