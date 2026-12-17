@@ -1079,7 +1079,9 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
         ot: (entry: ShiftScheduleEntry) => scheduleOtLabel(entry),
         colors: liveColors,
       };
-      const source = template || (sourceFileRef.current?.name === month.sourceFileName ? sourceFileRef.current : null);
+      // The normal export is always rebuilt from the selected live month.
+      // Only the explicit template button may preserve the original workbook.
+      const source = template;
       if (source) {
         const workbook = XLSX.read(source.bytes,{type:"array",cellDates:false,cellStyles:true});
         const sourceColors = await readScheduleSourceColors(source.bytes);
@@ -1129,7 +1131,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
         });
         const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
         downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
-        setMessage("Export ตารางล่าสุดพร้อมสีแล้ว · หากต้องการตำแหน่ง/สูตรตรงต้นฉบับ ให้เลือก Export ตามไฟล์ต้นฉบับ");
+        setMessage("Export เฉพาะเดือนที่เลือกแล้ว · Monthly Schedule / Daily Schedule / OT & Notes");
       }
     } catch (error) {
       console.error("Export current SCH schedule failed",error);
@@ -1690,7 +1692,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
                   type="button"
                   onClick={() => void exportCurrentSchedule()}
                   disabled={exporting}
-                  title="Export ตารางล่าสุดพร้อมสี; เลือกไฟล์ต้นฉบับหากต้องการตำแหน่งและสูตรเดิม"
+                  title="Export เฉพาะเดือนที่เลือก: Monthly Schedule, Daily Schedule และ OT & Notes"
                   className="rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"
                 >
                   {exporting ? "กำลัง Export..." : "Export SCH Excel"}

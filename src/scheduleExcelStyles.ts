@@ -124,15 +124,21 @@ function styleEditor(doc: Document) {
 export async function styledScheduleBytes(workbook: XLSX.WorkBook, colors: Map<string,ScheduleColors>) {
   const zip = await JSZip.loadAsync(XLSX.write(workbook,{type:"array",bookType:"xlsx",compression:true}));
   const {paths} = await workbookSheets(zip);
-  const path = paths.get("Current Schedule");
-  if (!path) throw Error("Missing Current Schedule");
-  const sheet = await read(zip,path), styles = await read(zip,"xl/styles.xml");
+  const monthlyName = paths.has("Monthly Schedule") ? "Monthly Schedule" : "Current Schedule";
+  if (!paths.has(monthlyName)) throw Error("Missing Monthly Schedule");
+  const styles = await read(zip,"xl/styles.xml");
   const apply = styleEditor(styles);
-  for (const cell of Array.from(sheet.getElementsByTagNameNS("*","c"))) {
-    const color = colors.get(cell.getAttribute("r") || "");
-    if (color) apply(cell,color);
+  for (const name of [monthlyName, "Daily Schedule"]) {
+    const path = paths.get(name);
+    if (!path) continue;
+    const sheet = await read(zip,path);
+    for (const cell of Array.from(sheet.getElementsByTagNameNS("*","c"))) {
+      const address = cell.getAttribute("r") || "";
+      const color = colors.get(name === monthlyName ? address : `${name}!${address}`);
+      if (color) apply(cell,color);
+    }
+    zip.file(path,serialize(sheet));
   }
-  zip.file(path,serialize(sheet));
   zip.file("xl/styles.xml",serialize(styles));
   return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
 }

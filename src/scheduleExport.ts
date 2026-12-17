@@ -76,14 +76,17 @@ function createScheduleWorkbook(
   const shift = (entry: ShiftScheduleEntry) => current && display
     ? cellText(display.shift(entry))
     : uploadedShiftValue(entry);
+  const workMode = (entry: ShiftScheduleEntry) => {
+    const rawMode = current && display ? cellText(display.workMode(entry)) : "";
+    return rawMode.toLowerCase() === "workspace" ? "Office" : rawMode;
+  };
   const scheduleCell = (entry: ShiftScheduleEntry) => {
     const value = shift(entry);
-    const rawMode = current && display ? cellText(display.workMode(entry)) : "";
-    const mode = rawMode.toLowerCase() === "workspace" ? "Office" : rawMode;
+    const mode = workMode(entry);
     return mode ? `${value} (${mode})` : value;
   };
   const noteDetails = (entry: ShiftScheduleEntry) => current
-    ? { ot: cellText(display?.ot(entry) || entry.otText), note: cellText(entry.note) }
+    ? { ot: cellText(display ? display.ot(entry) : entry.otText), note: cellText(entry.note) }
     : uploadedOtAndNote(entry);
   const dates = sourceDateLabels(monthKey);
   const names = new Map<string, { agent: ShiftScheduleEntry; dates: Map<string, ShiftScheduleEntry> }>();
@@ -151,14 +154,37 @@ function createScheduleWorkbook(
     ...dates.map(() => ({ wch: 17 })),
   ];
   gridSheet["!autofilter"] = { ref: `A6:${XLSX.utils.encode_col(3 + dates.length)}${Math.max(6, grid.length)}` };
-  XLSX.utils.book_append_sheet(workbook, gridSheet, current ? "Current Schedule" : "Uploaded Schedule");
+  XLSX.utils.book_append_sheet(workbook, gridSheet, current ? "Monthly Schedule" : "Uploaded Schedule");
+
+  if (current && display) {
+    // Date-first list: every calendar day, in imported employee order.
+    // Missing records stay visibly missing; never invent work or OFF assignments.
+    const daily: (string | number)[][] = [["Date", "Employee ID", "Full Name", "Nickname", "Section", "Shift / Status", "Work Mode", "OT", "Note"]];
+    for (const dateLabel of dates) {
+      const [dd, mm, yyyy] = dateLabel.split("/");
+      const date = `${yyyy}-${mm}-${dd}`;
+      for (const person of people) {
+        const agent = person.agent;
+        const entry = person.dates.get(date);
+        const details = entry ? noteDetails(entry) : { ot: "", note: "" };
+        const row = daily.length;
+        daily.push([dateLabel, cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname), cellText(agent.section), entry ? shift(entry) : "", entry ? workMode(entry) : "", details.ot, entry ? details.note : "ไม่พบข้อมูลกะใน SCH"]);
+        if (entry) colors.set(`Daily Schedule!${XLSX.utils.encode_cell({r:row,c:5})}`, display.colors?.(entry) || scheduleColors(entry, display.workMode(entry)));
+      }
+    }
+    const dailySheet = XLSX.utils.aoa_to_sheet(daily);
+    dailySheet["!cols"] = [{wch:15},{wch:17},{wch:32},{wch:17},{wch:23},{wch:22},{wch:15},{wch:24},{wch:65}];
+    dailySheet["!autofilter"] = {ref:`A1:I${Math.max(1,daily.length)}`};
+    XLSX.utils.book_append_sheet(workbook, dailySheet, "Daily Schedule");
+  }
 
   const noteSheet = XLSX.utils.aoa_to_sheet(otNotes);
   noteSheet["!cols"] = [
     { wch: 17 }, { wch: 32 }, { wch: 23 }, { wch: 15 },
     { wch: 19 }, { wch: 21 }, { wch: 76 },
   ];
-  XLSX.utils.book_append_sheet(workbook, noteSheet, current ? "Current OT Notes" : "Uploaded OT Notes");
+  noteSheet["!autofilter"] = {ref:`A1:G${Math.max(1,otNotes.length)}`};
+  XLSX.utils.book_append_sheet(workbook, noteSheet, current ? "OT & Notes" : "Uploaded OT Notes");
 
   const info = XLSX.utils.aoa_to_sheet([
     ["SCH Export Information", ""],
@@ -176,7 +202,7 @@ function createScheduleWorkbook(
       : "ค่าที่แก้ไขแล้วแต่ไม่มี excel* เก็บไว้จะระบุว่าไม่พบค่าต้นฉบับ แทนการเดา"],
   ]);
   info["!cols"] = [{ wch: 26 }, { wch: 95 }];
-  XLSX.utils.book_append_sheet(workbook, info, "Export Info");
+  if (!current) XLSX.utils.book_append_sheet(workbook, info, "Export Info");
   currentColorMaps.set(workbook, colors);
   return workbook;
 }
