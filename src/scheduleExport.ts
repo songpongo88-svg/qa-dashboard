@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import type { ShiftScheduleEntry, ShiftScheduleMonth } from "./scheduleStore";
-import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
+import type { ScheduleColors } from "./scheduleAppearance";
 import { canonicalAgentIdentityKey } from "./lib/agentIdentity";
 
 /**
@@ -58,15 +58,44 @@ function sourceDateLabels(monthKey: string) {
 
 export type ScheduleRoleProfile = { username?: string; agentName?: string; displayName?: string; role?: string };
 
-/** Section is an imported grouping label, never a verified user role. */
+/** Resolve against Administration Users, not the imported section. */
 export function resolveScheduleExportRole(entry: ShiftScheduleEntry, profiles: readonly ScheduleRoleProfile[]): string {
-  const name = canonicalAgentIdentityKey(entry.agentName);
-  const id = cellText(entry.employeeId).toLowerCase();
-  const byId = id ? profiles.filter(p => cellText(p.username).toLowerCase() === id) : [];
-  const byName = name ? profiles.filter(p => [p.agentName,p.displayName].some(value => canonicalAgentIdentityKey(value) === name)) : [];
-  const matches = byId.length ? byId : byName;
-  if (matches.length !== 1 || (byId.length && name && [matches[0]?.agentName,matches[0]?.displayName].some(value => canonicalAgentIdentityKey(value)) && !byName.includes(matches[0]))) return "ไม่พบ Role ที่ยืนยันได้";
-  return cellText(matches[0].role) || "ไม่พบ Role ที่ยืนยันได้";
+  const norm = (v: unknown) => canonicalAgentIdentityKey(v);
+  const name = norm(entry.agentName);
+  const id = norm(entry.employeeId);
+  const first = norm(cellText(entry.agentName).split(/\s+/)[0]);
+  const last = norm(cellText(entry.agentName).split(/\s+/).slice(1).join(" "));
+  const profileNames = (p: ScheduleRoleProfile) => [cellText(p.agentName),cellText(p.displayName)].filter(Boolean);
+  const valid = profiles.filter(p=>cellText(p.role));
+  const select = (rows: ScheduleRoleProfile[]) => {
+    const roles = [...new Set(rows.map(p=>cellText(p.role)))];
+    return roles.length === 1 ? roles[0] : "";
+  };
+  // Exact full name wins over stale/imported employee identifiers.
+  const exact = name ? valid.filter(p=>profileNames(p).some(n=>norm(n)===name)) : [];
+  if (exact.length) return select(exact);
+  const byLogin = valid.filter(p=>norm(p.username) && (norm(p.username)===name || norm(p.username)===id));
+  if (byLogin.length) return select(byLogin);
+  if (!first || !last) return "";
+  // Match the given name plus a small surname spelling difference.
+  const close = (a: string,b: string) => {
+    if (!a || !b || Math.abs(a.length-b.length)>2) return false;
+    let prev = Array.from({length:b.length+1},(_,i)=>i);
+    for (let i=1;i<=a.length;i++) {
+      const next=[i];
+      for (let j=1;j<=b.length;j++) next[j]=Math.min(prev[j]+1,next[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+      prev=next;
+    }
+    return prev[b.length]<=2;
+  };
+  const near = valid.filter(p=>profileNames(p).some(n=>{
+    const parts=n.split(/\s+/);
+    return norm(parts[0])===first && close(norm(parts.slice(1).join(" ")),last);
+  }));
+  if (near.length) return select(near);
+  // Some older Users have only a given name as both full name and login.
+  const loginOnly=valid.filter(p=>norm(p.username)===first && profileNames(p).every(n=>norm(n)===first));
+  return select(loginOnly);
 }
 
 export type ScheduleDisplayFormat = {
@@ -119,7 +148,7 @@ function createScheduleWorkbook(
   // do not alphabetically reorder employees in Current or Uploaded exports.
   const people = [...names.values()];
   const roles = new Map(people.map(person => [identity(person.agent), resolveScheduleExportRole(person.agent, display?.userDirectory || [])]));
-  const sectionOrRole = (agent: ShiftScheduleEntry) => current ? roles.get(identity(agent)) || "ไม่พบ Role ที่ยืนยันได้" : cellText(agent.section);
+  const sectionOrRole = (agent: ShiftScheduleEntry) => current ? roles.get(identity(agent)) || "" : cellText(agent.section);
 
   const grid: (string | number)[][] = [
     [current ? "SCH — ตารางกะล่าสุดหลังนำเข้าและแก้ไขในระบบ" : "SCH — ตารางกะจากข้อมูลที่เคยอัปโหลด", monthKey],
@@ -139,14 +168,12 @@ function createScheduleWorkbook(
   const colors = new Map<string,ScheduleColors>();
   for (const person of people) {
     const agent = person.agent;
-    const row = grid.length;
     grid.push([
       cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname),
       sectionOrRole(agent),
-      ...dates.map((dateLabel, index) => {
+      ...dates.map((dateLabel) => {
         const [dd, mm, yyyy] = dateLabel.split("/");
         const entry = person.dates.get(`${yyyy}-${mm}-${dd}`);
-        if (current && entry && display) colors.set(XLSX.utils.encode_cell({r:row,c:index+4}), display.colors?.(entry) || scheduleColors(entry,display.workMode(entry)));
         return entry ? scheduleCell(entry) : "";
       }),
     ]);

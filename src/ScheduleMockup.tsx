@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
-import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName, type ScheduleRoleProfile } from "./scheduleExport";
+import { createDisplayedScheduleWorkbook, displayedScheduleExportFileName, resolveScheduleExportRole, type ScheduleRoleProfile } from "./scheduleExport";
+import { fetchStoredUserProfiles } from "./userRoleStore";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
 import "./schWorkspaceV1.css";
-import { readScheduleSheetIndex, readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
+import { readScheduleSheetIndex, readScheduleSourceColors, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
 import {
   fetchScheduleMonths,
   findScheduleEntryForUser,
@@ -1125,13 +1126,30 @@ export function ScheduleMockup({ currentUser, canManagePermission = true, userDi
         downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
         setMessage("Export โดยใช้ตำแหน่งและรูปแบบไฟล์ต้นฉบับ พร้อมข้อมูลกะปัจจุบันแล้ว");
       } else {
+        const people = [...new Map(month.entries.map(entry=>[entry.employeeId || normalizeScheduleName(entry.agentName),entry])).values()];
+        let directory = [...userDirectory];
+        // Use the same Users directory as Administration. Only refresh if
+        // identities cannot be matched; never change account roles or SCH data.
+        if (people.some(entry=>!resolveScheduleExportRole(entry,directory))) {
+          try {
+            const stored = await fetchStoredUserProfiles({requireFresh:true});
+            const merged = new Map(directory.map(p=>[String(p.username || "").trim().toLowerCase(),p]));
+            for (const {username,agentName,displayName,role} of stored) merged.set(username.trim().toLowerCase(),{username,agentName,displayName,role});
+            directory=[...merged.values()];
+          } catch {
+            // Keep the already loaded Users directory if Firestore is limited.
+          }
+        }
+        const unresolved = people.filter(entry=>!resolveScheduleExportRole(entry,directory)).map(entry=>entry.agentName);
         const workbook=createDisplayedScheduleWorkbook(month, {
           shift: (entry) => scheduleCellLabel(entry),
-          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors, userDirectory,
+          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), userDirectory: directory,
         });
-        const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
-        downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));
-        setMessage("Export เฉพาะเดือนที่เลือกแล้ว · Monthly Schedule / Daily Schedule / OT & Notes");
+        // Plain Excel cells for ALL current-export sheets. Source-template
+        // export is a separate operation and retains its original formatting.
+        const bytes = XLSX.write(workbook,{type:"array",bookType:"xlsx",compression:true});
+        downloadScheduleBytes(new Uint8Array(bytes),displayedScheduleExportFileName(month));
+        setMessage("Export เฉพาะเดือนที่เลือกแล้ว · Monthly Schedule / Daily Schedule / OT & Notes" + (unresolved.length ? " · เว้น Role ว่างสำหรับชื่อที่จับคู่กับ Users ไม่ได้: "+unresolved.join(", ") : ""));
       }
     } catch (error) {
       console.error("Export current SCH schedule failed",error);

@@ -108,8 +108,9 @@ try {
   const greenBook=createDisplayedScheduleWorkbook(greenMonth,displayed);
   const styled=await styledScheduleBytes(greenBook,currentScheduleColors(greenBook));
   const readback=await readScheduleSourceColors(styled.buffer);
-  assert.equal(readback.get("Monthly Schedule").get("E8").fill,"#00FF00");
-  assert.equal(readback.get("Monthly Schedule").get("F7").fill,"#C6EFCE");
+  assert.ok(!readback.get("Monthly Schedule").get("E8")?.fill,"Monthly must have no shift fill");
+  assert.ok(!readback.get("Monthly Schedule").get("F7")?.fill,"Monthly OFF must have no shift fill");
+  assert.ok(!readback.get("Monthly Schedule").get("E8")?.font,"Monthly must have no explicit shift font color");
   const templateBook=XLSX.utils.book_new();
   const templateSheet=XLSX.utils.aoa_to_sheet([["Title"],[],["Agent","Day","Total"],["A",8,0]]);
   templateSheet.C4={t:"n",f:"B4+1",v:9};
@@ -139,9 +140,13 @@ try {
   assert.ok(!readback.get("Daily Schedule").get("F3")?.fill, "Daily must have no shift fill");
   assert.ok(!readback.get("Daily Schedule").get("F3")?.font, "Daily must have no explicit shift font color");
   const unknown = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[]});
-  assert.equal(XLSX.utils.sheet_to_json(unknown.Sheets["Daily Schedule"],{header:1})[1][4],"ไม่พบ Role ที่ยืนยันได้");
+  assert.equal(XLSX.utils.sheet_to_json(unknown.Sheets["Daily Schedule"],{header:1})[1][4],"");
+  const namePriority = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[{username:"QA-001",agentName:"Wrong Person",role:"Senior"},{username:"agent",displayName:"Agent Test",role:"Admin Live Chat"}]});
+  assert.equal(XLSX.utils.sheet_to_json(namePriority.Sheets["Daily Schedule"],{header:1})[1][4],"Admin Live Chat");
+  const near = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[{username:"agent",displayName:"Agent Tesst",role:"Admin Live Chat"}]});
+  assert.equal(XLSX.utils.sheet_to_json(near.Sheets["Daily Schedule"],{header:1})[1][4],"Admin Live Chat");
   const conflict = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[{username:"x",agentName:"Agent Test",role:"Senior"},{username:"y",agentName:"Agent Test",role:"Admin Live Chat"}]});
-  assert.equal(XLSX.utils.sheet_to_json(conflict.Sheets["Daily Schedule"],{header:1})[1][4],"ไม่พบ Role ที่ยืนยันได้");
+  assert.equal(XLSX.utils.sheet_to_json(conflict.Sheets["Daily Schedule"],{header:1})[1][4],"");
   const outside = {...modified, entries:[...modified.entries,{...records[0],date:"2026-11-01",agentName:"Outside month",employeeId:"OUT"}]};
   const outsideBook = createDisplayedScheduleWorkbook(outside, displayed);
   assert.ok(!JSON.stringify(XLSX.utils.sheet_to_json(outsideBook.Sheets["Daily Schedule"],{header:1})).includes("Outside month"));
