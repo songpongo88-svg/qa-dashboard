@@ -9144,7 +9144,7 @@ export default function App() {
             }}
           />
         ) : activeTab === "schedule" ? (
-          <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} />
+          <ScheduleMockup currentUser={currentUser} canManagePermission={manageScheduleAllowed} userDirectory={reportUserDirectory} />
         ) : activeTab === "weekly-operations" && weeklyOperationsAllowed ? (
           <WeeklySongponWorkspace canExport={weeklyOperationsAllowed} />
         ) : activeTab === "report-center" ? (

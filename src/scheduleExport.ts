@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import type { ShiftScheduleEntry, ShiftScheduleMonth } from "./scheduleStore";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
+import { canonicalAgentIdentityKey } from "./lib/agentIdentity";
 
 /**
  * Export the imported baseline from saved SCH rows, not the subsequently
@@ -55,11 +56,25 @@ function sourceDateLabels(monthKey: string) {
   return Array.from({ length: days }, (_, index) => `${String(index + 1).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`);
 }
 
+export type ScheduleRoleProfile = { username?: string; agentName?: string; displayName?: string; role?: string };
+
+/** Section is an imported grouping label, never a verified user role. */
+export function resolveScheduleExportRole(entry: ShiftScheduleEntry, profiles: readonly ScheduleRoleProfile[]): string {
+  const name = canonicalAgentIdentityKey(entry.agentName);
+  const id = cellText(entry.employeeId).toLowerCase();
+  const byId = id ? profiles.filter(p => cellText(p.username).toLowerCase() === id) : [];
+  const byName = name ? profiles.filter(p => [p.agentName,p.displayName].some(value => canonicalAgentIdentityKey(value) === name)) : [];
+  const matches = byId.length ? byId : byName;
+  if (matches.length !== 1 || (byId.length && name && [matches[0]?.agentName,matches[0]?.displayName].some(value => canonicalAgentIdentityKey(value)) && !byName.includes(matches[0]))) return "ไม่พบ Role ที่ยืนยันได้";
+  return cellText(matches[0].role) || "ไม่พบ Role ที่ยืนยันได้";
+}
+
 export type ScheduleDisplayFormat = {
   shift: (entry: ShiftScheduleEntry) => string;
   workMode: (entry: ShiftScheduleEntry) => string;
   ot: (entry: ShiftScheduleEntry) => string;
   colors?: (entry: ShiftScheduleEntry) => ScheduleColors;
+  userDirectory?: readonly ScheduleRoleProfile[];
 };
 
 const currentColorMaps = new WeakMap<XLSX.WorkBook,Map<string,ScheduleColors>>();
@@ -103,6 +118,8 @@ function createScheduleWorkbook(
   // Import stores entries in source-sheet order. Map insertion order retains it;
   // do not alphabetically reorder employees in Current or Uploaded exports.
   const people = [...names.values()];
+  const roles = new Map(people.map(person => [identity(person.agent), resolveScheduleExportRole(person.agent, display?.userDirectory || [])]));
+  const sectionOrRole = (agent: ShiftScheduleEntry) => current ? roles.get(identity(agent)) || "ไม่พบ Role ที่ยืนยันได้" : cellText(agent.section);
 
   const grid: (string | number)[][] = [
     [current ? "SCH — ตารางกะล่าสุดหลังนำเข้าและแก้ไขในระบบ" : "SCH — ตารางกะจากข้อมูลที่เคยอัปโหลด", monthKey],
@@ -112,10 +129,10 @@ function createScheduleWorkbook(
       ? "ตาราง SCH ปัจจุบันหลังนำเข้าและปรับกะ/WFH/Office/OT/วันลาในระบบ ไม่ใช่ไฟล์ Excel ต้นฉบับ"
       : "สร้างใหม่จากข้อมูลที่ระบบบันทึกไว้ ไม่ใช่ไฟล์ Excel ต้นฉบับทั้งไฟล์ และไม่รวมการแก้ไขกะ/OT ภายหลัง"],
     [],
-    ["Employee ID", "Full Name", "Nickname", "Section", ...dates],
+    ["Employee ID", "Full Name", "Nickname", current ? "Role" : "Section", ...dates],
   ];
   const otNotes: (string | number)[][] = [
-    ["Employee ID", "Full Name", "Section", "Date",
+    ["Employee ID", "Full Name", current ? "Role" : "Section", "Date",
       current ? "Current Shift / Mode" : "Uploaded Shift",
       current ? "Current OT" : "Uploaded OT", current ? "Current Note" : "Uploaded Note"],
   ];
@@ -125,7 +142,7 @@ function createScheduleWorkbook(
     const row = grid.length;
     grid.push([
       cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname),
-      cellText(agent.section),
+      sectionOrRole(agent),
       ...dates.map((dateLabel, index) => {
         const [dd, mm, yyyy] = dateLabel.split("/");
         const entry = person.dates.get(`${yyyy}-${mm}-${dd}`);
@@ -142,7 +159,7 @@ function createScheduleWorkbook(
       if (!ot && !note) continue;
       otNotes.push([
         cellText(agent.employeeId), cellText(agent.agentName),
-        cellText(agent.section), dateLabel, scheduleCell(entry), ot, note,
+        sectionOrRole(agent), dateLabel, scheduleCell(entry), ot, note,
       ]);
     }
   }
@@ -159,7 +176,7 @@ function createScheduleWorkbook(
   if (current && display) {
     // Date-first list: every calendar day, in imported employee order.
     // Missing records stay visibly missing; never invent work or OFF assignments.
-    const daily: (string | number)[][] = [["Date", "Employee ID", "Full Name", "Nickname", "Section", "Shift / Status", "Work Mode", "OT", "Note"]];
+    const daily: (string | number)[][] = [["Date", "Employee ID", "Full Name", "Nickname", "Role", "Shift / Status", "Work Mode", "OT", "Note"]];
     for (const dateLabel of dates) {
       const [dd, mm, yyyy] = dateLabel.split("/");
       const date = `${yyyy}-${mm}-${dd}`;
@@ -167,9 +184,7 @@ function createScheduleWorkbook(
         const agent = person.agent;
         const entry = person.dates.get(date);
         const details = entry ? noteDetails(entry) : { ot: "", note: "" };
-        const row = daily.length;
-        daily.push([dateLabel, cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname), cellText(agent.section), entry ? shift(entry) : "", entry ? workMode(entry) : "", details.ot, entry ? details.note : "ไม่พบข้อมูลกะใน SCH"]);
-        if (entry) colors.set(`Daily Schedule!${XLSX.utils.encode_cell({r:row,c:5})}`, display.colors?.(entry) || scheduleColors(entry, display.workMode(entry)));
+        daily.push([dateLabel, cellText(agent.employeeId), cellText(agent.agentName), cellText(agent.nickname), sectionOrRole(agent), entry ? shift(entry) : "", entry ? workMode(entry) : "", details.ot, entry ? details.note : "ไม่พบข้อมูลกะใน SCH"]);
       }
     }
     const dailySheet = XLSX.utils.aoa_to_sheet(daily);

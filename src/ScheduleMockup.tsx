@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import PageHero from "./PageHero";
 import { collectShiftRanges, isAutomaticScheduleWfh } from "./scheduleShiftRanges";
-import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName } from "./scheduleExport";
+import { createDisplayedScheduleWorkbook, currentScheduleColors, displayedScheduleExportFileName, type ScheduleRoleProfile } from "./scheduleExport";
 import { scheduleColors, type ScheduleColors } from "./scheduleAppearance";
 import "./schWorkspaceV1.css";
 import { readScheduleSheetIndex, readScheduleSourceColors, styledScheduleBytes, templateScheduleBytes, downloadScheduleBytes, type TemplateCellUpdate } from "./scheduleExcelStyles";
@@ -1036,7 +1036,7 @@ export function ScheduleSidebarCard({
   );
 }
 
-export function ScheduleMockup({ currentUser, canManagePermission = true }: { currentUser: ScheduleUser; canManagePermission?: boolean }) {
+export function ScheduleMockup({ currentUser, canManagePermission = true, userDirectory = [] }: { currentUser: ScheduleUser; canManagePermission?: boolean; userDirectory?: readonly ScheduleRoleProfile[] }) {
   const today = useMemo(() => bangkokToday(), []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
@@ -1127,7 +1127,7 @@ export function ScheduleMockup({ currentUser, canManagePermission = true }: { cu
       } else {
         const workbook=createDisplayedScheduleWorkbook(month, {
           shift: (entry) => scheduleCellLabel(entry),
-          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors,
+          workMode: display.workMode, ot: (entry) => scheduleOtLabel(entry), colors: liveColors, userDirectory,
         });
         const bytes=await styledScheduleBytes(workbook,currentScheduleColors(workbook));
         downloadScheduleBytes(bytes,displayedScheduleExportFileName(month));

@@ -80,6 +80,7 @@ try {
     shift: (entry) => entry.status || entry.shiftCode || "",
     workMode: (entry) => entry.status ? "" : entry.workMode || "Workspace",
     ot: (entry) => entry.otText ? `OT ${entry.otText}` : "",
+    userDirectory: [{username:"QA-001",agentName:"Agent Test",role:"Admin Live Chat"},{username:"another",displayName:"Another Agent",role:"Senior"}],
   };
   assert.equal(displayedScheduleExportFileName(modified), "SCH_Current_2026-10.xlsx");
   const currentWb = createDisplayedScheduleWorkbook(modified, displayed);
@@ -87,7 +88,9 @@ try {
   const currentBytes = XLSX.write(currentWb, { type: "buffer", bookType: "xlsx" });
   const currentExcel = XLSX.read(currentBytes, { type: "buffer" });
   const currentGrid = XLSX.utils.sheet_to_json(currentExcel.Sheets["Monthly Schedule"], { header: 1, defval: "" });
-  assert.deepEqual(currentGrid[5], grid[5], "current XLSX must keep the established calendar layout");
+  assert.deepEqual(currentGrid[5], [...grid[5].slice(0,3),"Role",...grid[5].slice(4)], "current XLSX keeps the calendar layout but labels verified Role");
+  assert.equal(currentGrid[6][3],"Admin Live Chat");
+  assert.equal(currentGrid[7][3],"Senior");
   assert.deepEqual(currentGrid.slice(6).map(row => row[1]), ["Agent Test", "Another Agent"], "preserve imported employee order, not alphabetical order");
   assert.deepEqual(grid.slice(6).map(row => row[1]), ["Agent Test", "Another Agent"]);
   const currentByName = new Map(currentGrid.slice(6).map(row => [row[1], row]));
@@ -124,13 +127,21 @@ try {
   console.log("PASS SCH styled export: two green fills, original coordinates, formulas, merges and live detail sheet");
   const daily = XLSX.utils.sheet_to_json(currentExcel.Sheets["Daily Schedule"], {header:1,defval:""});
   assert.equal(daily.length, 1 + 31 * 2);
-  assert.deepEqual(daily[1], ["01/10/2026","QA-001","Agent Test","A","Live Chat","12:00-21:00","WFH","OT 19:00-20:00","edited later"]);
+  assert.deepEqual(daily[1], ["01/10/2026","QA-001","Agent Test","A","Admin Live Chat","12:00-21:00","WFH","OT 19:00-20:00","edited later"]);
   assert.equal(daily[2][6], "Office");
   assert.equal(daily[3][5], "OFF");
   assert.equal(daily[4][5], "");
   assert.equal(daily[4][8], "ไม่พบข้อมูลกะใน SCH");
   assert.equal(daily.at(-1)[0], "31/10/2026");
-  assert.equal(readback.get("Daily Schedule").get("F3").fill, "#00FF00");
+  assert.equal(daily[0][4], "Role");
+  assert.equal(daily[2][4], "Senior");
+  assert.equal(currentNotes[1][2], "Admin Live Chat");
+  assert.ok(!readback.get("Daily Schedule").get("F3")?.fill, "Daily must have no shift fill");
+  assert.ok(!readback.get("Daily Schedule").get("F3")?.font, "Daily must have no explicit shift font color");
+  const unknown = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[]});
+  assert.equal(XLSX.utils.sheet_to_json(unknown.Sheets["Daily Schedule"],{header:1})[1][4],"ไม่พบ Role ที่ยืนยันได้");
+  const conflict = createDisplayedScheduleWorkbook(modified,{...displayed,userDirectory:[{username:"x",agentName:"Agent Test",role:"Senior"},{username:"y",agentName:"Agent Test",role:"Admin Live Chat"}]});
+  assert.equal(XLSX.utils.sheet_to_json(conflict.Sheets["Daily Schedule"],{header:1})[1][4],"ไม่พบ Role ที่ยืนยันได้");
   const outside = {...modified, entries:[...modified.entries,{...records[0],date:"2026-11-01",agentName:"Outside month",employeeId:"OUT"}]};
   const outsideBook = createDisplayedScheduleWorkbook(outside, displayed);
   assert.ok(!JSON.stringify(XLSX.utils.sheet_to_json(outsideBook.Sheets["Daily Schedule"],{header:1})).includes("Outside month"));
