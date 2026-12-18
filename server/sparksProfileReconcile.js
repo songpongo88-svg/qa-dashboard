@@ -6,6 +6,10 @@ const MAX_PROFILES = 120;
 const MIN_PROFILES = 25;
 const PROFILE_FIELDS = ["username", "displayName", "email", "role", "status",
   "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate"];
+// Theme writers use merge:true and may create a second, case-variant document.
+// Read only their server timestamps, never the preferences or usage history.
+const PREFERENCE_TIMESTAMPS = ["specialThemeUsageUpdatedAt","themeUpdatedAtServer",
+  "characterCollectionUpdatedAt","lineDrawingCollectionUpdatedAt"];
 
 const fail = (code, status = 503) => Object.assign(new Error(code), { code, status });
 const textField = (fields, name) => {
@@ -25,7 +29,18 @@ function safeProfile(document) {
   const path=name.slice(prefix.length);
   if (!/^qa_user_profiles\/[^/]{1,150}$/.test(path)) throw fail("INVALID_PROFILE_PATH",422);
   const fields=document?.fields||{};
-  const username=cleanText(textField(fields,"username")||decodeURIComponent(path.split("/").pop()),100);
+  const stamp=String(document?.updateTime||"");
+  if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
+  if (!PROFILE_FIELDS.some(field=>Object.hasOwn(fields,field)) &&
+      PREFERENCE_TIMESTAMPS.some(field=>{
+        const value=fields[field]?.timestampValue;
+        return typeof value==="string" && Number.isFinite(Date.parse(value));
+      })) {
+    return {document_path:path,original_firestore_update_time:stamp,preferenceOnly:true,profile:null};
+  }
+  // A path can identify a collision but must never grant access on its own.
+  const explicitUsername=cleanText(fields.username?.stringValue,100);
+  const username=explicitUsername||cleanText(decodeURIComponent(path.split("/").pop()),100);
   const email=cleanText(textField(fields,"email"),250).toLowerCase();
   const role=cleanText(textField(fields,"role"),100);
   const status=cleanText(textField(fields,"status"),60);
@@ -33,9 +48,7 @@ function safeProfile(document) {
   // A malformed role/status must block that identity, not every valid employee.
   // Keep the source path, username and email for duplicate detection and reconciliation.
   // The explicit quarantine role and Suspended status cannot authorize a login.
-  const invalidIdentity=!role||!["active","suspended"].includes(status.toLowerCase());
-  const stamp=String(document?.updateTime||"");
-  if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
+  const invalidIdentity=!explicitUsername||!role||!["active","suspended"].includes(status.toLowerCase());
   return {
     document_path:path,
     original_firestore_update_time:stamp,
@@ -85,7 +98,7 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
   for(let page=0;page<4;page++){
     const url=new URL(ROOT);url.searchParams.set("pageSize","100");
     if(pageToken)url.searchParams.set("pageToken",pageToken);
-    for(const field of PROFILE_FIELDS)url.searchParams.append("mask.fieldPaths",field);
+    for(const field of [...PROFILE_FIELDS,...PREFERENCE_TIMESTAMPS])url.searchParams.append("mask.fieldPaths",field);
     const response=await fetcher(url.toString(),{
       headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000),cache:"no-store",
     });
@@ -100,7 +113,8 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
     pageTokens.add(next);pageToken=next;
     if(page===3)throw fail("FIREBASE_SOURCE_TRUNCATED",503);
   }
-  if(pageToken||profiles.length<MIN_PROFILES)throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
+  if(pageToken||profiles.filter(row=>!row.preferenceOnly).length<MIN_PROFILES)
+    throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
   const paths=new Set();
   for(const item of profiles){
     // A repeated path may be a partial/repeated page, unlike distinct
