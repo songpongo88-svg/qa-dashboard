@@ -34,6 +34,7 @@ globalThis.fetch=async(url,options={})=>{
     assert.ok(!String(url).includes("qa_evaluations"),"must not read QA scores");
     if(mode==="quota")return res({error:"RESOURCE_EXHAUSTED"},429);
     if(mode==="empty")return res({documents:all.slice(0,4)});
+    if(mode==="invalidIdentity")return res({documents:all.map((d,i)=>i===3?{...d,fields:{...d.fields,role:{stringValue:""}}}:i===4?{...d,fields:{...d.fields,status:{stringValue:"unknown"},suspendAutoReactivate:{booleanValue:true}}}:d)});
     if(mode==="duplicates")return res({documents:[...all.slice(0,29),{...all[29],name:all[0].name}]});
     if(mode==="paginated"){
       const token=new URL(String(url)).searchParams.get("pageToken");
@@ -71,6 +72,16 @@ try{
   assert.equal(firestoreCalls,1,"complete collection should require one Firestore collection query");
   mode="paginated";
   assert.equal((await getCompleteSparksProfiles({serviceAccount:account})).length,30);
+  mode="invalidIdentity";
+  const quarantined=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.equal(quarantined.length,30);
+  for(const i of [3,4]){
+    assert.equal(quarantined[i].profile.role,"Unverified");
+    assert.equal(quarantined[i].profile.status,"Suspended");
+    assert.equal(quarantined[i].profile.suspendAutoReactivate,false);
+    assert.equal(quarantined[i].document_path,"qa_user_profiles/User"+i);
+  }
+  assert.equal(quarantined[0].profile.status,"Active");
   mode="normal";
   const success=await runSparksProfileReconciliation();
   assert.equal(success.sourceCount,30);

@@ -29,7 +29,11 @@ function safeProfile(document) {
   const email=cleanText(textField(fields,"email"),250).toLowerCase();
   const role=cleanText(textField(fields,"role"),100);
   const status=cleanText(textField(fields,"status"),60);
-  if (!username||!role||!["active","suspended"].includes(status.toLowerCase())) throw fail("INVALID_PROFILE_IDENTITY",422);
+  if (!username) throw fail("INVALID_PROFILE_IDENTITY",422);
+  // A malformed role/status must block that identity, not every valid employee.
+  // Keep the source path, username and email for duplicate detection and reconciliation.
+  // The explicit quarantine role and Suspended status cannot authorize a login.
+  const invalidIdentity=!role||!["active","suspended"].includes(status.toLowerCase());
   const stamp=String(document?.updateTime||"");
   if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
   return {
@@ -39,11 +43,11 @@ function safeProfile(document) {
       username,
       displayName:cleanText(textField(fields,"displayName")||username),
       email,
-      role,
-      status:status.toLowerCase()==="active"?"Active":"Suspended",
+      role:invalidIdentity?"Unverified":role,
+      status:!invalidIdentity&&status.toLowerCase()==="active"?"Active":"Suspended",
       suspendEffectiveDate:cleanText(textField(fields,"suspendEffectiveDate"),70),
       suspendEndDate:cleanText(textField(fields,"suspendEndDate"),70),
-      suspendAutoReactivate:boolField(fields,"suspendAutoReactivate"),
+      suspendAutoReactivate:!invalidIdentity&&boolField(fields,"suspendAutoReactivate"),
     },
   };
 }
