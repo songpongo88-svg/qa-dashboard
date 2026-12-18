@@ -31,6 +31,9 @@ export function validateRoster(input) {
     users.set(u,(users.get(u)||0)+1);
     if(e)emails.set(e,(emails.get(e)||0)+1);
   }
+  // Keep all source paths for completeness, but a theme record cannot fill
+  // a missing slot in the minimum employee roster.
+  if(input.filter(row=>!row.metadataOnly).length<25)throw Error("invalid identity count");
   const blockedPaths=[];
   const profiles=input.map(v=>{
     const p=v.profile,u=key(p.username),e=key(p.email);

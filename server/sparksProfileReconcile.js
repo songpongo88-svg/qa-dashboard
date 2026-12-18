@@ -12,9 +12,13 @@ const IDENTITY_FIELDS = ["username", "displayName", "agentName", "email", "role"
   "suspend_effective_date", "suspend_end_date", "suspend_auto_reactivate",
   "createdAt", "created_at", "userCreatedAt", "passwordKind", "password_kind",
   "passwordIssuedAt", "password_issued_at", "passwordExpiresAt", "password_expires_at"];
-const THEME_FIELDS = ["themeId","themePreference","themeCollection","themeUpdatedAt","themeUpdatedAtServer",
+const THEME_FIELDS = ["themeId","themePreference","themeCollection","themeUpdatedAt",
   "theme_id","theme_preference","theme_collection"];
-const PROFILE_FIELDS = [...IDENTITY_FIELDS,...THEME_FIELDS];
+// The usage and collection writers can create a document before any theme selection.
+// Read their server timestamps only. Device IDs and usage history stay in Firestore.
+const THEME_TIMESTAMPS = ["themeUpdatedAtServer","specialThemeUsageUpdatedAt",
+  "characterCollectionUpdatedAt","lineDrawingCollectionUpdatedAt"];
+const PROFILE_FIELDS = [...IDENTITY_FIELDS,...THEME_FIELDS,...THEME_TIMESTAMPS];
 
 const fail = (code, status = 503) => Object.assign(new Error(code), { code, status });
 const textField = (fields, name) => {
@@ -35,8 +39,14 @@ function safeProfile(document) {
   if (!/^qa_user_profiles\/[^/]{1,150}$/.test(path)) throw fail("INVALID_PROFILE_PATH",422);
   const fields=document?.fields||{};
   const hasField=(key)=>Object.prototype.hasOwnProperty.call(fields,key);
-  const metadataOnly=THEME_FIELDS.some(hasField)&&!IDENTITY_FIELDS.some(hasField);
-  const username=cleanText(textField(fields,"username")||decodeURIComponent(path.split("/").pop()),100);
+  const metadataOnly=!IDENTITY_FIELDS.some(hasField) && (THEME_FIELDS.some(hasField) ||
+    THEME_TIMESTAMPS.some(key=>{
+      const timestamp=fields[key]?.timestampValue;
+      return typeof timestamp==="string" && Number.isFinite(Date.parse(timestamp));
+    }));
+  // A path is useful for collision detection but cannot establish an employee identity.
+  const explicitUsername=cleanText(fields.username?.stringValue,100);
+  const username=explicitUsername||cleanText(decodeURIComponent(path.split("/").pop()),100);
   const email=cleanText(textField(fields,"email"),250).toLowerCase();
   const role=cleanText(textField(fields,"role"),100);
   const status=cleanText(textField(fields,"status"),60);
@@ -44,7 +54,7 @@ function safeProfile(document) {
   // A malformed role/status must block that identity, not every valid employee.
   // Keep the source path, username and email for duplicate detection and reconciliation.
   // The explicit quarantine role and Suspended status cannot authorize a login.
-  const invalidIdentity=!role||!["active","suspended"].includes(status.toLowerCase());
+  const invalidIdentity=!explicitUsername||!role||!["active","suspended"].includes(status.toLowerCase());
   const stamp=String(document?.updateTime||"");
   if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
   return {
@@ -112,7 +122,8 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
     pageTokens.add(next);pageToken=next;
     if(page===3)throw fail("FIREBASE_SOURCE_TRUNCATED",503);
   }
-  if(pageToken||profiles.length<MIN_PROFILES)throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
+  if(pageToken||profiles.filter(row=>!row.metadataOnly).length<MIN_PROFILES)
+    throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
   const paths=new Set();
   for(const item of profiles){
     // A repeated path may be a partial/repeated page, unlike distinct

@@ -25,6 +25,84 @@ const doc=(n, status="Active")=>({name:p+"User"+n,updateTime:"2026-11-10T08:00:0
 }});
 const res=(o,status=200)=>new Response(JSON.stringify(o),{status,headers:{"content-type":"application/json"}});
 const all=Array.from({length:30},(_,i)=>doc(i,i===15?"Suspended":"Active"));
+async function testPreferenceDocuments(){
+  const identityFields=["username","displayName","email","role","status",
+    "suspendEffectiveDate","suspendEndDate","suspendAutoReactivate"];
+  const markers=["specialThemeUsageUpdatedAt","themeUpdatedAtServer",
+    "characterCollectionUpdatedAt","lineDrawingCollectionUpdatedAt"];
+  const employees=Array.from({length:33},(_,i)=>doc(i));
+  const stamp=employees[0].updateTime;
+  const preference=(i,fields={[markers[i%markers.length]]:{timestampValue:stamp}})=>({
+    name:p+"user"+i,updateTime:stamp,fields,
+  });
+  const read=documents=>getCompleteSparksProfiles({serviceAccount:account,fetcher:async url=>{
+    if(String(url)==="https://oauth2.googleapis.com/token")return res({access_token:"test-only"});
+    assert.ok(String(url).startsWith("https://firestore.googleapis.com/v1/"));
+    const mask=new URL(url).searchParams.getAll("mask.fieldPaths");
+    for(const key of [...identityFields,...markers])assert.ok(mask.includes(key));
+    assert.ok(!mask.some(key=>["password","token","specialThemeUsageSources","specialThemeQuest2026"].includes(key)));
+    return res({documents});
+  }});
+
+  // 33 real employees and 9 separate theme documents with case-colliding paths.
+  const preferences=Array.from({length:9},(_,i)=>preference(i));
+  const source=await read([...employees,...preferences]);
+  assert.equal(source.length,42);
+  const paths=preferences.map(d=>d.name.slice(d.name.indexOf("qa_user_profiles/")));
+  for(const path of paths){
+    const row=source.find(x=>x.document_path===path);
+    assert.equal(row.metadataOnly,true);
+    assert.equal(row.profile.role,"Unverified");
+    assert.equal(row.original_firestore_update_time,stamp);
+  }
+  const result=validateRoster(source);
+  assert.equal(result.profiles.length,42);
+  assert.deepEqual(new Set(result.blockedPaths),new Set(paths));
+  for(const {document_path,profile} of result.profiles){
+    if(paths.includes(document_path)){
+      assert.equal(profile.username,null);
+      assert.equal(profile.metadataOnly,true);
+      assert.equal(profile.sourceUsername,document_path.split("/")[1]);
+      assert.equal(profile.email,"");
+      assert.equal(profile.role,"Unverified");
+      assert.equal(profile.status,"Suspended");
+      assert.equal(profile.suspendAutoReactivate,false);
+    }else{
+      assert.equal(profile.status,"Active");
+      assert.equal(profile.role,"Admin Live Chat");
+      assert.equal(profile.username,document_path.split("/")[1]);
+    }
+  }
+
+  // A preference marker never overrides a real or malformed identity field.
+  const ambiguous=identityFields.map((field,i)=>preference(i,{
+    ...preferences[i].fields,[field]:employees[i].fields[field],
+  }));
+  ambiguous.push(preference(8,{}),preference(9,{themeUpdatedAtServer:{timestampValue:"invalid"}}),
+    preference(10,{themeUpdatedAtServer:{stringValue:stamp}}));
+  const missingName=preference(50,{...preferences[0].fields,role:{stringValue:"Agent"},
+    status:{stringValue:"Active"},suspendAutoReactivate:{booleanValue:true}});
+  const mixed=await read([...employees,...ambiguous,missingName]);
+  assert.ok(mixed.every(row=>!row.metadataOnly));
+  const blocked=validateRoster(mixed);
+  assert.deepEqual(new Set(blocked.blockedPaths),new Set(["qa_user_profiles/user50",
+    ...ambiguous.flatMap((_,i)=>["qa_user_profiles/User"+i,"qa_user_profiles/user"+i])]));
+  const incomplete=blocked.profiles.find(row=>row.document_path==="qa_user_profiles/user50").profile;
+  assert.equal(incomplete.role,"Unverified");
+  assert.equal(incomplete.status,"Suspended");
+  assert.equal(incomplete.suspendAutoReactivate,false);
+
+  const identities=source.filter(x=>!x.metadataOnly),extras=source.filter(x=>x.metadataOnly);
+  assert.throws(()=>validateRoster([...source,{...extras[0],document_path:"qa_user_profiles/forged",
+    profile:identities[0].profile}]),"cannot label a populated profile as preference-only");
+  assert.throws(()=>validateRoster([...source,extras[0]]),/invalid source path/);
+  await assert.rejects(read([...employees,...preferences,preferences[0]]),e=>e.code==="DUPLICATE_FIREBASE_PROFILE");
+  assert.throws(()=>validateRoster([...identities.slice(0,24),...extras]),/count/i);
+  await assert.rejects(read([...employees.slice(0,24),...preferences]),e=>e.code==="FIREBASE_SOURCE_INCOMPLETE");
+  assert.equal(validateRoster(await read([...employees.slice(0,25),...preferences])).profiles.length,34);
+  console.log("PASS Sparks preference documents: 33 identities + 9 blocked, ambiguous and forged markers, identity count and path guards");
+}
+
 let firestoreCalls=0,posted=0,seenPost=null,mode="normal";
 const reports=[];
 globalThis.fetch=async(url,options={})=>{
@@ -105,6 +183,7 @@ try{
   assert.equal(many.profiles[8].profile.status,"Active");
   assert.throws(()=>validateRoster(complete.slice(0,24)),/invalid source count/);
   assert.throws(()=>validateRoster([...complete.slice(0,29),complete[0]]),/invalid source path/);
+  await testPreferenceDocuments();
   mode="themeAlias";
   const themeSource=await getCompleteSparksProfiles({serviceAccount:account});
   assert.equal(themeSource.length,31);
