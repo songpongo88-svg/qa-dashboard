@@ -25,7 +25,6 @@ const doc=(n, status="Active")=>({name:p+"User"+n,updateTime:"2026-11-10T08:00:0
 }});
 const res=(o,status=200)=>new Response(JSON.stringify(o),{status,headers:{"content-type":"application/json"}});
 const all=Array.from({length:30},(_,i)=>doc(i,i===15?"Suspended":"Active"));
-
 async function testPreferenceDocuments(){
   const identityFields=["username","displayName","email","role","status",
     "suspendEffectiveDate","suspendEndDate","suspendAutoReactivate"];
@@ -39,8 +38,9 @@ async function testPreferenceDocuments(){
   const read=documents=>getCompleteSparksProfiles({serviceAccount:account,fetcher:async url=>{
     if(String(url)==="https://oauth2.googleapis.com/token")return res({access_token:"test-only"});
     assert.ok(String(url).startsWith("https://firestore.googleapis.com/v1/"));
-    assert.deepEqual(new URL(url).searchParams.getAll("mask.fieldPaths").sort(),
-      [...identityFields,...markers].sort(),"read only roster fields and preference timestamps");
+    const mask=new URL(url).searchParams.getAll("mask.fieldPaths");
+    for(const key of [...identityFields,...markers])assert.ok(mask.includes(key));
+    assert.ok(!mask.some(key=>["password","token","specialThemeUsageSources","specialThemeQuest2026"].includes(key)));
     return res({documents});
   }});
 
@@ -51,8 +51,8 @@ async function testPreferenceDocuments(){
   const paths=preferences.map(d=>d.name.slice(d.name.indexOf("qa_user_profiles/")));
   for(const path of paths){
     const row=source.find(x=>x.document_path===path);
-    assert.equal(row.preferenceOnly,true);
-    assert.equal(row.profile,null);
+    assert.equal(row.metadataOnly,true);
+    assert.equal(row.profile.role,"Unverified");
     assert.equal(row.original_firestore_update_time,stamp);
   }
   const result=validateRoster(source);
@@ -60,7 +60,9 @@ async function testPreferenceDocuments(){
   assert.deepEqual(new Set(result.blockedPaths),new Set(paths));
   for(const {document_path,profile} of result.profiles){
     if(paths.includes(document_path)){
-      assert.equal(profile.username,"");
+      assert.equal(profile.username,null);
+      assert.equal(profile.metadataOnly,true);
+      assert.equal(profile.sourceUsername,document_path.split("/")[1]);
       assert.equal(profile.email,"");
       assert.equal(profile.role,"Unverified");
       assert.equal(profile.status,"Suspended");
@@ -81,7 +83,7 @@ async function testPreferenceDocuments(){
   const missingName=preference(50,{...preferences[0].fields,role:{stringValue:"Agent"},
     status:{stringValue:"Active"},suspendAutoReactivate:{booleanValue:true}});
   const mixed=await read([...employees,...ambiguous,missingName]);
-  assert.ok(mixed.every(row=>!row.preferenceOnly));
+  assert.ok(mixed.every(row=>!row.metadataOnly));
   const blocked=validateRoster(mixed);
   assert.deepEqual(new Set(blocked.blockedPaths),new Set(["qa_user_profiles/user50",
     ...ambiguous.flatMap((_,i)=>["qa_user_profiles/User"+i,"qa_user_profiles/user"+i])]));
@@ -90,7 +92,7 @@ async function testPreferenceDocuments(){
   assert.equal(incomplete.status,"Suspended");
   assert.equal(incomplete.suspendAutoReactivate,false);
 
-  const identities=source.filter(x=>!x.preferenceOnly),extras=source.filter(x=>x.preferenceOnly);
+  const identities=source.filter(x=>!x.metadataOnly),extras=source.filter(x=>x.metadataOnly);
   assert.throws(()=>validateRoster([...source,{...extras[0],document_path:"qa_user_profiles/forged",
     profile:identities[0].profile}]),"cannot label a populated profile as preference-only");
   assert.throws(()=>validateRoster([...source,extras[0]]),/invalid source path/);
@@ -115,6 +117,8 @@ globalThis.fetch=async(url,options={})=>{
     if(mode==="duplicates")return res({documents:[...all.slice(0,29),{...all[29],name:all[0].name}]});
     if(mode==="ambiguousIdentity")return res({documents:all.map((d,i)=>i===3?{...d,fields:{...d.fields,username:{stringValue:"user4"}}}:i===5?{...d,fields:{...d.fields,email:{stringValue:"TEST6@example.test"}}}:i===7?{...d,fields:{...d.fields,email:{stringValue:"not-an-email"}}}:d)});
     if(mode==="tooManyAmbiguous")return res({documents:all.map((d,i)=>i<8?{...d,fields:{...d.fields,username:{stringValue:"ambiguous"}}}:d)});
+    if(mode==="themeAlias")return res({documents:[...all,{name:p+"user0",updateTime:"2026-11-11T08:00:00Z",fields:{themeId:{stringValue:"christmas"}}}]});
+    if(mode==="suspendedAlias")return res({documents:[...all,{name:p+"user0",updateTime:"2026-11-11T08:00:00Z",fields:{themeId:{stringValue:"christmas"},status:{stringValue:"Suspended"}}}]});
     if(mode==="paginated"){
       const token=new URL(String(url)).searchParams.get("pageToken");
       return res(token ? {documents:all.slice(16)} : {documents:all.slice(0,16),nextPageToken:"next"});
@@ -180,6 +184,22 @@ try{
   assert.throws(()=>validateRoster(complete.slice(0,24)),/invalid source count/);
   assert.throws(()=>validateRoster([...complete.slice(0,29),complete[0]]),/invalid source path/);
   await testPreferenceDocuments();
+  mode="themeAlias";
+  const themeSource=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.equal(themeSource.length,31);
+  assert.equal(themeSource.at(-1).metadataOnly,true);
+  const themeResult=validateRoster(themeSource);
+  assert.equal(themeResult.profiles[0].profile.status,"Active");
+  assert.deepEqual(themeResult.blockedPaths,["qa_user_profiles/user0"]);
+  assert.equal(themeResult.profiles.at(-1).profile.username,null);
+  assert.equal(themeResult.profiles.at(-1).profile.sourceUsername,"user0");
+  assert.throws(()=>validateRoster([...themeSource.slice(0,-1),{...themeSource.at(-1),profile:{...themeSource.at(-1).profile,email:"other@example.test"}}]),/invalid metadata-only row/);
+  mode="suspendedAlias";
+  const suspendedSource=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.notEqual(suspendedSource.at(-1).metadataOnly,true);
+  const suspendedResult=validateRoster(suspendedSource);
+  assert.deepEqual(suspendedResult.blockedPaths,["qa_user_profiles/User0","qa_user_profiles/user0"]);
+  assert.equal(suspendedResult.profiles[0].profile.status,"Suspended");
   mode="normal";
   const success=await runSparksProfileReconciliation();
   assert.equal(success.sourceCount,30);

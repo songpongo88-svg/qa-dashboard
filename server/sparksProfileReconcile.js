@@ -4,12 +4,21 @@ const PROJECT = "qa-dashboard-b0b5d";
 const ROOT = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/qa_user_profiles";
 const MAX_PROFILES = 120;
 const MIN_PROFILES = 25;
-const PROFILE_FIELDS = ["username", "displayName", "email", "role", "status",
-  "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate"];
-// Theme writers use merge:true and may create a second, case-variant document.
-// Read only their server timestamps, never the preferences or usage history.
-const PREFERENCE_TIMESTAMPS = ["specialThemeUsageUpdatedAt","themeUpdatedAtServer",
+// Only inspect non-secret profile fields. Theme-only sidecar documents can
+// exist because the older theme writer uses setDoc(...,{merge:true}).
+const IDENTITY_FIELDS = ["username", "displayName", "agentName", "email", "role", "status",
+  "teamLead", "teamName", "team_lead", "team_name", "suspendReason", "suspend_reason",
+  "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate",
+  "suspend_effective_date", "suspend_end_date", "suspend_auto_reactivate",
+  "createdAt", "created_at", "userCreatedAt", "passwordKind", "password_kind",
+  "passwordIssuedAt", "password_issued_at", "passwordExpiresAt", "password_expires_at"];
+const THEME_FIELDS = ["themeId","themePreference","themeCollection","themeUpdatedAt",
+  "theme_id","theme_preference","theme_collection"];
+// The usage and collection writers can create a document before any theme selection.
+// Read their server timestamps only. Device IDs and usage history stay in Firestore.
+const THEME_TIMESTAMPS = ["themeUpdatedAtServer","specialThemeUsageUpdatedAt",
   "characterCollectionUpdatedAt","lineDrawingCollectionUpdatedAt"];
+const PROFILE_FIELDS = [...IDENTITY_FIELDS,...THEME_FIELDS,...THEME_TIMESTAMPS];
 
 const fail = (code, status = 503) => Object.assign(new Error(code), { code, status });
 const textField = (fields, name) => {
@@ -29,16 +38,13 @@ function safeProfile(document) {
   const path=name.slice(prefix.length);
   if (!/^qa_user_profiles\/[^/]{1,150}$/.test(path)) throw fail("INVALID_PROFILE_PATH",422);
   const fields=document?.fields||{};
-  const stamp=String(document?.updateTime||"");
-  if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
-  if (!PROFILE_FIELDS.some(field=>Object.hasOwn(fields,field)) &&
-      PREFERENCE_TIMESTAMPS.some(field=>{
-        const value=fields[field]?.timestampValue;
-        return typeof value==="string" && Number.isFinite(Date.parse(value));
-      })) {
-    return {document_path:path,original_firestore_update_time:stamp,preferenceOnly:true,profile:null};
-  }
-  // A path can identify a collision but must never grant access on its own.
+  const hasField=(key)=>Object.prototype.hasOwnProperty.call(fields,key);
+  const metadataOnly=!IDENTITY_FIELDS.some(hasField) && (THEME_FIELDS.some(hasField) ||
+    THEME_TIMESTAMPS.some(key=>{
+      const timestamp=fields[key]?.timestampValue;
+      return typeof timestamp==="string" && Number.isFinite(Date.parse(timestamp));
+    }));
+  // A path is useful for collision detection but cannot establish an employee identity.
   const explicitUsername=cleanText(fields.username?.stringValue,100);
   const username=explicitUsername||cleanText(decodeURIComponent(path.split("/").pop()),100);
   const email=cleanText(textField(fields,"email"),250).toLowerCase();
@@ -49,9 +55,12 @@ function safeProfile(document) {
   // Keep the source path, username and email for duplicate detection and reconciliation.
   // The explicit quarantine role and Suspended status cannot authorize a login.
   const invalidIdentity=!explicitUsername||!role||!["active","suspended"].includes(status.toLowerCase());
+  const stamp=String(document?.updateTime||"");
+  if (!Number.isFinite(Date.parse(stamp))) throw fail("PROFILE_UPDATE_TIME_MISSING",422);
   return {
     document_path:path,
     original_firestore_update_time:stamp,
+    ...(metadataOnly?{metadataOnly:true}:{}),
     profile: {
       username,
       displayName:cleanText(textField(fields,"displayName")||username),
@@ -98,7 +107,7 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
   for(let page=0;page<4;page++){
     const url=new URL(ROOT);url.searchParams.set("pageSize","100");
     if(pageToken)url.searchParams.set("pageToken",pageToken);
-    for(const field of [...PROFILE_FIELDS,...PREFERENCE_TIMESTAMPS])url.searchParams.append("mask.fieldPaths",field);
+    for(const field of PROFILE_FIELDS)url.searchParams.append("mask.fieldPaths",field);
     const response=await fetcher(url.toString(),{
       headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000),cache:"no-store",
     });
@@ -113,7 +122,7 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
     pageTokens.add(next);pageToken=next;
     if(page===3)throw fail("FIREBASE_SOURCE_TRUNCATED",503);
   }
-  if(pageToken||profiles.filter(row=>!row.preferenceOnly).length<MIN_PROFILES)
+  if(pageToken||profiles.filter(row=>!row.metadataOnly).length<MIN_PROFILES)
     throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
   const paths=new Set();
   for(const item of profiles){
