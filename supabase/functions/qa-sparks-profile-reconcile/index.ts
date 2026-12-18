@@ -1,4 +1,5 @@
 import postgres from "npm:postgres@3.4.7";
+import { validateRoster } from "./rosterValidation.mjs";
 
 // Dedicated QA Sparks roster reconciliation. It cannot access or modify Wallet,
 // rewards, Evaluation, Appeals, or any source Firebase records.
@@ -21,28 +22,6 @@ async function authorized(req:Request){
 type Profile={username:string;displayName:string;email:string;role:string;status:"Active"|"Suspended";
  suspendEffectiveDate:string;suspendEndDate:string;suspendAutoReactivate:boolean};
 type Row={document_path:string;original_firestore_update_time:string;profile:Profile};
-const validStr=(v:unknown,max=250)=>typeof v==="string"&&v.length<=max&&!/[\u0000-\u001f\u007f]/u.test(v);
-function validate(input:unknown):Row[] {
-  if(!Array.isArray(input)||input.length<25||input.length>120)throw Error("invalid source count");
-  const paths=new Set<string>(),users=new Set<string>(),emails=new Set<string>();
-  for(const row of input){
-    if(!row||typeof row!=="object")throw Error("invalid row");
-    const v=row as Row,p=v.profile;
-    if(!validStr(v.document_path,160)||!/^qa_user_profiles\/[^/]{1,150}$/.test(v.document_path)||
-      paths.has(v.document_path)||!validStr(v.original_firestore_update_time,80)||
-      !Number.isFinite(Date.parse(v.original_firestore_update_time))||!p||typeof p!=="object")
-      throw Error("invalid source path or timestamp");
-    if(!validStr(p.username,100)||!p.username||!validStr(p.displayName)||!validStr(p.email)||
-      !validStr(p.role,100)||!p.role||!["Active","Suspended"].includes(p.status)||
-      !validStr(p.suspendEffectiveDate,70)||!validStr(p.suspendEndDate,70)||
-      typeof p.suspendAutoReactivate!=="boolean")throw Error("invalid profile");
-    if(p.email&& !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email))throw Error("invalid email");
-    const user=p.username.toLowerCase(),email=p.email.toLowerCase();
-    if(users.has(user)||(email&&emails.has(email)))throw Error("duplicate identity");
-    paths.add(v.document_path);users.add(user);if(email)emails.add(email);
-  }
-  return input as Row[];
-}
 const uuidOk=(v:unknown):v is string=>typeof v==="string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const codeOk=(v:unknown):v is string=>typeof v==="string"&&/^[A-Z0-9_]{1,80}$/.test(v);
@@ -75,8 +54,8 @@ Deno.serve(async(req:Request)=>{
     if(payload?.action!=="reconcile")return send({error:"unsupported-action"},400);
     const runId=payload.runId;
     if(runId !== undefined && !uuidOk(runId))return send({error:"invalid-run-id"},422);
-    let profiles:Row[];
-    try{profiles=validate(payload.profiles)}catch{return send({error:"invalid-source-snapshot"},422)}
+    let profiles:Row[],blockedPaths:string[];
+    try{({profiles,blockedPaths}=validateRoster(payload.profiles))}catch{return send({error:"invalid-source-snapshot"},422)}
     // Single transaction: incomplete source or any SQL failure changes nothing.
     const result=await sql.begin(async tx=>{
       const before=await tx`SELECT count(*)::int AS n FROM qa_migration.sparks_profile_reconciliation_v1`;
@@ -111,13 +90,17 @@ Deno.serve(async(req:Request)=>{
           )
         WHERE EXCLUDED.original_firestore_update_time>=previous.original_firestore_update_time
       `;
-      // A deleted/missing account is never silently authorized.
+      // Block missing, ambiguous, malformed, or regressed source rows, even
+      // if the incoming timestamp is older and the upsert did not run.
       await tx`UPDATE qa_migration.sparks_profile_reconciliation_v1 AS item
         SET reviewed=false
-        WHERE NOT EXISTS (
+        WHERE item.document_path IN (
+          SELECT jsonb_array_elements_text(${tx.json(blockedPaths)}::jsonb)
+        ) OR NOT EXISTS (
           SELECT 1 FROM jsonb_to_recordset(${tx.json(profiles)}::jsonb)
-          AS incoming(document_path text)
+          AS incoming(document_path text,original_firestore_update_time text)
           WHERE incoming.document_path=item.document_path
+            AND incoming.original_firestore_update_time::timestamptz>=item.original_firestore_update_time
         )`;
       const rows=await tx`SELECT count(*)::int AS total,
         count(*) FILTER (WHERE reviewed)::int AS reviewed,

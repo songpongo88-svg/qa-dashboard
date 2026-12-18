@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { getCompleteSparksProfiles,runSparksProfileReconciliation } from "../server/sparksProfileReconcile.js";
 import cron from "../api/cron/sparks-profile-reconcile.js";
+import { validateRoster } from "../supabase/functions/qa-sparks-profile-reconcile/rosterValidation.mjs";
 const previous=globalThis.fetch;
 const envNames=["SPARKS_PROFILE_SYNC_ENABLED","SPARKS_SUPABASE_BRIDGE_TOKEN",
   "SPARKS_SUPABASE_BRIDGE_URL","FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON","CRON_SECRET"];
@@ -55,13 +56,16 @@ globalThis.fetch=async(url,options={})=>{
   }
   assert.equal(seenPost.action,"reconcile");
   posted++;
-  const expectedCount=mode==="ambiguousIdentity"?25:30;
+  const expectedCount=30;
   assert.equal(seenPost.profiles.length,expectedCount);
-  assert.equal(seenPost.profiles.find(x=>x.profile.username==="User15").profile.status,"Suspended");
-  if(mode==="ambiguousIdentity")assert.ok(seenPost.profiles.every(x=>![3,4,5,6,7].map(i=>"qa_user_profiles/User"+i).includes(x.document_path)));
+  const reconciled=validateRoster(seenPost.profiles);
+  assert.equal(reconciled.profiles.find(x=>x.profile.username==="User15").profile.status,"Suspended");
+  const blocked=mode==="ambiguousIdentity"?5:mode==="tooManyAmbiguous"?8:0;
+  assert.equal(reconciled.blockedPaths.length,blocked);
+  assert.ok(reconciled.profiles.filter(x=>reconciled.blockedPaths.includes(x.document_path)).every(x=>x.profile.status==="Suspended"&&x.profile.role==="Unverified"&&!x.profile.suspendAutoReactivate));
   assert.ok(seenPost.profiles.every(x=>!("password" in x.profile)&&!("token" in x.profile)),
     "password or JWT must never be exported");
-  return res({ok:true,sourceCount:expectedCount,reviewedCount:expectedCount-1,blockedCount:1});
+  return res({ok:true,sourceCount:expectedCount,reviewedCount:expectedCount-blocked-1,blockedCount:blocked+1});
 };
 try{
   const base={SPARKS_PROFILE_SYNC_ENABLED:"1",
@@ -87,12 +91,18 @@ try{
   }
   assert.equal(quarantined[0].profile.status,"Active");
   mode="ambiguousIdentity";
-  const unique=await getCompleteSparksProfiles({serviceAccount:account});
-  assert.equal(unique.length,25);
-  assert.deepEqual(unique.map(x=>x.document_path),all.filter((_,i)=>![3,4,5,6,7].includes(i)).map(d=>d.name.slice(d.name.indexOf("qa_user_profiles/"))));
-  assert.equal(unique[0].profile.status,"Active");
+  const complete=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.equal(complete.length,30);
+  const unique=validateRoster(complete);
+  assert.deepEqual(unique.blockedPaths,[3,4,5,6,7].map(i=>"qa_user_profiles/User"+i));
+  assert.equal(unique.profiles[0].profile.status,"Active");
   mode="tooManyAmbiguous";
-  await assert.rejects(getCompleteSparksProfiles({serviceAccount:account}),e=>e.code==="FIREBASE_ELIGIBLE_SOURCE_INCOMPLETE");
+  const many=validateRoster(await getCompleteSparksProfiles({serviceAccount:account}));
+  assert.equal(many.profiles.length,30);
+  assert.equal(many.blockedPaths.length,8);
+  assert.equal(many.profiles[8].profile.status,"Active");
+  assert.throws(()=>validateRoster(complete.slice(0,24)),/invalid source count/);
+  assert.throws(()=>validateRoster([...complete.slice(0,29),complete[0]]),/invalid source path/);
   mode="normal";
   const success=await runSparksProfileReconciliation();
   assert.equal(success.sourceCount,30);
@@ -122,13 +132,19 @@ try{
   assert.equal(firestoreCalls,readsBefore,"failed status logging must not consume Firebase quota");
   mode="ambiguousIdentity";
   const partialIdentities=await runSparksProfileReconciliation();
-  assert.equal(partialIdentities.sourceCount,25);
+  assert.equal(partialIdentities.sourceCount,30);
+  assert.equal(partialIdentities.blockedCount,6);
   assert.equal(posted,2);
+  mode="tooManyAmbiguous";
+  const manyIdentities=await runSparksProfileReconciliation();
+  assert.equal(manyIdentities.sourceCount,30);
+  assert.equal(manyIdentities.blockedCount,9);
+  assert.equal(posted,3);
   mode="normal";
   process.env.SPARKS_PROFILE_SYNC_ENABLED="0";
   const noOp=await runSparksProfileReconciliation();
   assert.equal(noOp.skipped,true);
-  assert.equal(posted,2);
+  assert.equal(posted,3);
   const fake=(headers,method="GET")=>{
     let code=0,data={};
     const resObj={setHeader(){},status(s){code=s;return this},json(x){data=x;return x}};

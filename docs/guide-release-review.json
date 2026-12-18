@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-18T02:38:00Z",
-  "reason": "ทบทวน QA Sparks roster sync เมื่อ Username หรือ Email ซ้ำหรือ Email ผิดรูปแบบ โดยแยกบัญชีที่กำกวมทั้งหมดและคงเกณฑ์ความครบถ้วนเดิม ปรับคู่มือแก้ปัญหาตามโค้ด",
+  "reviewedAt": "2026-12-18T04:40:00Z",
+  "reason": "ทบทวน source และคู่มือ QA Sparks: ตรวจความครบถ้วนจาก roster ต้นทางเต็มชุด แยกการยืนยันสิทธิ์รายบัญชีใน Supabase โดยไม่ลดเกณฑ์ต้นทางหรือเปิดสิทธิ์บัญชีกำกวม",
   "contentChanged": true,
   "reviewedChapters": [
     "qa-sparks"
@@ -490,7 +490,7 @@
     "scripts/test-sparks-email-auth.mjs": "21b230dd32647fee6ac39dfde5a9687ea2fde4b6ec1e382181af65aa2e58c1fd",
     "scripts/test-sparks-hybrid-owner.mjs": "6563d2701dd5a66d6eebe6d6ad110ed4cf5587aeb7e25275b2723d007bd7259c",
     "scripts/test-sparks-mining.mjs": "c8e16d9c32aff579f74a6277b23ac51df76c1e1b58dccb61cc2507f4825b002c",
-    "scripts/test-sparks-profile-reconcile.mjs": "58cf3ade38273831b0873ed51a70088ff0431e6afb8adb21012031405085dec3",
+    "scripts/test-sparks-profile-reconcile.mjs": "30371290345a0e04be7fb0bd84c2507d4e2da556b167522e36fcc3cf5799e277",
     "scripts/test-sparks-qa-credential-preflight.mjs": "ca505473e0ba76ed36ffe1379e60cddcea28c450f24e731fe966f4a7f9e6b70e",
     "scripts/test-sparks-qa-migration-runner.mjs": "03354bbc73a3a181e7af134ebfab98b25065b81c43e5199640fd8f7157ace479",
     "scripts/test-sparks-scheduled-suspension-migration.mjs": "c6b1c7fcc0adc077cc642898daa4fb589dc11748a42c796a2e061865e45b30dd",
@@ -544,7 +544,7 @@
     "server/sparksAccessControl.js": "daae2bf5caa8e7c916a24a9d697dd45a4c8952b07c450d37871dfc303c9ebe08",
     "server/sparksAdminReadGrant.js": "f32b8edf4700a2c4f8b0285bc7ddbdc66e35491b9cdb9eb77383fee58698c8a3",
     "server/sparksMiningService.js": "ed8c5abc16677b3cb80f9a0cfe77b030810fe2a45f55729917e14616fd3cfd65",
-    "server/sparksProfileReconcile.js": "8dd5b618cc2c1385d69add19f258b7fbd23ce18cd50e8a729a0deb7a8f9de7c4",
+    "server/sparksProfileReconcile.js": "d210d004575a08af22281bc3c72f7e46d998526dc6af50515a6f4b9b91295da4",
     "server/sparksQaCredentialPreflight.js": "f80dd620ee54cae80c36104894ee6a724818fa6a93fc75f23502f5141d20f97d",
     "server/sparksQaMigrationRunner.js": "e4fcc732a86efdad5eda862ccde3a286639d4bdc2e8396a0cb567461188211b2",
     "server/sparksReadGrant.js": "9c203ec48ef07129403c6d973f3844530c09413da9b56a5b637f815fd4db1217",
@@ -689,7 +689,7 @@
     "src/knowledge/guideModel.ts": "1248d2ac80eb14cece2f25e0ea6016f7f650b02aa05f50095df7e8f33db39104",
     "src/knowledge/guideStore.ts": "32fbaa103a05df6f5d5518954d6f4bd71a92b369873d1532ee2a39e7e9189d78",
     "src/knowledge/knowledge.css": "752f16415266c467e8e6722826b89d67642ef4541ac10e6b4cf32ac4b86249bf",
-    "src/knowledge/manual.json": "a1fca1cd6354e2e73d5ddf02ec1ff4497e872bb67a34d5ec98adc75b8c9d3f64",
+    "src/knowledge/manual.json": "3f52c6c718a2d96aeb8fc2d5af2a74fcf56d954b76f31dc09a98db7b5a914fe3",
     "src/knowledge/model.ts": "5ba1c12c507008eb1743d208729c96daf5cef3434685ec12e911c6d26c62ac1c",
     "src/knowledge/pdf.ts": "c3c0bdf19b0c33e06d5795c4fcdd59eafc101d92321053eaa44800f409db49f7",
     "src/knowledge/PdfReader.tsx": "eeef5fda3c22a96bd1497b193a833fa65727e5232046e14751b3e29bd4effeb9",
