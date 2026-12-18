@@ -101,25 +101,15 @@ export async function getCompleteSparksProfiles({ serviceAccount,fetcher=fetch }
     if(page===3)throw fail("FIREBASE_SOURCE_TRUNCATED",503);
   }
   if(pageToken||profiles.length<MIN_PROFILES)throw fail("FIREBASE_SOURCE_INCOMPLETE",503);
-  const names=new Map(),emails=new Map(),paths=new Set();
+  const paths=new Set();
   for(const item of profiles){
-    const name=item.profile.username.toLowerCase(),email=item.profile.email;
-    // Repeated document paths indicate a possibly incomplete or repeated page.
-    // Never accept that snapshot; distinct paths with ambiguous identities are
-    // instead quarantined as a group, with no arbitrary winning account.
+    // A repeated path may be a partial/repeated page, unlike distinct
+    // employee documents with ambiguous identifiers. Keep the full roster
+    // for the bridge to independently quarantine all ambiguous identities.
     if(paths.has(item.document_path))throw fail("DUPLICATE_FIREBASE_PROFILE",503);
     paths.add(item.document_path);
-    names.set(name,(names.get(name)||0)+1);
-    if(email)emails.set(email,(emails.get(email)||0)+1);
   }
-  const eligible=profiles.filter(({profile:p})=>
-    names.get(p.username.toLowerCase())===1 &&
-    (!p.email || (emails.get(p.email)===1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email))));
-  // The bridge marks every previously reviewed path missing from this payload
-  // as unreviewed. Keep the existing completeness and source-count safeguards.
-  if(eligible.length<MIN_PROFILES || eligible.length<Math.ceil(profiles.length*0.8))
-    throw fail("FIREBASE_ELIGIBLE_SOURCE_INCOMPLETE",503);
-  return eligible;
+  return profiles;
 }
 export async function runSparksProfileReconciliation({env=process.env,fetcher=fetch}={}) {
   if(env.SPARKS_PROFILE_SYNC_ENABLED!=="1")return {skipped:true,code:"PROFILE_SYNC_DISABLED"};
