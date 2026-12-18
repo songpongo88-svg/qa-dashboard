@@ -36,6 +36,8 @@ globalThis.fetch=async(url,options={})=>{
     if(mode==="empty")return res({documents:all.slice(0,4)});
     if(mode==="invalidIdentity")return res({documents:all.map((d,i)=>i===3?{...d,fields:{...d.fields,role:{stringValue:""}}}:i===4?{...d,fields:{...d.fields,status:{stringValue:"unknown"},suspendAutoReactivate:{booleanValue:true}}}:d)});
     if(mode==="duplicates")return res({documents:[...all.slice(0,29),{...all[29],name:all[0].name}]});
+    if(mode==="ambiguousIdentity")return res({documents:all.map((d,i)=>i===3?{...d,fields:{...d.fields,username:{stringValue:"user4"}}}:i===5?{...d,fields:{...d.fields,email:{stringValue:"TEST6@example.test"}}}:i===7?{...d,fields:{...d.fields,email:{stringValue:"not-an-email"}}}:d)});
+    if(mode==="tooManyAmbiguous")return res({documents:all.map((d,i)=>i<8?{...d,fields:{...d.fields,username:{stringValue:"ambiguous"}}}:d)});
     if(mode==="paginated"){
       const token=new URL(String(url)).searchParams.get("pageToken");
       return res(token ? {documents:all.slice(16)} : {documents:all.slice(0,16),nextPageToken:"next"});
@@ -53,11 +55,13 @@ globalThis.fetch=async(url,options={})=>{
   }
   assert.equal(seenPost.action,"reconcile");
   posted++;
-  assert.equal(seenPost.profiles.length,30);
-  assert.equal(seenPost.profiles[15].profile.status,"Suspended");
+  const expectedCount=mode==="ambiguousIdentity"?25:30;
+  assert.equal(seenPost.profiles.length,expectedCount);
+  assert.equal(seenPost.profiles.find(x=>x.profile.username==="User15").profile.status,"Suspended");
+  if(mode==="ambiguousIdentity")assert.ok(seenPost.profiles.every(x=>![3,4,5,6,7].map(i=>"qa_user_profiles/User"+i).includes(x.document_path)));
   assert.ok(seenPost.profiles.every(x=>!("password" in x.profile)&&!("token" in x.profile)),
     "password or JWT must never be exported");
-  return res({ok:true,sourceCount:30,reviewedCount:29,blockedCount:1});
+  return res({ok:true,sourceCount:expectedCount,reviewedCount:expectedCount-1,blockedCount:1});
 };
 try{
   const base={SPARKS_PROFILE_SYNC_ENABLED:"1",
@@ -82,6 +86,13 @@ try{
     assert.equal(quarantined[i].document_path,"qa_user_profiles/User"+i);
   }
   assert.equal(quarantined[0].profile.status,"Active");
+  mode="ambiguousIdentity";
+  const unique=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.equal(unique.length,25);
+  assert.deepEqual(unique.map(x=>x.document_path),all.filter((_,i)=>![3,4,5,6,7].includes(i)).map(d=>d.name.slice(d.name.indexOf("qa_user_profiles/"))));
+  assert.equal(unique[0].profile.status,"Active");
+  mode="tooManyAmbiguous";
+  await assert.rejects(getCompleteSparksProfiles({serviceAccount:account}),e=>e.code==="FIREBASE_ELIGIBLE_SOURCE_INCOMPLETE");
   mode="normal";
   const success=await runSparksProfileReconciliation();
   assert.equal(success.sourceCount,30);
@@ -109,11 +120,15 @@ try{
   const readsBefore=firestoreCalls;
   await assert.rejects(runSparksProfileReconciliation(),e=>e.code==="SUPABASE_PROFILE_SYNC_STATUS_UNAVAILABLE");
   assert.equal(firestoreCalls,readsBefore,"failed status logging must not consume Firebase quota");
+  mode="ambiguousIdentity";
+  const partialIdentities=await runSparksProfileReconciliation();
+  assert.equal(partialIdentities.sourceCount,25);
+  assert.equal(posted,2);
   mode="normal";
   process.env.SPARKS_PROFILE_SYNC_ENABLED="0";
   const noOp=await runSparksProfileReconciliation();
   assert.equal(noOp.skipped,true);
-  assert.equal(posted,1);
+  assert.equal(posted,2);
   const fake=(headers,method="GET")=>{
     let code=0,data={};
     const resObj={setHeader(){},status(s){code=s;return this},json(x){data=x;return x}};
