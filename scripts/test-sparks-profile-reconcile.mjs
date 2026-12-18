@@ -39,6 +39,8 @@ globalThis.fetch=async(url,options={})=>{
     if(mode==="duplicates")return res({documents:[...all.slice(0,29),{...all[29],name:all[0].name}]});
     if(mode==="ambiguousIdentity")return res({documents:all.map((d,i)=>i===3?{...d,fields:{...d.fields,username:{stringValue:"user4"}}}:i===5?{...d,fields:{...d.fields,email:{stringValue:"TEST6@example.test"}}}:i===7?{...d,fields:{...d.fields,email:{stringValue:"not-an-email"}}}:d)});
     if(mode==="tooManyAmbiguous")return res({documents:all.map((d,i)=>i<8?{...d,fields:{...d.fields,username:{stringValue:"ambiguous"}}}:d)});
+    if(mode==="themeAlias")return res({documents:[...all,{name:p+"user0",updateTime:"2026-11-11T08:00:00Z",fields:{themeId:{stringValue:"christmas"}}}]});
+    if(mode==="suspendedAlias")return res({documents:[...all,{name:p+"user0",updateTime:"2026-11-11T08:00:00Z",fields:{themeId:{stringValue:"christmas"},status:{stringValue:"Suspended"}}}]});
     if(mode==="paginated"){
       const token=new URL(String(url)).searchParams.get("pageToken");
       return res(token ? {documents:all.slice(16)} : {documents:all.slice(0,16),nextPageToken:"next"});
@@ -103,6 +105,22 @@ try{
   assert.equal(many.profiles[8].profile.status,"Active");
   assert.throws(()=>validateRoster(complete.slice(0,24)),/invalid source count/);
   assert.throws(()=>validateRoster([...complete.slice(0,29),complete[0]]),/invalid source path/);
+  mode="themeAlias";
+  const themeSource=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.equal(themeSource.length,31);
+  assert.equal(themeSource.at(-1).metadataOnly,true);
+  const themeResult=validateRoster(themeSource);
+  assert.equal(themeResult.profiles[0].profile.status,"Active");
+  assert.deepEqual(themeResult.blockedPaths,["qa_user_profiles/user0"]);
+  assert.equal(themeResult.profiles.at(-1).profile.username,null);
+  assert.equal(themeResult.profiles.at(-1).profile.sourceUsername,"user0");
+  assert.throws(()=>validateRoster([...themeSource.slice(0,-1),{...themeSource.at(-1),profile:{...themeSource.at(-1).profile,email:"other@example.test"}}]),/invalid metadata-only row/);
+  mode="suspendedAlias";
+  const suspendedSource=await getCompleteSparksProfiles({serviceAccount:account});
+  assert.notEqual(suspendedSource.at(-1).metadataOnly,true);
+  const suspendedResult=validateRoster(suspendedSource);
+  assert.deepEqual(suspendedResult.blockedPaths,["qa_user_profiles/User0","qa_user_profiles/user0"]);
+  assert.equal(suspendedResult.profiles[0].profile.status,"Suspended");
   mode="normal";
   const success=await runSparksProfileReconciliation();
   assert.equal(success.sourceCount,30);

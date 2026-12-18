@@ -4,8 +4,17 @@ const PROJECT = "qa-dashboard-b0b5d";
 const ROOT = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/qa_user_profiles";
 const MAX_PROFILES = 120;
 const MIN_PROFILES = 25;
-const PROFILE_FIELDS = ["username", "displayName", "email", "role", "status",
-  "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate"];
+// Only inspect non-secret profile fields. Theme-only sidecar documents can
+// exist because the older theme writer uses setDoc(...,{merge:true}).
+const IDENTITY_FIELDS = ["username", "displayName", "agentName", "email", "role", "status",
+  "teamLead", "teamName", "team_lead", "team_name", "suspendReason", "suspend_reason",
+  "suspendEffectiveDate", "suspendEndDate", "suspendAutoReactivate",
+  "suspend_effective_date", "suspend_end_date", "suspend_auto_reactivate",
+  "createdAt", "created_at", "userCreatedAt", "passwordKind", "password_kind",
+  "passwordIssuedAt", "password_issued_at", "passwordExpiresAt", "password_expires_at"];
+const THEME_FIELDS = ["themeId","themePreference","themeCollection","themeUpdatedAt","themeUpdatedAtServer",
+  "theme_id","theme_preference","theme_collection"];
+const PROFILE_FIELDS = [...IDENTITY_FIELDS,...THEME_FIELDS];
 
 const fail = (code, status = 503) => Object.assign(new Error(code), { code, status });
 const textField = (fields, name) => {
@@ -25,6 +34,8 @@ function safeProfile(document) {
   const path=name.slice(prefix.length);
   if (!/^qa_user_profiles\/[^/]{1,150}$/.test(path)) throw fail("INVALID_PROFILE_PATH",422);
   const fields=document?.fields||{};
+  const hasField=(key)=>Object.prototype.hasOwnProperty.call(fields,key);
+  const metadataOnly=THEME_FIELDS.some(hasField)&&!IDENTITY_FIELDS.some(hasField);
   const username=cleanText(textField(fields,"username")||decodeURIComponent(path.split("/").pop()),100);
   const email=cleanText(textField(fields,"email"),250).toLowerCase();
   const role=cleanText(textField(fields,"role"),100);
@@ -39,6 +50,7 @@ function safeProfile(document) {
   return {
     document_path:path,
     original_firestore_update_time:stamp,
+    ...(metadataOnly?{metadataOnly:true}:{}),
     profile: {
       username,
       displayName:cleanText(textField(fields,"displayName")||username),
