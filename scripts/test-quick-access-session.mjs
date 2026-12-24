@@ -340,7 +340,8 @@ console.log("PASS all-role automatic central resume, valid existing session requ
 const emergencyApi=readFileSync(new URL("../api/sparks-auth.js",import.meta.url),"utf8");
 assert.match(emergencyApi,/body\.action==="qa-emergency-maintenance"/);
 assert.match(emergencyApi,/actor\.username!=="songpon"\|\|actor\.role!=="Quality Assurance"\|\|actor\.status!=="Active"/);
-assert.match(emergencyApi,/emergencyMaintenanceRpc\(getVerifiedSparksAccessToken\(\)/);
+assert.match(emergencyApi,/const jwt\s*=\s*getVerifiedSparksAccessToken\(\);\s*const previous\s*=\s*await emergencyMaintenanceRpc\(jwt\);/);
+assert.match(emergencyApi,/const updated\s*=\s*await emergencyMaintenanceRpc\(jwt,\{/);
 assert.match(emergencyApi,/control_state:next/);
 assert.match(emergencyApi,/Date\.parse\(previous\.updated_at\)!==Date\.parse\(body\.expected\)/);
 assert.match(recoveryUi,/maintenanceBlocked = Boolean\(currentUser\) && \(emergencyActive/);

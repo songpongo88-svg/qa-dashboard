@@ -11,7 +11,7 @@ import { LineDrawingCollection } from './lineDrawing/LineDrawing';
 import { useLineDrawingRelease, type LineDrawingRelease } from './lineDrawing/release';
 import { LINE_DRAWING_THEME, isLineDrawingTheme } from './lineDrawing/model.mjs';
 import { restoreLineDrawingCollection, upgradeLineDrawingCollection, useLineDrawingCollectionAccount, type LineDrawingCollectionState } from './lineDrawing/account';
-import ThemePreview, { WEEKDAY_LABELS, FESTIVAL_LABELS } from "./ThemePreview";
+import ThemePreview, { WEEKDAY_LABELS, FESTIVAL_LABELS } from "./ThemePreview.tsx";
 import { useFestivalTheme } from "./festivalThemes/store";
 import { FestivalIcon } from "./festivalThemes/Festival";
 import { TextbookIcon, useTextbookTheme } from "./textbookThemes/TextbookIcon";
@@ -3394,7 +3394,7 @@ function MaintenanceScreen({
             <img src="/robinhood-logo.png" alt="Robinhood QA" className="h-12 w-12 rounded-2xl bg-white/90 object-contain p-2" />
           </div>
           <div className="mt-6 text-xs font-black uppercase tracking-[0.3em] text-violet-200">Maintenance Mode</div>
-          <div className="mt-3 text-4xl font-black tracking-tight">QA Dashboard is under maintenance</div>
+          <h1 lang="en" className="mt-3 text-5xl font-black leading-none tracking-tight sm:text-7xl">OUT OF SERVICE</h1>
           <div className="mx-auto mt-4 max-w-2xl text-base leading-7 text-violet-100">
             {state.message || DEFAULT_MAINTENANCE_STATE.message}
           </div>
@@ -8389,7 +8389,13 @@ export default function App() {
 
                   </div>
 
-                  {maintenanceState.enabled ? <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800"><div className="font-medium">Maintenance Mode</div><div className="mt-0.5 text-xs">{maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message}</div></div> : null}
+                  {maintenanceState.enabled ? (
+                    <div role="status" className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
+                      <div lang="en" className="text-2xl font-black tracking-tight sm:text-3xl">OUT OF SERVICE</div>
+                      <div className="mt-1 break-words">{maintenanceState.message || DEFAULT_MAINTENANCE_STATE.message}</div>
+                      <div className="mt-1 text-xs">เฉพาะผู้ดูแลที่ได้รับสิทธิ์เท่านั้นที่เข้าใช้งานได้</div>
+                    </div>
+                  ) : null}
 
                   {loginStep === "username" ? (
                     <div className="mt-8">

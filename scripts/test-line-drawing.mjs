@@ -91,7 +91,9 @@ const appTree=ts.createSourceFile('App.tsx',appSource,ts.ScriptTarget.Latest,tru
 let loginMarkup;function findLogin(node){if(ts.isJsxElement(node)&&node.openingElement.attributes.properties.some(p=>p.name?.getText(appTree)==='data-login-flow-v4'))loginMarkup=node.getText(appTree);ts.forEachChild(node,findLogin);}findLogin(appTree);assert.ok(loginMarkup);
 const passwordHelper=appTree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='PasswordVisibilityInput').getText(appTree);
 const names='loginStep,loginTheme,username,loginUsernameStatus,loginError,password,loginSubmitting,temporaryLoginNotice,rememberLogin,verifiedLoginDisplayName,maintenanceState,DEFAULT_MAINTENANCE_STATE,buildMeta,automaticLoginRequestRef,setUsername,setLoginUsernameStatus,setLoginError,setForgotUsernameInput,setShowForgotPasswordModal,setPassword,setTemporaryLoginNotice,setRememberLogin,setLoginStep,setVerifiedLoginDisplayName';
-const fixtureSource='const useState=React.useState;'+passwordHelper+';function SharedLoginFixture(context){const {'+names+'}=context;return '+loginMarkup+';}';
+// The extracted JSX runs outside Vite. Supply its build environment and the
+// same cancellation ref as the real form without touching authentication.
+const fixtureSource='const useState=React.useState;'+passwordHelper+';function SharedLoginFixture(context){const recoveryAutoAttemptRef=React.useRef(0);const {'+names+'}=context;return '+loginMarkup.replaceAll('import.meta.env','context.viteEnv')+';}';
 const fixtureJs=ts.transpileModule(fixtureSource,{compilerOptions:{jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
 const {InkLoginArtwork}=load('src/lineDrawing/InkLogin.tsx');
 const SharedLoginFixture=Function('React','InkLoginArtwork','LoginFeatureIcon','loginThemeStyle','VersionPill',fixtureJs+';return SharedLoginFixture;')(React,InkLoginArtwork,()=>null,()=>({}),()=>null);
@@ -100,6 +102,17 @@ for(const [collection,lineDrawingVersion] of [['line-drawing',1],['line-drawing'
  const context={loginStep:'username',loginTheme:{id:collection,collection,lineDrawingVersion},username:'Songpon',loginUsernameStatus:'idle',loginError:'',password:'',loginSubmitting:false,temporaryLoginNotice:'',rememberLogin:false,verifiedLoginDisplayName:'',maintenanceState:{enabled:false},DEFAULT_MAINTENANCE_STATE:{message:''},buildMeta:{},automaticLoginRequestRef:{current:0}};
  for(const [setter,key]of Object.entries({setUsername:'username',setLoginUsernameStatus:'loginUsernameStatus',setLoginError:'loginError',setForgotUsernameInput:'forgotUsernameInput',setShowForgotPasswordModal:'showForgotPasswordModal',setPassword:'password',setTemporaryLoginNotice:'temporaryLoginNotice',setRememberLogin:'rememberLogin',setLoginStep:'loginStep',setVerifiedLoginDisplayName:'verifiedLoginDisplayName'}))context[setter]=value=>{context[key]=value;};
  const show=()=>act(async()=>root.render(React.createElement(SharedLoginFixture,context)));
+ context.viteEnv={VITE_SPARKS_AUTH_MODE:'hybrid'};
+ context.maintenanceState={enabled:true,message:'ปิดให้บริการชั่วคราว'};
+ await show();
+ const banner=fixture.querySelector('[role="status"]');
+ assert.ok(banner?.textContent.includes('OUT OF SERVICE') && banner.textContent.includes(context.maintenanceState.message));
+ assert.ok(fixture.querySelector('[data-sparks-direct-login-link]'),'Sparks keeps its separate entry');
+ context.viteEnv={VITE_SPARKS_AUTH_MODE:'legacy'};
+ context.maintenanceState={enabled:false};
+ await show();
+ assert.ok(!fixture.textContent.includes('OUT OF SERVICE'),'normal login has no maintenance label');
+ assert.equal(fixture.querySelector('[data-sparks-direct-login-link]'),null);
  await show();assert.ok(document.querySelector('#qa-login-username'),collection+' starts with Username');assert.equal(document.querySelector('[aria-label="Login Password"]'),null,collection+' does not mount Password in Step 1');assert.match(document.querySelector('.qa-login-step').textContent,/Step 1 of 2/);
  if(lineDrawingVersion===2)assert.ok(document.querySelector('.qa-ink-colour-login-intro'),'V2 renders the new Login composition');
  context.loginUsernameStatus='invalid';context.loginError='ไม่พบ User นี้';await show();assert.equal(document.querySelector('[aria-label="Login Password"]'),null,collection+' invalid usernames stay in Step 1');
