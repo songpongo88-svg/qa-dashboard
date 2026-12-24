@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ActiveMaintenanceNotice from "./ActiveMaintenanceNotice";
 import { fetchStoredRolePermissions } from "./userRoleStore";
 import {
   DEFAULT_MAINTENANCE_CONTROL_STATE,
@@ -318,7 +319,7 @@ export default function MaintenanceRuntime() {
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button
                     type="button"
-                    onClick={() => void syncRuntimeState()}
+                    onClick={() => void syncRuntimeState(latestControl.current)}
                     className="rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-medium text-white"
                   >
                     ตรวจสอบสถานะอีกครั้ง
@@ -343,6 +344,23 @@ export default function MaintenanceRuntime() {
   }
 
   if (!currentUser && !loginNoticeDismissed) {
+    if (active) {
+      const hasReopening = control.autoOpenEnabled && Date.parse(control.scheduledEndAt) > now;
+      return (
+        <ActiveMaintenanceNotice
+          control={control}
+          reopening={hasReopening ? {
+            at: control.scheduledEndAt,
+            label: formatThaiDateTime(control.scheduledEndAt),
+            remaining: reopenCountdown.totalSeconds < 60
+              ? "เหลือไม่ถึง 1 นาที"
+              : `เหลือประมาณ ${reopenCountdown.days} วัน ${reopenCountdown.hours} ชม. ${reopenCountdown.minutes} นาที`,
+          } : undefined}
+          onDismiss={() => setLoginNoticeDismissed(true)}
+        />
+      );
+    }
+
     return (
       <div className="fixed inset-0 z-[210] flex items-center justify-center bg-slate-950/28 p-4 backdrop-blur-[1px]">
         <div className={`relative w-full max-w-[680px] overflow-hidden rounded-[30px] border bg-white shadow-[0_32px_100px_rgba(15,23,42,0.22)] ${severityClass}`}>
@@ -359,20 +377,16 @@ export default function MaintenanceRuntime() {
           <div className="p-6 md:p-8">
             <div className="flex flex-col gap-5 md:flex-row md:items-start">
               <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-[22px] text-3xl text-white shadow-lg ${accentClass}`}>
-                {active ? "!" : "⏱"}
+                ⏱
               </div>
 
               <div className="min-w-0 flex-1">
                 <div className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                  {active
-                    ? control.reasonName || "ปิดระบบชั่วคราว"
-                    : "แจ้งล่วงหน้า"}
+                  แจ้งล่วงหน้า
                 </div>
 
                 <div className="mt-3 text-[28px] font-semibold leading-tight tracking-tight text-slate-950">
-                  {active
-                    ? control.title || "ระบบอยู่ระหว่างการปรับปรุง"
-                    : "ระบบจะปิดปรับปรุงเร็ว ๆ นี้"}
+                  ระบบจะปิดปรับปรุงเร็ว ๆ นี้
                 </div>
 
                 <div className="mt-3 text-base leading-8 text-slate-600">
@@ -382,19 +396,13 @@ export default function MaintenanceRuntime() {
 
                 <div className="mt-5 rounded-[24px] border border-white/90 bg-white/90 p-5 shadow-sm">
                   <div className="text-sm font-medium text-slate-500">
-                    {active ? "คาดว่าจะเปิดระบบ" : "กำหนดปิดระบบ"}
+                    กำหนดปิดระบบ
                   </div>
                   <div className="mt-2 text-2xl font-semibold text-slate-950">
-                    {formatThaiDateTime(
-                      active
-                        ? control.scheduledEndAt
-                        : control.scheduledStartAt
-                    )}
+                    {formatThaiDateTime(control.scheduledStartAt)}
                   </div>
                   <div className="mt-3 text-sm font-medium text-slate-500">
-                    {active
-                      ? `เหลือประมาณ ${reopenCountdown.days} วัน ${reopenCountdown.hours} ชม. ${reopenCountdown.minutes} นาที`
-                      : `อีก ${scheduledCountdown.days} วัน ${scheduledCountdown.hours} ชม. ${scheduledCountdown.minutes} นาที`}
+                    {`อีก ${scheduledCountdown.days} วัน ${scheduledCountdown.hours} ชม. ${scheduledCountdown.minutes} นาที`}
                   </div>
                 </div>
 
@@ -412,7 +420,7 @@ export default function MaintenanceRuntime() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void syncRuntimeState()}
+                    onClick={() => void syncRuntimeState(latestControl.current)}
                     className="rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-medium text-white"
                   >
                     ตรวจสอบสถานะอีกครั้ง

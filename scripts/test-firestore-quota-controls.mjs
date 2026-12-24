@@ -206,6 +206,47 @@ try {
   assert.equal(fixture.listeners.size, 1);
   for (let i = 0; i < 10; i++) await focus();
   assert.equal(fixture.reads.length + fixture.queries.length, 0, "focus and normal timer work reuse the live maintenance state");
+
+  const publishMaintenance = async state => {
+    fixture.documents.set(settingsPath, structuredClone(state));
+    await act(async () => fixture.emit());
+  };
+  const serviceNotice = () => document.querySelector("dialog[data-qa-service-notice]");
+  const future = { ...open, status: "scheduled", scheduledStartAt: new Date(clock + 60_000).toISOString(),
+    scheduledEndAt: new Date(clock + 120_000).toISOString(), autoOpenEnabled: true };
+  assert.equal(serviceNotice(), null);
+  assert.doesNotMatch(document.body.textContent, /OUT OF SERVICE/);
+  await publishMaintenance(future);
+  assert.equal(serviceNotice(), null, "a future schedule is not a current outage");
+  assert.doesNotMatch(document.body.textContent, /OUT OF SERVICE/);
+
+  const active = { ...open, enabled: true, status: "active", title: "ประกาศทดสอบ", message: "กำลังตรวจสอบข้อมูลตัวอย่าง" };
+  await publishMaintenance({ ...active, scheduledEndAt: future.scheduledEndAt });
+  assert.equal(serviceNotice().querySelector("time"), null, "manual reopening ignores a stored end date");
+  await publishMaintenance({ ...active, autoOpenEnabled: true, scheduledEndAt: "invalid" });
+  assert.equal(serviceNotice().querySelector("time"), null, "an invalid end date is not a reopening time");
+  const timed = { ...active, autoOpenEnabled: true, scheduledEndAt: future.scheduledEndAt };
+  await publishMaintenance(timed);
+  const notice = serviceNotice();
+  assert.ok(notice?.open, "active maintenance shows a public notice");
+  assert.equal(notice.querySelector("h1").textContent.trim(), "OUT OF SERVICE");
+  assert.equal(notice.querySelector("h2").textContent.trim(), active.title);
+  assert.ok(notice.textContent.includes(active.message));
+  assert.equal(notice.querySelector("form, input"), null, "the notice does not collect credentials");
+  assert.equal(notice.querySelector("time[datetime]")?.dateTime, timed.scheduledEndAt);
+  await click([...notice.querySelectorAll("button")].find(button => button.textContent.includes("ปิดประกาศ")));
+  assert.equal(serviceNotice(), null);
+  assert.deepEqual(fixture.documents.get(settingsPath), timed, "dismissal does not change maintenance");
+  await focus();
+  assert.equal(serviceNotice(), null, "refocusing does not redisplay a dismissed notice");
+  await publishMaintenance(open);
+  assert.equal(serviceNotice(), null);
+  await publishMaintenance(active);
+  assert.ok(serviceNotice()?.open, "a new maintenance window resets dismissal");
+  await publishMaintenance(open);
+  assert.equal(serviceNotice(), null, "reopening removes the active notice");
+  assert.equal(fixture.writes, 0, "viewing and dismissing notices never writes to Firestore");
+  console.log("PASS Maintenance notice: active only, configured copy, valid reopen time and local dismissal");
   await render(null);
   assert.equal(fixture.listeners.size, 0, "root listener detaches on unmount");
   const scheduled = { ...open, status: "scheduled", scheduledStartAt: new Date(clock - 1).toISOString(), scheduledEndAt: new Date(clock + 60_000).toISOString(), autoOpenEnabled: true };
@@ -215,7 +256,6 @@ try {
   const transitions = await Promise.all([maintenance.advanceMaintenanceSchedule(), maintenance.advanceMaintenanceSchedule()]);
   assert.equal(transitions.filter(r => r.changed).length, 1);
   assert.equal(fixture.writes, 1, "concurrent scheduled transitions persist once");
-  const future = {...open, status:"scheduled", scheduledStartAt:new Date(clock+60_000).toISOString(), scheduledEndAt:new Date(clock+120_000).toISOString(), autoOpenEnabled:true};
   fixture.documents.set(settingsPath,future);
   await assert.rejects(()=>maintenance.cancelScheduledMaintenance("wrong-schedule","QA Owner"));
   const cancelled=await maintenance.cancelScheduledMaintenance(future.scheduledStartAt,"QA Owner");
