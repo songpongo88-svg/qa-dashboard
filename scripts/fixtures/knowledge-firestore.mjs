@@ -9,9 +9,11 @@ export const where = (field, op, value) => ({ field, op, value });
 export const documentId = () => '__name__';
 export const query = (reference, ...conditions) => ({ ...reference, conditions });
 function snapshot(reference) {
+  // Simulate a current two-hour session. Old fixture dates predate the central session reset.
+  const now = Date.now();
   const session = reference.path === 'qa_user_sessions/' + state.identity.sessionId
     ? { ...state.identity, policyVersion: 'qa-session-policy-2026-07-15-v1', status: 'active',
-      createdAt: '2026-09-01T00:00:00.000Z', expiresAt: '2099-01-01T00:00:00.000Z' } : undefined;
+      createdAt: new Date(now).toISOString(), expiresAt: new Date(now + 2 * 60 * 60_000).toISOString() } : undefined;
   const value = state.docs.get(reference.path) ?? session;
   return { id: reference.path.split('/').at(-1), exists: () => value !== undefined, data: () => value };
 }
