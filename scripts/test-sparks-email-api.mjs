@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import handler from "../api/sparks-admin.js";
 const vars=["SPARKS_DATA_BACKEND","SPARKS_AUTH_MODE","SPARKS_SUPABASE_PUBLISHABLE_KEY",
   "SPARKS_SUPABASE_BRIDGE_URL","SPARKS_SUPABASE_BRIDGE_TOKEN","SPARKS_CLOUD_READ_ONLY","SPARKS_WRITES_PAUSED"];
@@ -95,6 +96,8 @@ try {
   assert.equal(newWallet,null,"opening Sparks is read-only");
   assert.equal(bridgeWrites,0,"no 0-point wallet is written just to log in");
 
+  // Check both sides of the final Bangkok campaign day, independent of the build date.
+  mock.timers.enable({apis:["Date"],now:Date.parse("2026-12-25T23:59:59+07:00")});
   const first=await invoke("sparks-cloud-first-login","NewUser","valid-test-token-newuser",{
     cardId:"apple",cardName:"Apple Spark",amount:250,
   });
@@ -116,6 +119,14 @@ try {
   assert.equal(repeat.body.prize.amount,250);
   assert.equal(bridgeWrites,1,"repeat first login cannot credit more points");
 
+  mock.timers.tick(1000);
+  const ended=await invoke("sparks-cloud-first-login","NewUser","valid-test-token-newuser",{
+    cardId:"apple",cardName:"Apple Spark",amount:250,
+  });
+  assert.equal(ended.code,409,JSON.stringify(ended.body));
+  assert.match(ended.body.error,/กิจกรรมเลือกผลไม้สิ้นสุด/);
+  assert.equal(bridgeWrites,1,"no credits after the Bangkok cutoff");
+
   const original=await invoke("sparks-cloud-wallet","ActiveUser","valid-test-token-member",{historyLimit:0});
   assert.equal(original.code,200);
   assert.equal(original.body.wallet.balance,240,"existing user score unchanged");
@@ -123,6 +134,7 @@ try {
   assert.ok(bridgeReads>=2,"Verified wallet and admin list read only Supabase");
   console.log("PASS Sparks Email API: new wallet onboarding, atomic single Fruit Card claim, existing scores unchanged and zero Firebase reads");
 }finally{
+  mock.timers.reset();
   globalThis.fetch=oldFetch;
   for(const [key,value]of Object.entries(previous))if(value===undefined)delete process.env[key];else process.env[key]=value;
 }
