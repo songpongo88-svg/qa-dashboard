@@ -403,11 +403,23 @@ function getGradePolicyLabel(monthKey: string) {
   return "Current monthly grade policy";
 }
 
+// Reporting-only alias confirmed for the legacy short-name record.
+ // Do not use this alias for authentication, account ownership or access control.
+function performanceAgentName(value: unknown) {
+  const name = canonicalizeAgentName(value);
+  const key = canonicalAgentIdentityKey(name);
+  return key === "waratchaya" || key === "waratchayanandi" ? "Waratchaya Nandi" : name;
+}
+
+function performanceAgentKey(value: unknown) {
+  return canonicalAgentIdentityKey(performanceAgentName(value));
+}
+
 function getTotalIncentiveForCases(cases: CaseItem[]) {
   const groups = new Map<string, CaseItem[]>();
 
   cases.forEach((item) => {
-    const key = `${canonicalAgentIdentityKey(item.agent)}|${item.monthKey}`;
+    const key = `${performanceAgentKey(item.agent)}|${item.monthKey}`;
     const current = groups.get(key) || [];
     current.push(item);
     groups.set(key, current);
@@ -1065,7 +1077,7 @@ function groupCases(cases: CaseItem[], groupBy: "week" | "month" | "year" | "age
     if (groupBy === "week") key = item.weekLabel || "-";
     if (groupBy === "month") key = item.monthLabel || "-";
     if (groupBy === "year") key = item.yearKey || "-";
-    if (groupBy === "agent") key = item.agent || "-";
+    if (groupBy === "agent") key = performanceAgentName(item.agent) || "-";
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(item);
   });
@@ -1096,13 +1108,13 @@ function buildAgentRowsWithMaster(
   accounts: SummaryAccount[] = []
 ): PeriodRow[] {
   // data-zero-case-agent-grade-v122-fix
-  return agentNames
+  return [...new Map(agentNames.map(name => [performanceAgentKey(name), performanceAgentName(name)])).values()]
     .filter(
       (agentName) =>
         !shouldHideAgentByMonth(agentName, fallbackMonthKey)
     )
     .map((agentName) => {
-      const grouped = cases.filter((item) => isSameAgent(item.agent, agentName));
+      const grouped = cases.filter((item) => performanceAgentKey(item.agent) === performanceAgentKey(agentName));
 
       if (!grouped.length) {
         return {
@@ -1947,20 +1959,35 @@ function AnalyticsAgentPerformanceV92({
   }, [agentSortTab]);
 
   const rows = useMemo(() => {
-    const names = new Map<string, string>();
+    // Assign each already-authorized case to exactly one identity bucket.
+    // Resolve the stored username first; the explicit legacy alias is reporting-only.
+    const groups = new Map<string, { agent: string; profile?: SummaryAccount; agentCases: CaseItem[] }>();
+    const identity = (name: string, targetUsername?: string) => {
+      const agentName = performanceAgentName(name);
+      const linked = getAccountStatus(name, accountProfiles, targetUsername);
+      const legacyAlias = performanceAgentKey(agentName) === "waratchayanandi";
+      const profile = legacyAlias
+        ? getAccountStatus(agentName, accountProfiles) || linked
+        : linked;
+      const displayName = legacyAlias ? agentName : performanceAgentName(profile?.displayName || profile?.agentName || agentName);
+      const username = String(profile?.username || targetUsername || "").trim().toLowerCase();
+      const key = legacyAlias ? "alias:waratchayanandi" : username ? "user:" + username : "name:" + performanceAgentKey(displayName);
+      return { key, agent: displayName, profile };
+    };
+    for (const item of cases) {
+      const resolved = identity(item.agent, item.targetUsername);
+      const group = groups.get(resolved.key);
+      if (group) group.agentCases.push(item);
+      else groups.set(resolved.key, { agent: resolved.agent, profile: resolved.profile, agentCases: [item] });
+    }
+    for (const name of [...agentNames, ...noCaseAgentNames]) {
+      if (!String(name || "").trim()) continue;
+      const resolved = identity(name);
+      if (!groups.has(resolved.key)) groups.set(resolved.key, { agent: resolved.agent, profile: resolved.profile, agentCases: [] });
+    }
 
-    [...agentNames, ...cases.map((item) => item.agent)]
-      .map((name) => String(name || "").trim())
-      .filter(Boolean)
-      .forEach((name) => {
-        const canonicalName = canonicalizeAgentName(name);
-        const key = canonicalAgentIdentityKey(canonicalName);
-        if (!names.has(key)) names.set(key, canonicalName);
-      });
-
-    return [...names.values()]
-      .map((agent) => {
-        const agentCases = cases.filter((item) => isSameAgent(item.agent, agent));
+    return [...groups.entries()]
+      .map(([identityKey, { agent, profile, agentCases }]) => {
         const appealScoreHold = getAppealScoreHold(agentCases);
         const caseCount = agentCases.length;
         const average = caseCount
@@ -1986,7 +2013,7 @@ function AnalyticsAgentPerformanceV92({
           caseCount === 0 &&
           monthlyMode &&
           noCaseAgentNames.some((name) =>
-            isSameAgent(agent, name)
+            performanceAgentKey(agent) === performanceAgentKey(name)
           );
         const gradeReady =
           hasNoCaseMonthlyResult ||
@@ -2005,8 +2032,7 @@ function AnalyticsAgentPerformanceV92({
           monthlyPerformance.eligible
             ? monthlyPerformance.incentive
             : null;
-        const profile = getAccountStatus(agent, accountProfiles) || null;
-        const displayName = profile?.displayName || agent;
+        const displayName = agent;
         const initials =
           displayName
             .split(/\s+/)
@@ -2016,6 +2042,7 @@ function AnalyticsAgentPerformanceV92({
             .join("") || "A";
 
         return {
+          identityKey,
           agent,
           displayName,
           initials,
@@ -2263,7 +2290,7 @@ function AnalyticsAgentPerformanceV92({
             <tbody>
               {visibleRows.map((row, index) => (
                 <tr
-                  key={row.agent}
+                  key={row.identityKey}
                   data-agent-score-state={row.appealScoreHold ? "held" : "ready"}
                   className="border-t border-slate-100 bg-white transition hover:bg-violet-50/40"
                 >
