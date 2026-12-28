@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 const bundle = await build({
-  stdin: { contents: 'export { performanceAgentName, performanceAgentKey, canonicalAgentIdentityKey, assertUnambiguousPaymentAgents } from "./src/lib/agentIdentity"; export { buildYearlyTeamReport } from "./src/yearlyTeamSummaryData";', resolveDir: process.cwd(), loader: "ts" },
+  stdin: { contents: 'export { performanceAgentName, performanceAgentKey, performanceDisplayName, canonicalAgentIdentityKey, assertUnambiguousPaymentAgents } from "./src/lib/agentIdentity"; export { buildYearlyTeamReport } from "./src/yearlyTeamSummaryData";', resolveDir: process.cwd(), loader: "ts" },
   bundle: true, platform: "node", format: "esm", write: false,
 });
-const { performanceAgentName, performanceAgentKey, canonicalAgentIdentityKey, assertUnambiguousPaymentAgents, buildYearlyTeamReport } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const { performanceAgentName, performanceAgentKey, performanceDisplayName, canonicalAgentIdentityKey, assertUnambiguousPaymentAgents, buildYearlyTeamReport } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 assert.equal(performanceAgentName("Waratchaya"), "Waratchaya Nandi");
+assert.equal(performanceAgentName("Krivut"), "Krivut Vongkampan");
+assert.equal(performanceAgentName("Natcha"), "Natcha Chai-in");
+assert.equal(performanceAgentName("Darunee"), "Darunee Teparsa");
+assert.equal(performanceDisplayName("Example Other", { displayName: "Example", agentName: "Example Other" }), "Example Other");
+assert.equal(performanceDisplayName("Example Other", { displayName: "Example Current", agentName: "Example Other" }), "Example Current");
+assert.equal(performanceDisplayName("Unknown", { displayName: "Unknown" }), "Unknown");
+assert.notEqual(canonicalAgentIdentityKey("Krivut"), canonicalAgentIdentityKey("Krivut Vongkampan"));
 assert.equal(performanceAgentKey("Waratchaya"), performanceAgentKey("Waratchaya Nandi"));
 assert.notEqual(canonicalAgentIdentityKey("Waratchaya"), canonicalAgentIdentityKey("Waratchaya Nandi"), "account identity remains separate");
 assert.notEqual(performanceAgentKey("Waratchaya Other"), performanceAgentKey("Waratchaya Nandi"));

@@ -34,7 +34,29 @@ export const JIRAPONG_AGENT_NAME = JIRAPONG_CANONICAL_NAME;
 export function performanceAgentName(value: unknown) {
   const name = canonicalizeAgentName(value);
   const key = canonicalAgentIdentityKey(name);
-  return key === "waratchaya" || key === "waratchayanandi" ? "Waratchaya Nandi" : name;
+  // Known historical reporting names; do not use to identify login accounts.
+  const aliases: Record<string, string> = {
+    waratchaya: "Waratchaya Nandi",
+    waratchayanandi: "Waratchaya Nandi",
+    krivut: "Krivut Vongkampan",
+    krivutvongkampan: "Krivut Vongkampan",
+    natcha: "Natcha Chai-in",
+    natchachaiin: "Natcha Chai-in",
+    darunee: "Darunee Teparsa",
+    daruneeteparsa: "Darunee Teparsa",
+  };
+  return aliases[key] || name;
+}
+
+// Prefer a full name from the uniquely resolved directory entry. A short
+// display name must not override a fuller agent name or historical case name.
+export function performanceDisplayName(
+  name: unknown,
+  profile?: { displayName?: string; agentName?: string } | null
+) {
+  const candidates = [profile?.displayName, profile?.agentName, name]
+    .map(performanceAgentName).filter(Boolean);
+  return candidates.find(value => /\S\s+\S/.test(value)) || candidates[0] || "";
 }
 
 export function performanceAgentKey(value: unknown) {

@@ -37,7 +37,7 @@ import { resolveCaseAgentProfile } from "./lib/caseAgentTeam";
 import { fetchStoredProfilePhoto, getCachedStoredProfilePhoto } from "./profilePhotoStore";
 import { firestoreReadWaitMs } from "./firestoreReadPolicy";
 import PageHero from "./PageHero";
-import { canonicalAgentIdentityKey, canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME, performanceAgentName, performanceAgentKey } from "./lib/agentIdentity";
+import { canonicalAgentIdentityKey, canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME, performanceAgentName, performanceAgentKey, performanceDisplayName } from "./lib/agentIdentity";
 import { getAppealScoreHold, withAppealScoreState, type AppealScoreState } from "./pendingAppealScore";
 import AppealScoreHoldNotice from "./AppealScoreHoldNotice";
 
@@ -1957,7 +1957,7 @@ function AnalyticsAgentPerformanceV92({
       const profile = legacyAlias
         ? getAccountStatus(agentName, accountProfiles) || linked
         : linked;
-      const displayName = legacyAlias ? agentName : performanceAgentName(profile?.displayName || profile?.agentName || agentName);
+      const displayName = legacyAlias ? agentName : performanceDisplayName(name, profile);
       const username = String(profile?.username || targetUsername || "").trim().toLowerCase();
       const key = legacyAlias ? "alias:waratchayanandi" : username ? "user:" + username : "name:" + performanceAgentKey(displayName);
       return { key, agent: displayName, profile };
@@ -1965,8 +1965,12 @@ function AnalyticsAgentPerformanceV92({
     for (const item of cases) {
       const resolved = identity(item.agent, item.targetUsername);
       const group = groups.get(resolved.key);
-      if (group) group.agentCases.push(item);
-      else groups.set(resolved.key, { agent: resolved.agent, profile: resolved.profile, agentCases: [item] });
+      if (group) {
+        group.agentCases.push(item);
+        // Keep the fuller verified display label even if the first case used a short name.
+        group.agent = performanceDisplayName(resolved.agent, { displayName: group.agent, agentName: resolved.agent });
+        if (!group.profile && resolved.profile) group.profile = resolved.profile;
+      } else groups.set(resolved.key, { agent: resolved.agent, profile: resolved.profile, agentCases: [item] });
     }
     for (const name of [...agentNames, ...noCaseAgentNames]) {
       if (!String(name || "").trim()) continue;
