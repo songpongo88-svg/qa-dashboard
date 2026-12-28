@@ -15,6 +15,7 @@ import { isTestCaseEvaluation } from "./lib/evaluationScope";
 import { buildSelectedPeriodComparisonWorkbook } from "./selectedPeriodCompareWorkbook";
 import { richTextToPlainText } from "./richText";
 import { resolveCaseAgentTeam, type CaseAgentDirectoryEntry } from "./lib/caseAgentTeam";
+import { performanceAgentName } from "./lib/agentIdentity";
 
 type Kind = "monthly" | "weekly" | "yearly" | "compare";
 type Scope = "all" | "team" | "agent" | "case";
@@ -38,7 +39,9 @@ const download = (blob: Blob, name: string) => {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 const rowMonth = (item: CanonicalReportCase) => String(item.monthKey || "").slice(0, 7);
-const rowAgent = (item: CanonicalReportCase) => String(item.agent || item.sourceAgentName || "").trim();
+const rawRowAgent = (item: CanonicalReportCase) => String(item.agent || item.sourceAgentName || "").trim();
+// Report display/grouping only; authorization and snapshot validation keep original names.
+const rowAgent = (item: CanonicalReportCase) => performanceAgentName(rawRowAgent(item));
 const rowTeam = (item: CanonicalReportCase) => String(item.teamName || "").trim();
 const rowScore = (item: CanonicalReportCase) => Number(item.finalScore);
 const monthTitle = (month: string) => new Date(month + "-01T12:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
@@ -463,10 +466,10 @@ export default function ReportCenterMockup({
       : resolveCaseAgentTeam({targetUsername: currentUser?.username, agent: currentUser?.agentName || currentUser?.displayName}, userDirectory).teamName);
     const ownAgent = normalize(String(currentUser?.agentName || currentUser?.displayName || currentUser?.username || ""));
     return reportCases.filter(item => {
-      if (allowed.size) return allowed.has(normalize(rowAgent(item))) || allowed.has(normalize(String(item.sourceAgentName || "")));
+      if (allowed.size) return allowed.has(normalize(rawRowAgent(item))) || allowed.has(normalize(String(item.sourceAgentName || "")));
       if (canViewAllAgents || canViewAllTeams) return true;
       if (canViewOwnTeam && currentTeam) return normalize(rowTeam(item)) === currentTeam;
-      return Boolean(ownAgent) && (normalize(rowAgent(item)) === ownAgent || normalize(String(item.sourceAgentName || "")) === ownAgent);
+      return Boolean(ownAgent) && (normalize(rawRowAgent(item)) === ownAgent || normalize(String(item.sourceAgentName || "")) === ownAgent);
     });
   }, [reportCases, userDirectory, roleScopedAgentNames, canViewAllAgents, canViewAllTeams, canViewOwnTeam, currentUser]);
   const years = useMemo(() => [...new Set(authorized.map(item => rowMonth(item).slice(0, 4)).filter(x => /^\d{4}$/.test(x)))].sort().reverse(), [authorized]);
@@ -509,8 +512,8 @@ export default function ReportCenterMockup({
     try {
       // Always verify the complete canonical snapshot again before creating official files.
       const fresh = await loadCanonicalReportData();
-      const snapshotIds = new Set(selectedCases.map(item => rowMonth(item) + "|" + normalize(rowAgent(item)) + "|" + item.caseId));
-      const actual = fresh.cases.filter(item => snapshotIds.has(rowMonth(item) + "|" + normalize(rowAgent(item)) + "|" + item.caseId) && !isTestCaseEvaluation(item))
+      const snapshotIds = new Set(selectedCases.map(item => rowMonth(item) + "|" + normalize(rawRowAgent(item)) + "|" + item.caseId));
+      const actual = fresh.cases.filter(item => snapshotIds.has(rowMonth(item) + "|" + normalize(rawRowAgent(item)) + "|" + item.caseId) && !isTestCaseEvaluation(item))
         .map(item => userDirectory === undefined ? item : {...item, teamName: resolveCaseAgentTeam(item, userDirectory).teamName});
       if (actual.length !== selectedCases.length || actual.some(item => !selectedCases.some(previous => previous.caseId === item.caseId && previous.finalScore === item.finalScore && previous.reviewStatus === item.reviewStatus && rowTeam(previous) === rowTeam(item)))) throw new Error("ข้อมูลเปลี่ยนแปลงจาก Preview กรุณา Refresh และเปิด Preview อีกครั้ง");
       const hold = getAppealScoreHold(actual);
@@ -518,7 +521,7 @@ export default function ReportCenterMockup({
       const verificationMonths = kind === "yearly"
         ? Array.from({length: 12}, (_, index) => effectiveYear + "-" + String(index + 1).padStart(2, "0"))
         : [...new Set(actual.map(rowMonth))];
-      const verificationAgents = [...new Set(actual.map(rowAgent))];
+      const verificationAgents = [...new Set(actual.flatMap(item => [rawRowAgent(item), rowAgent(item)]))];
       await assertEvaluationScopeComplete(verificationAgents, verificationMonths);
 
       if (kind === "yearly") {

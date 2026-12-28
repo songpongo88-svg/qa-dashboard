@@ -18,7 +18,7 @@ import { getAppealTopicDecision, appealTopicIssueTags, appealIssueTagsChanged, t
 import { appealWorkflowStatus, isAppealAwaitingReview } from "./appealWorkflow";
 import { fetchStoredEvaluations, excludeTestEvaluations, type StoredEvaluation } from "./evaluationStore";
 import { getIncentiveByGrade, scoreToGrade } from "./lib/scoreIncentivePolicy";
-import { canonicalAgentIdentityKey, canonicalizeAgentName } from "./lib/agentIdentity";
+import { canonicalAgentIdentityKey, canonicalizeAgentName, assertUnambiguousPaymentAgents } from "./lib/agentIdentity";
 import { resolveCaseAgentProfile, resolveCaseAgentTeam } from "./lib/caseAgentTeam";
 import { resolveMonthlySignatureDocument } from "./lib/monthlyPdfExport";
 import { fetchStoredCoachingRecords, type StoredCoachingRecord } from "./coachingStore";
@@ -5146,6 +5146,7 @@ export default function SignatureCenterMockup({
       else console.warn("Payment export skipped unverified signature image/identity", doc.id);
     }
     if (!verifiedEligible.length) throw new Error("ไม่มี Agent ที่มีลายเซ็นจริงครบและผ่าน Coaching/QA Review ในรอบนี้");
+    assertUnambiguousPaymentAgents(verifiedEligible, documents.filter(doc => canExportMonthlyPaymentDocument(currentUser, doc)));
     await assertAppealsResolved(verifiedEligible);
     return verifiedEligible;
   };

@@ -37,7 +37,7 @@ import { resolveCaseAgentProfile } from "./lib/caseAgentTeam";
 import { fetchStoredProfilePhoto, getCachedStoredProfilePhoto } from "./profilePhotoStore";
 import { firestoreReadWaitMs } from "./firestoreReadPolicy";
 import PageHero from "./PageHero";
-import { canonicalAgentIdentityKey, canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME } from "./lib/agentIdentity";
+import { canonicalAgentIdentityKey, canonicalizeAgentName, isSameCanonicalAgent, JIRAPONG_AGENT_NAME, performanceAgentName, performanceAgentKey } from "./lib/agentIdentity";
 import { getAppealScoreHold, withAppealScoreState, type AppealScoreState } from "./pendingAppealScore";
 import AppealScoreHoldNotice from "./AppealScoreHoldNotice";
 
@@ -401,18 +401,6 @@ function getGradePolicyLabel(monthKey: string) {
   if (monthKey === "2026-03") return "March 2026 policy";
   if (monthKey === "2026-04") return "April 2026 policy";
   return "Current monthly grade policy";
-}
-
-// Reporting-only alias confirmed for the legacy short-name record.
- // Do not use this alias for authentication, account ownership or access control.
-function performanceAgentName(value: unknown) {
-  const name = canonicalizeAgentName(value);
-  const key = canonicalAgentIdentityKey(name);
-  return key === "waratchaya" || key === "waratchayanandi" ? "Waratchaya Nandi" : name;
-}
-
-function performanceAgentKey(value: unknown) {
-  return canonicalAgentIdentityKey(performanceAgentName(value));
 }
 
 function getTotalIncentiveForCases(cases: CaseItem[]) {

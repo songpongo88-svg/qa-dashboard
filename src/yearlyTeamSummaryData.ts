@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import { canonicalAgentIdentityKey, canonicalizeAgentName } from "./lib/agentIdentity";
+import { performanceAgentKey, performanceAgentName } from "./lib/agentIdentity";
 import { scoreToGrade } from "./lib/scoreIncentivePolicy";
 import { getAppealScoreHold, type AppealScoreState } from "./pendingAppealScore";
 
@@ -46,19 +46,21 @@ export function buildYearlyTeamReport(source: readonly YearlyCase[], year: strin
   source.forEach(item => {
     if (item.isTestCase || !item.agent || !item.caseId || !item.monthKey.startsWith(`${year}-`) ||
       !yearlyMonthKeys(year).includes(item.monthKey) || !Number.isFinite(item.finalScore)) return;
-    unique.set(`${item.monthKey}|${canonicalAgentIdentityKey(item.agent)}|${item.caseId.trim().toUpperCase()}`, item);
+    unique.set(`${item.monthKey}|${performanceAgentKey(item.agent)}|${item.caseId.trim().toUpperCase()}`, item);
   });
   const cases = [...unique.values()];
+  // Scope holds must also see the original historical spellings.
+  const originalNames = [...new Set(source.filter(item => item.monthKey.startsWith(year + "-")).flatMap(item => [item.agent, item.sourceAgentName || ""]).filter(Boolean))];
   const names = new Map<string, string>();
   [...(options.agentNames || []), ...cases.map(item => item.sourceAgentName || item.agent)].forEach(name => {
-    const key = canonicalAgentIdentityKey(name);
-    if (key && !names.has(key)) names.set(key, canonicalizeAgentName(name));
+    const key = performanceAgentKey(name);
+    if (key && !names.has(key)) names.set(key, performanceAgentName(name));
   });
   const stats = (rows: YearlyCase[], agents: string[], months: string[]): YearlyStats => ({
     caseCount: rows.length,
     averageScore: rows.length ? rows.reduce((sum, item) => sum + item.finalScore, 0) / rows.length : null,
     criticalCount: rows.filter(item => item.grade === "G" || (item.criticalError && item.finalScore === 0)).length,
-    hold: options.scopeHold?.(agents, months) || getAppealScoreHold(rows),
+    hold: options.scopeHold?.([...new Set([...agents, ...originalNames.filter(name => agents.some(agent => performanceAgentKey(agent) === performanceAgentKey(name)))])], months) || getAppealScoreHold(rows),
   });
   const agentNames = [...names.values()];
   const monthKeys = yearlyMonthKeys(year);
@@ -73,14 +75,14 @@ export function buildYearlyTeamReport(source: readonly YearlyCase[], year: strin
   });
   const agents = agentNames.sort((a, b) => a.localeCompare(b, "th")).map((agent, index): YearlyAgent => ({
     agent, sequence: index + 1,
-    ...stats(cases.filter(item => canonicalAgentIdentityKey(item.agent) === canonicalAgentIdentityKey(agent)), [agent], monthKeys),
+    ...stats(cases.filter(item => performanceAgentKey(item.agent) === performanceAgentKey(agent)), [agent], monthKeys),
   }));
   // Build the employee x 12-month matrix from the exact same canonical, deduplicated
   // records used by Yearly Team Summary. Missing scores stay null, never zero.
   const agentMonths: YearlyAgentMonthRow[] = agents.map(agent => {
-    const identity = canonicalAgentIdentityKey(agent.agent);
+    const identity = performanceAgentKey(agent.agent);
     const months = monthKeys.map(monthKey => stats(
-      cases.filter(item => item.monthKey === monthKey && canonicalAgentIdentityKey(item.agent) === identity),
+      cases.filter(item => item.monthKey === monthKey && performanceAgentKey(item.agent) === identity),
       [agent.agent], [monthKey]
     ));
     const eligible = months.filter(month => month.caseCount >= 10 && !month.hold && month.averageScore !== null);

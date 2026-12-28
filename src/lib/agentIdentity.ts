@@ -28,3 +28,33 @@ export function isSameCanonicalAgent(a: unknown, b: unknown) {
 }
 
 export const JIRAPONG_AGENT_NAME = JIRAPONG_CANONICAL_NAME;
+
+// Explicit historical display-name alias, for reporting only.
+// Never use for account lookup, session ownership, role scope or signature identity.
+export function performanceAgentName(value: unknown) {
+  const name = canonicalizeAgentName(value);
+  const key = canonicalAgentIdentityKey(name);
+  return key === "waratchaya" || key === "waratchayanandi" ? "Waratchaya Nandi" : name;
+}
+
+export function performanceAgentKey(value: unknown) {
+  return canonicalAgentIdentityKey(performanceAgentName(value));
+}
+
+// Payment documents must keep their original IDs, signatures and recipients.
+// A collision for the same performance month requires reconciliation, not merging.
+export function assertUnambiguousPaymentAgents(
+  candidates: readonly { id: string; monthKey: string; agentName: string; agentId?: string }[],
+  documents: readonly { id: string; monthKey: string; agentName: string; agentId?: string }[],
+) {
+  for (const candidate of candidates) {
+    const nameKey = performanceAgentKey(candidate.agentName);
+    const username = String(candidate.agentId || "").trim().toLowerCase();
+    const conflicting = [...documents, ...candidates].some(other =>
+      other.id !== candidate.id && other.monthKey === candidate.monthKey &&
+      ((nameKey === "waratchayanandi" && performanceAgentKey(other.agentName) === nameKey) ||
+        Boolean(username && username === String(other.agentId || "").trim().toLowerCase()))
+    );
+    if (conflicting) throw new Error("พบเอกสารเบิก Incentive ซ้ำสำหรับ " + performanceAgentName(candidate.agentName) + " (" + candidate.monthKey + ") กรุณาตรวจสอบบัญชีและลายเซ็นก่อนส่งออก");
+  }
+}
