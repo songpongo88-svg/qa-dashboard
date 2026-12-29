@@ -9211,7 +9211,7 @@ export default function App() {
             onSelectedWeekChange={setSelectedWeekGlobal}
           />
         ) : activeTab === "usage-log" && usageLogAllowed ? (
-          <UsageLogMockup />
+          <UsageLogMockup userDirectory={reportUserDirectory} />
         ) : activeTab === "user-roles" && ((verifiedOwnerRecovery && userAdminSection==="maintenance") || (backupMaintenanceIncident && userAdminSection==="maintenance" && canBypassMaintenance(currentUser))) ? (
           <MaintenancePanel recoveryReadOnly verifiedActor={currentUser} backupControl={emergencyMaintenance} onBackupSave={changeEmergencyMaintenance} saving={emergencyBusy} maintenanceState={maintenanceState} maintenanceMessage={maintenanceState.message} onMessageChange={()=>{}} onSaveMaintenanceMode={()=>{throw Error("ยังไม่สามารถบันทึก Maintenance ใน Firestore");}} onExportPdf={()=>{}} />
         ) : activeTab === "user-roles" && roleAdminAllowed ? (

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { fetchUsageLogs, UsageLogEvent } from "./usageLog";
 import PageHero from "./PageHero";
+import { accessLogAccountKey, accessLogFullName, buildAccessLogUserOptions } from "./lib/accessLogNames";
+import type { CaseAgentDirectoryEntry } from "./lib/caseAgentTeam";
 
 const PAGE_SIZE = 25;
 const ACCESS_EVENTS = new Set(["login", "logout"]);
@@ -66,7 +68,7 @@ function eventTone(type: string) {
   return "border-sky-200 bg-sky-50 text-sky-700";
 }
 
-export default function UsageLogMockup() {
+export default function UsageLogMockup({ userDirectory = [] }: { userDirectory?: readonly CaseAgentDirectoryEntry[] }) {
   const [logs, setLogs] = useState<UsageLogEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -94,9 +96,9 @@ export default function UsageLogMockup() {
     loadLogs();
   }, []);
 
-  const users = useMemo(() => {
-    return Array.from(new Set(logs.map((item) => item.display_name || item.username || "-"))).sort();
-  }, [logs]);
+  const users = useMemo(() => buildAccessLogUserOptions(logs, userDirectory), [logs, userDirectory]);
+  const displayNames = useMemo(() => new Map(users.map(user => [user.key, user.name])), [users]);
+  const fullName = (item: UsageLogEvent) => displayNames.get(accessLogAccountKey(item)) || accessLogFullName(item, userDirectory);
 
   const eventTypes = useMemo(() => {
     return Array.from(new Set(logs.map((item) => item.event_type || "-")))
@@ -105,8 +107,7 @@ export default function UsageLogMockup() {
   }, [logs]);
 
   const filteredLogs = logs.filter((item) => {
-    const userName = item.display_name || item.username || "-";
-    const matchUser = userFilter === "all" || userName === userFilter;
+    const matchUser = userFilter === "all" || accessLogAccountKey(item) === userFilter;
     const matchEvent = eventFilter === "all" || item.event_type === eventFilter;
     const logDateKey = getBangkokDateKey(item.created_at);
     const matchDate = !selectedDate || logDateKey === selectedDate;
@@ -124,14 +125,17 @@ export default function UsageLogMockup() {
   }, [userFilter, eventFilter, selectedDate]);
 
   const handleGenerateLog = () => {
-    const headers = ["Time", "User", "Agent", "Role", "Activity", "Details"];
+    const headers = ["Time", "User", "Agent", "Role", "Activity", "Details", "Username", "Recorded User", "Recorded Agent"];
     const rows = filteredLogs.map((item) => [
       formatLogDate(item.created_at),
-      item.display_name || item.username || "-",
-      item.agent_name || "-",
+      fullName(item),
+      fullName(item),
       item.role || "-",
       eventLabel(item.event_type),
       detailsLabel(item),
+      item.username || "-",
+      item.display_name || "-",
+      item.agent_name || "-",
     ]);
     const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
@@ -168,8 +172,8 @@ export default function UsageLogMockup() {
             >
               <option value="all">All Users</option>
               {users.map((user) => (
-                <option key={user} value={user}>
-                  {user}
+                <option key={user.key} value={user.key}>
+                  {user.label}
                 </option>
               ))}
             </select>
@@ -265,8 +269,8 @@ export default function UsageLogMockup() {
                         <tr key={item.id || `${item.created_at}-${index}`} className="border-t border-slate-200 bg-white">
                           <td className="px-4 py-3 font-semibold text-slate-800">{formatLogDate(item.created_at)}</td>
                           <td className="px-4 py-3">
-                            <div className="font-bold text-slate-950">{item.display_name || item.username || "-"}</div>
-                            <div className="text-xs text-slate-500">{item.agent_name || "-"}</div>
+                            <div className="font-bold text-slate-950">{fullName(item)}</div>
+                            <div className="text-xs text-slate-500">Username: {item.username || "-"}</div>
                           </td>
                           <td className="px-4 py-3 text-slate-700">{item.role || "-"}</td>
                           <td className="px-4 py-3">
