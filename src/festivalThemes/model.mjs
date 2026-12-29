@@ -1,6 +1,6 @@
 export const FESTIVAL_THEMES = [
-  { id: 'festival-new-year', label: 'New Year', thai: 'เทศกาลปีใหม่', color: '#d8aa53', dark: true,
-    description: 'พลุเหนือสายน้ำ · น้ำเงินยามค่ำ · แชมเปญโกลด์', motifs: ['firework', 'clock', 'confetti', 'star', 'horn'] },
+  { id: 'festival-new-year', label: 'New Year', thai: 'เทศกาลปีใหม่', color: '#5835b4',
+    description: 'พลุรับอรุณริมเจ้าพระยา · ม่วงลาเวนเดอร์ · ทองแชมเปญ', motifs: ['firework', 'clock', 'confetti', 'star', 'horn'] },
   { id: 'festival-valentine', label: 'Valentine’s Day', thai: 'เทศกาลแห่งความรัก', color: '#c71347',
     description: 'โมเมนต์ของคู่รัก · แดงสตรอว์เบอร์รี · ชมพูหวาน', motifs: ['heart', 'linked-hearts', 'letter', 'rose', 'gift'] },
   { id: 'festival-songkran', label: 'Songkran', thai: 'สงกรานต์', color: '#0086a4',

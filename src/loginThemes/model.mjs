@@ -65,7 +65,7 @@ export function resolveLoginTheme(appearance, environment = {}) {
   const festival = festivalThemeFor(environment.festivalId);
   if (festival) {
     const palettes = {
-      'festival-new-year': ['#946617', '#16283d', '#fffaf0'],
+      'festival-new-year': ['#5835b4', '#202447', '#f4f1ff'],
       'festival-valentine': ['#c71347', '#871333', '#fff2f5'],
       'festival-songkran': ['#00768e', '#075361', '#effbff'],
       'festival-halloween': ['#ad460d', '#683817', '#fff7ec'],

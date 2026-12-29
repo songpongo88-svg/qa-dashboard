@@ -4,8 +4,8 @@
   --qa-seasonal-art:radial-gradient(circle at 18% 18%,rgb(255 255 255/.95) 0 5px,transparent 6px),radial-gradient(circle at 74% 26%,rgb(125 211 252/.75) 0 8px,transparent 9px),radial-gradient(circle at 28% 74%,rgb(244 114 182/.38) 0 10px,transparent 11px),linear-gradient(135deg,#ecfeff,#e0f2fe 50%,#fdf2f8);
 }
 :root[data-qa-theme="festival-new-year"] {
-  --qa-theme-50:#faf5ff;--qa-theme-100:#f3e8ff;--qa-theme-200:#e9d5ff;--qa-theme-300:#d8b4fe;--qa-theme-400:#c084fc;--qa-theme-500:#a855f7;--qa-theme-600:#9333ea;--qa-theme-700:#7e22ce;--qa-theme-800:#6b21a8;--qa-theme-900:#581c87;--qa-theme-950:#3b0764;--qa-theme-highlight:#f59e0b;
-  --qa-seasonal-art:radial-gradient(circle at 14% 20%,#fde68a 0 3px,transparent 4px),radial-gradient(circle at 82% 22%,#f0abfc 0 4px,transparent 5px),radial-gradient(circle at 72% 78%,#93c5fd 0 3px,transparent 4px),linear-gradient(145deg,#2e1065,#6b21a8 50%,#111827);
+  --qa-theme-50:#f6f4ff;--qa-theme-100:#ede9ff;--qa-theme-200:#dcd4fb;--qa-theme-300:#b7a9eb;--qa-theme-400:#8367d4;--qa-theme-500:#6845c6;--qa-theme-600:#5835b4;--qa-theme-700:#5030a3;--qa-theme-800:#41297f;--qa-theme-900:#322260;--qa-theme-950:#211939;--qa-theme-highlight:#9a3778;
+  --qa-seasonal-art:linear-gradient(135deg,#e8edff,#f9f0ff 52%,#ffefd4);
 }
 :root[data-qa-theme="festival-christmas"] {
   --qa-theme-50:#f0fdf4;--qa-theme-100:#dcfce7;--qa-theme-200:#bbf7d0;--qa-theme-300:#86efac;--qa-theme-400:#4ade80;--qa-theme-500:#22c55e;--qa-theme-600:#16a34a;--qa-theme-700:#15803d;--qa-theme-800:#166534;--qa-theme-900:#14532d;--qa-theme-950:#052e16;--qa-theme-highlight:#dc2626;

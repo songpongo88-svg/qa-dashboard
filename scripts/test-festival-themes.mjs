@@ -1,3 +1,4 @@
+import "./test-new-year-contrast.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';

@@ -1,9 +1,9 @@
 /* Festival and Special share the live material renderer, with separate tokens. */
 :is(html:root[data-qa-festival-theme="festival-new-year"], [data-qa-festival-preview="festival-new-year"]) {
-  --special-scene:url('/festivals/festival-new-year.webp');--special-page:#132538;--special-card:rgba(12,31,51,.96);--special-solid:#13283d;--special-inset:#1a354b;
-  --special-ink:#fff6e4;--special-muted:#c6d2dc;--special-accent:#e4bd75;--special-accent-ink:#172c40;--special-line:#bda36e99;--special-rule:#8aa3b34d;--special-sidebar:#0b2135;--special-edge:#e8bd76;
-  --special-shadow:0 8px 24px #020a1552,inset 0 1px 0 #e3bc7959;--special-card-art:radial-gradient(ellipse at 100% 0,#d9ae541c,transparent 65%);--festival-wash:#07182b70;--festival-nav:#edcc8c;--festival-nav-ink:#172c40;
-  --qa-theme-50:#13283d;--qa-theme-100:#1d364b;--qa-theme-200:#59728a;--qa-theme-300:#d1ad6a;--qa-theme-400:#e5c788;--qa-theme-500:#d6b16a;--qa-theme-600:#e4bd75;--qa-theme-700:#e8c783;--qa-theme-800:#eacc91;--qa-theme-900:#fff0ce;--qa-theme-950:#fff6e4;--qa-theme-highlight:#e4bd75;
+  --special-scene:url('/festivals/festival-new-year.webp');--special-page:#f4f2ff;--special-card:#ffffff;--special-solid:#ffffff;--special-inset:#f3f2fc;
+  --special-ink:#202447;--special-muted:#4b526c;--special-accent:#5835b4;--special-accent-ink:#ffffff;--special-line:#dcd8ed;--special-rule:#dedaee;--special-sidebar:#f2efff;--special-edge:#7654c4;
+  --special-shadow:0 6px 24px #49348b0d;--special-card-art:none;--festival-wash:#f5f3fff2;--festival-nav:#ffedc5;--festival-nav-ink:#543410;
+  --qa-theme-50:#f6f4ff;--qa-theme-100:#ede9ff;--qa-theme-200:#dcd4fb;--qa-theme-300:#b7a9eb;--qa-theme-400:#8367d4;--qa-theme-500:#6845c6;--qa-theme-600:#5835b4;--qa-theme-700:#5030a3;--qa-theme-800:#41297f;--qa-theme-900:#322260;--qa-theme-950:#211939;--qa-theme-highlight:#9a3778;
 }
 :is(html:root[data-qa-festival-theme="festival-valentine"], [data-qa-festival-preview="festival-valentine"]) {
   --special-scene:url('/festivals/festival-valentine.webp');--special-page:#f9e3ec;--special-card:rgba(255,248,251,.97);--special-solid:#fff7fa;--special-inset:#ffeaf1;
@@ -48,7 +48,6 @@
   html:root[data-qa-festival-theme] .qa-global-sidebar-v39 button.bg-white {background:var(--festival-nav)!important;color:var(--festival-nav-ink)!important;border-color:var(--special-edge)!important;}
   html:root[data-qa-festival-theme] .qa-global-sidebar-v39 [class*="text-violet-"] {color:#e6eef5!important;}
   html:root[data-qa-festival-theme] #root .qa-global-sidebar-v39 button.bg-white {color:var(--festival-nav-ink)!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 button.bg-white .qa-festival-icon {filter:brightness(.48);}
   html:root[data-qa-festival-theme] #root :is([class~="bg-[#f8f6ff]"],[class~="bg-[#f7f8fc]"]) {background-color:transparent!important;}
   html:root[data-qa-festival-theme] #root [data-qa-dashboard-control-center-v163] > .bg-gradient-to-r {background:var(--special-sidebar)!important;border-inline-start:3px solid var(--special-edge);box-shadow:var(--special-shadow)!important;}
   html:root[data-qa-festival-theme] #root [data-qa-dashboard-control-center-v163] > .bg-gradient-to-r :is(.text-white,[class*="text-violet-"]) {color:#fff!important;}
@@ -62,13 +61,46 @@
   html:root[data-qa-festival-theme] #root button[data-festival-action="compare"] {background:var(--festival-compare)!important;color:var(--festival-compare-ink)!important;}
   html:root[data-qa-festival-theme] #root button[data-festival-action]:hover:not(:disabled) {filter:brightness(1.045);border-color:var(--special-accent)!important;}
   html:root[data-qa-festival-theme] #root [data-overview-kpi-grid-v93] > [data-dashboard-metric] {border-color:var(--special-line)!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] {color-scheme:dark;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.bg-emerald-50,.bg-green-50,.bg-emerald-100,.bg-green-100) {background-color:#193d32!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-green-700) {color:#83dfaa!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.bg-rose-50,.bg-red-50,.bg-rose-100,.bg-red-100) {background-color:#482a30!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.text-rose-600,.text-rose-700,.text-rose-800,.text-red-700) {color:#ffaaa9!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.text-violet-700,.text-violet-800,.text-violet-900,.text-violet-950) {color:#f0d292!important;}
-  html:root[data-qa-festival-theme="festival-new-year"] #root button:is([data-festival-action="search"],[data-festival-action="compare"],[data-festival-action="save"])::before {filter:brightness(.48);}
+  /* New Year daylight. Opaque work surfaces keep fine print off the illustration. */
+  html:root[data-qa-festival-theme="festival-new-year"] {color-scheme:light;}
+  html:root[data-qa-festival-theme="festival-new-year"] body {
+    background:radial-gradient(ellipse at 95% 0%,#fff0dc,transparent 44%),linear-gradient(155deg,#eeeaff,#f6f8ff 65%,#fff7f2) fixed!important;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 {
+    background:linear-gradient(175deg,#fbfaff,#efedff 60%,#fff5e9)!important;
+    color:var(--special-ink)!important;box-shadow:4px 0 22px #4a359511!important;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 :is(button,[class*="text-violet-"],.text-fuchsia-200,.text-white:not(.bg-rose-500)) {color:var(--special-ink)!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 [class*="bg-white/"]:not(.bg-white) {background:#ffffffbf!important;border-color:var(--special-line)!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 button:is([aria-expanded],[aria-disabled="true"]) {color:var(--special-muted)!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 button.qa-sidebar-danger {color:#a51e45!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 button.bg-white {
+    background:var(--festival-nav)!important;color:var(--festival-nav-ink)!important;border-color:#e6b865!important;box-shadow:inset 3px 0 #d88d19!important;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-global-sidebar-v39 button:not(.bg-white):hover {background:#e5dfff!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-qa-dashboard-control-center-v163] > .bg-gradient-to-r {
+    background:linear-gradient(100deg,#ede9ff,#fff6e5)!important;border-inline-start-color:var(--special-accent);color:var(--special-ink)!important;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-qa-dashboard-control-center-v163] > .bg-gradient-to-r :is(.text-white,[class*="text-violet-"]) {color:var(--special-ink)!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-unified-case-explorer-v160] > .bg-gradient-to-r {background:linear-gradient(105deg,#ecfbf6,#fff 48%,#f2efff)!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-case-record-header-v163] {
+    background:var(--special-accent)!important;color:#fff!important;box-shadow:none!important;font-size:11px;letter-spacing:.04em;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-case-record-column] {color:#fff!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-analytics-agent-incentive-v92] table {
+    background:var(--special-solid);color:var(--special-ink);font-size:13px;font-variant-numeric:tabular-nums;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-analytics-agent-incentive-v92] th {
+    background:#ede9ff;color:#38296e;font-size:12px;font-weight:600;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-agent-score-state] > td:last-child button {
+    font-size:12px;font-weight:600;border-color:#b6aae9!important;background:#f6f4ff;
+  }
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-agent-score-state] > td:last-child button:enabled:hover {background:#e7e1ff!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-agent-score-state] :is(.text-emerald-700,.text-emerald-800,.text-rose-600,.text-slate-500) {font-size:12px;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.text-emerald-600,.text-emerald-700,.text-emerald-800,.text-green-700) {color:#096044!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root :is(.text-rose-600,.text-rose-700,.text-rose-800,.text-red-700) {color:#a52040!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root :is(input,textarea)::placeholder {color:var(--special-muted);opacity:1;}
 }
 :is(html:root[data-qa-festival-theme], [data-qa-festival-preview]) [data-festival-action]::before {content:"";display:inline-block;width:23px;height:23px;flex:0 0 23px;margin-inline-end:7px;background-position:center;background-repeat:no-repeat;background-size:contain;vertical-align:middle;}
 [data-festival-action="search"]::before {background-image:var(--festival-icon-search);}[data-festival-action="reset"]::before {background-image:var(--festival-icon-reset);}[data-festival-action="export"]::before {background-image:var(--festival-icon-export);}[data-festival-action="compare"]::before {background-image:var(--festival-icon-compare);}[data-festival-action="refresh"]::before {background-image:var(--festival-icon-refresh);}[data-festival-action="save"]::before {background-image:var(--festival-icon-save);}
@@ -93,7 +125,29 @@ html:root[data-qa-festival-theme] button[data-festival-action]:is([aria-busy="tr
 .qa-festival-sample-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}.qa-festival-sample-filters span {padding:9px;border:1px solid var(--special-rule);border-radius:7px;background:var(--special-inset);font-size:10px;}
 .qa-festival-sample-metrics {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-top:14px;}.qa-festival-sample-metrics .qa-festival-sample-card {padding:12px;}.qa-festival-sample-metrics small {display:block;min-height:29px;font-size:10px;}.qa-festival-sample-metrics strong {display:block;font-size:24px;margin-top:8px;}.qa-festival-sample-metrics img {margin-bottom:8px;}.qa-festival-sample-table {margin-top:14px;overflow:auto;}.qa-festival-sample-table table {width:100%;border-collapse:collapse;font-size:10px;}.qa-festival-sample-table th,.qa-festival-sample-table td {padding:9px;border-bottom:1px solid var(--special-rule);text-align:left;}.qa-festival-sample-table th {background:var(--special-inset);}.qa-festival-sample-table [data-status="pass"] {color:#15803d;}.qa-festival-sample-table [data-status="fail"] {color:#be123c;}
 .qa-festival-sample-note {display:block;margin-top:12px;padding:8px;font-size:10px;color:var(--special-muted);}
-[data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="pass"] {color:#83dfaa;}[data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="fail"] {color:#ffaaa9;}
+
+/* Preserve a clear reading area in both the live header and the theme picker. */
+@media screen {
+  [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-nav {color:var(--special-ink);}
+  [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="pass"] {color:#096044;}
+  [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="fail"] {color:#a52040;}
+  :is(html:root[data-qa-festival-theme="festival-new-year"] [data-festival-hero],[data-qa-festival-preview="festival-new-year"] .qa-festival-hero) {
+    background:linear-gradient(90deg,#f9f7ff 0%,#f9f7ff 31%,#f9f7ffeb 43%,transparent 67%),
+               var(--special-scene) right 55% / max(64%,425px) auto no-repeat,#f9f7ff!important;
+    color:var(--special-ink)!important;
+  }
+  :is([data-festival-hero="festival-new-year"],[data-qa-festival-preview="festival-new-year"]) .qa-festival-hero-content > div:first-child {max-width:51%;}
+  :is([data-festival-hero="festival-new-year"],[data-qa-festival-preview="festival-new-year"]) .qa-festival-hero-badge {background:#fff7df;border:1px solid #f0cb82;color:#513012;}
+  :is([data-festival-hero="festival-new-year"],[data-qa-festival-preview="festival-new-year"]) .qa-festival-hero-brand small {color:var(--special-accent);font-weight:600;}
+}
+@media screen and (max-width:800px) {
+  :is(html:root[data-qa-festival-theme="festival-new-year"] [data-festival-hero],[data-qa-festival-preview="festival-new-year"] .qa-festival-hero) {
+    background:linear-gradient(180deg,#f9f7ff 0%,#f9f7ff calc(100% - 150px),transparent calc(100% - 80px)),
+               var(--special-scene) center 72% / cover no-repeat!important;
+    padding-bottom:125px;
+  }
+  :is([data-festival-hero="festival-new-year"],[data-qa-festival-preview="festival-new-year"]) .qa-festival-hero-content > div:first-child {max-width:100%;}
+}
 @media(max-width:650px) {
   .qa-festival-hero-content {flex-direction:column;align-items:flex-start;gap:14px;}.qa-festival-hero {min-height:290px;background-position:65% center;}.qa-festival-hero-content p {font-size:12px;}.qa-festival-hero-badge {padding:8px 12px;}.qa-festival-hero-badge strong {font-size:13px;}
   .qa-festival-sample {grid-template-columns:1fr;}.qa-festival-sample-nav {display:none;}.qa-festival-sample-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.qa-festival-sample-body {padding:12px;}.qa-festival-sample .qa-festival-hero {padding:18px;}.qa-festival-sample-filters {gap:5px;}.qa-festival-sample-filters span {font-size:9px;padding:8px 5px;}
