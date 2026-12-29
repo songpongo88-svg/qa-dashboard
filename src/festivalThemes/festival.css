@@ -86,7 +86,10 @@
   html:root[data-qa-festival-theme="festival-new-year"] #root [data-case-record-header-v163] {
     background:var(--special-accent)!important;color:#fff!important;box-shadow:none!important;font-size:11px;letter-spacing:.04em;
   }
-  html:root[data-qa-festival-theme="festival-new-year"] #root [data-case-record-column] {color:#fff!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-case-watermark-card [data-case-record-column] .text-rose-500 {color:#a52040!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root .qa-case-watermark-card [data-case-record-column] .text-sky-600 {color:#075985!important;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-agent-score-state] button:disabled {opacity:1;}
+  html:root[data-qa-festival-theme="festival-new-year"] #root [data-agent-score-state] > td:last-child button:disabled {color:var(--special-muted)!important;background:var(--special-inset);border-color:var(--special-rule)!important;}
   html:root[data-qa-festival-theme="festival-new-year"] #root [data-analytics-agent-incentive-v92] table {
     background:var(--special-solid);color:var(--special-ink);font-size:13px;font-variant-numeric:tabular-nums;
   }
@@ -128,11 +131,12 @@ html:root[data-qa-festival-theme] button[data-festival-action]:is([aria-busy="tr
 
 /* Preserve a clear reading area in both the live header and the theme picker. */
 @media screen {
+  :is(html:root[data-qa-festival-theme="festival-new-year"],[data-qa-festival-preview="festival-new-year"],[data-login-theme="festival-new-year"]) .qa-festival-icon:is([data-festival-icon="dashboard"],[data-festival-icon="chart"],[data-festival-icon="score"],[data-festival-icon="target"],[data-festival-icon="access"],[data-festival-icon="presentation"],[data-festival-icon="theme"]) {filter:brightness(.62) saturate(1.55);}
   [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-nav {color:var(--special-ink);}
   [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="pass"] {color:#096044;}
   [data-qa-festival-preview="festival-new-year"] .qa-festival-sample-table [data-status="fail"] {color:#a52040;}
   :is(html:root[data-qa-festival-theme="festival-new-year"] [data-festival-hero],[data-qa-festival-preview="festival-new-year"] .qa-festival-hero) {
-    background:linear-gradient(90deg,#f9f7ff 0%,#f9f7ff 31%,#f9f7ffeb 43%,transparent 67%),
+    background:linear-gradient(90deg,#f9f7ff 0%,#f9f7ff 36%,#f9f7ffed 43%,transparent 67%),
                var(--special-scene) right 55% / max(64%,425px) auto no-repeat,#f9f7ff!important;
     color:var(--special-ink)!important;
   }

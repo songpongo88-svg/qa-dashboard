@@ -102,7 +102,7 @@
     color:var(--ny-muted)!important;max-width:100%;margin-top:12px;line-height:1.7;
   }
   [data-login-theme="festival-new-year"] .qa-login-feature-list {margin-top:23px;gap:10px;}
-  #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-visual .qa-login-feature-card {
+  html:root #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-visual .qa-login-feature-card {
     gap:12px;padding:0;background:transparent!important;box-shadow:none!important;border:0;backdrop-filter:none;
   }
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-feature-icon {
@@ -117,6 +117,7 @@
   }
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form {display:flex;align-items:center;background:#fff!important;color:var(--login-deep)!important;}
   [data-login-theme="festival-new-year"] [data-login-shared-steps] {min-width:0;}
+  [data-login-theme="festival-new-year"] .qa-login-version {overflow-wrap:anywhere;}
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form .qa-login-step {margin-left:0;color:var(--login-accent)!important;background:var(--login-pale)!important;font-size:11px;}
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form .qa-login-heading {margin-top:24px;}
   [data-login-theme="festival-new-year"] .qa-login-heading > div {font-size:11px;letter-spacing:.17em;}
@@ -124,14 +125,14 @@
     color:var(--login-deep)!important;font-size:clamp(29px,3vw,37px);line-height:1.2;letter-spacing:-.04em;text-wrap:balance;
   }
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form :is(.text-slate-400,.text-slate-500,.text-slate-600) {color:var(--ny-muted)!important;}
-  #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form input:not([type="checkbox"]) {
+  html:root #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form [data-login-shared-steps] input:not([type="checkbox"]) {
     color:var(--login-deep)!important;background:#fff!important;border-color:#8d87a7!important;border-radius:14px;font-size:16px;
   }
-  #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form input:not([type="checkbox"])::placeholder {color:#60657d;opacity:1;}
-  #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form input:not([type="checkbox"]):focus {
+  html:root #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form [data-login-shared-steps] input:not([type="checkbox"])::placeholder {color:#60657d;opacity:1;}
+  html:root #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form [data-login-shared-steps] input:not([type="checkbox"]):focus {
     border-color:var(--login-accent)!important;outline:2px solid var(--login-accent);outline-offset:1px;box-shadow:0 0 0 6px #ede9ff!important;
   }
-  #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form input:is([aria-invalid="true"],.border-rose-300):not([type="checkbox"]) {
+  html:root #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form [data-login-shared-steps] input:is([aria-invalid="true"],.border-rose-300):not([type="checkbox"]) {
     border-color:#ac1f43!important;outline-color:#ac1f43;box-shadow:0 0 0 4px #ffe9ee!important;
   }
   #root .qa-themed-login[data-login-theme="festival-new-year"] .qa-login-form [data-sparks-direct-login-link] {background:var(--login-pale)!important;border-color:#ded8fa!important;}
