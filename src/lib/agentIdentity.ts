@@ -44,6 +44,14 @@ export function performanceAgentName(value: unknown) {
     natchachaiin: "Natcha Chai-in",
     darunee: "Darunee Teparsa",
     daruneeteparsa: "Darunee Teparsa",
+    chatkonnaphat: "Chatkonnaphat Bhusomya",
+    chatkonnaphatbhusomya: "Chatkonnaphat Bhusomya",
+    nithikorn: "Nithikorn wongsuntorn",
+    nithikornwongsuntorn: "Nithikorn wongsuntorn",
+    russarin: "Russarin Teewara-udomwittaya",
+    russarinteewaraudomwittaya: "Russarin Teewara-udomwittaya",
+    sirintra: "Sirintra Poomikong",
+    sirintrapoomikong: "Sirintra Poomikong",
   };
   return aliases[key] || name;
 }

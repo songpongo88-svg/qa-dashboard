@@ -9,6 +9,16 @@ assert.equal(performanceAgentName("Waratchaya"), "Waratchaya Nandi");
 assert.equal(performanceAgentName("Krivut"), "Krivut Vongkampan");
 assert.equal(performanceAgentName("Natcha"), "Natcha Chai-in");
 assert.equal(performanceAgentName("Darunee"), "Darunee Teparsa");
+for (const [short, full] of [
+  ["Chatkonnaphat", "Chatkonnaphat Bhusomya"],
+  ["Nithikorn", "Nithikorn wongsuntorn"],
+  ["Russarin", "Russarin Teewara-udomwittaya"],
+  ["Sirintra", "Sirintra Poomikong"],
+]) {
+  assert.equal(performanceDisplayName(short, { displayName: short, agentName: short }), full);
+  assert.equal(performanceAgentKey(short), performanceAgentKey(full));
+  assert.notEqual(canonicalAgentIdentityKey(short), canonicalAgentIdentityKey(full));
+}
 assert.equal(performanceDisplayName("Example Other", { displayName: "Example", agentName: "Example Other" }), "Example Other");
 assert.equal(performanceDisplayName("Example Other", { displayName: "Example Current", agentName: "Example Other" }), "Example Current");
 assert.equal(performanceDisplayName("Unknown", { displayName: "Unknown" }), "Unknown");

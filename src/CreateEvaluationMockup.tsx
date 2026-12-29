@@ -42,7 +42,7 @@ import { fetchAppealEvents } from "./appealStore";
 import { buildAppealRequests } from "./AppealRequestsMockup";
 import { applyAppealIssueTagReviews } from "./appealReview";
 import { fetchCachedStaticResponse } from "./staticFileCache";
-import { canonicalizeAgentName, JIRAPONG_AGENT_NAME } from "./lib/agentIdentity";
+import { canonicalizeAgentName, JIRAPONG_AGENT_NAME, performanceDisplayName } from "./lib/agentIdentity";
 import { withConsistentUserNames } from "./lib/userNames";
 import {
   cacheStickyNotes,
@@ -1187,13 +1187,19 @@ export default function CreateEvaluationMockup({
   const availableAgentOptions = useMemo(() => {
     const options = (agentOptions || [])
       .filter((agent) => agent.agentName || agent.displayName)
-      .map(withConsistentUserNames)
-      .sort((a, b) => (a.agentName || a.displayName).localeCompare(b.agentName || b.displayName));
+      // Keep existing selection values/target usernames intact. Compute the
+      // full-name label before legacy normalization can discard a fuller name.
+      .map(agent => ({
+        ...withConsistentUserNames(agent),
+        fullNameLabel: performanceDisplayName(agent.agentName || agent.displayName, agent),
+      }))
+      .sort((a, b) => a.fullNameLabel.localeCompare(b.fullNameLabel));
     if (options.length) return options;
     return FALLBACK_AGENT_NAMES.map((name) => ({
       username: name.split(" ")[0] || name,
       displayName: name,
       agentName: name,
+      fullNameLabel: performanceDisplayName(name),
       role: "QA Target",
     }));
   }, [agentOptions]);
@@ -3773,7 +3779,7 @@ export default function CreateEvaluationMockup({
                     <option value="">Select agent</option>
                     {availableAgentOptions.map((agent) => (
                       <option key={`${agent.username}-${agent.agentName}`} value={agent.agentName || agent.displayName}>
-                        {agent.agentName || agent.displayName}{agent.role ? ` - ${agent.role}` : ""}
+                        {agent.fullNameLabel}{agent.role ? ` - ${agent.role}` : ""}
                       </option>
                     ))}
                   </select>
