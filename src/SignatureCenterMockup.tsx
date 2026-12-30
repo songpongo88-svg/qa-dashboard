@@ -3333,7 +3333,7 @@ export default function SignatureCenterMockup({
   const selectedMonthReportOnTimeDocs = selectedMonthPaymentExportDocs.filter(doc =>
     doc.monthKey === selectedMonth && !doc.carryOverFrom);
   const canGenerateMonthlyPayment = canExportMonthlyPayment(currentUser) && selectedMonth !== "all" &&
-    selectedMonthPaymentExportDocs.length > 0;
+    (selectedMonthPaymentExportDocs.length > 0 || Boolean(finalMonthCloseout(selectedMonth)));
 
   const selectedDocumentSource = selectedDocumentId
     ? documents.find((item) => item.id === selectedDocumentId) || null
