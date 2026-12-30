@@ -1,3 +1,4 @@
+import { finalMonthCloseout } from "./lib/december2026Closeout.mjs";
 import CaseHistoryDrawer from "./CaseHistoryDrawer";
 import { namedRecordingCalls } from "./audioRecordingNames.js";
 import { isFirestoreQuotaError, firestoreReadWaitMs, assertFirestoreReadAllowed, noteFirestoreReadError, isFirestoreReadDiagnosticsEnabled, setFirestoreReadDiagnosticsEnabled, getFirestoreReadDiagnostics } from "./firestoreReadPolicy";
@@ -1361,7 +1362,8 @@ function compareWeekLabels(left: string, right: string) {
 
 function getAppealDeadline(auditDate: Date | null) {
   if (!auditDate) return null;
-  return new Date(auditDate.getFullYear(), auditDate.getMonth() + 1, 10, 23, 59, 59, 999);
+  const month = `${auditDate.getFullYear()}-${String(auditDate.getMonth() + 1).padStart(2, "0")}`;
+  return finalMonthCloseout(month)?.appealCloseAt || new Date(auditDate.getFullYear(), auditDate.getMonth() + 1, 10, 23, 59, 59, 999);
 }
 
 function isAppealWindowOpen(auditDate: Date | null, now = TODAY) {

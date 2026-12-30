@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { finalMonthCloseout } from "../src/lib/december2026Closeout.mjs";
+import { carryOverCycle } from "../src/lib/paymentCarryOverCycle.mjs";
+const window = finalMonthCloseout("2026-12");
+assert.equal(window.openAt.toISOString(),"2026-12-29T17:00:00.000Z");
+assert.equal(window.dueAt.toISOString(),"2026-12-31T16:59:59.999Z");
+assert.equal(window.openAt - window.appealCloseAt,1);
+assert.equal(finalMonthCloseout("2026-11"),null);
+assert.equal(finalMonthCloseout("2027-01"),null);
+assert.equal(carryOverCycle("2026-12","2026-12-30T15:00:00+07:00"),"");
+assert.equal(carryOverCycle("2026-12","2027-01-01T00:00:00+07:00"),"2027-01");
+console.log("December closeout schedule regression checks passed");

@@ -30,6 +30,7 @@ import { currentMonthIncentiveDocuments, paymentCycleIncentiveDocuments, require
 import { fetchMonthlyPaymentBatch } from "./monthlyPaymentBatchStore";
 import { monthlyResultKey, monthlyResultScope } from "./monthlyResultLockStore";
 import { COACHING_WORKFLOW_START } from "./monthlyCoachingModel";
+import { finalMonthCloseout } from "./lib/december2026Closeout.mjs";
 import {
   clearStoredSignatureConfirm,
   deleteStoredSignatureLibraryEntry,
@@ -645,6 +646,8 @@ function isHistoricalPaidPeriod(monthKey: string) {
 }
 
 function getSignatureWindow(monthKey: string): SignatureWindow {
+  const closeout = finalMonthCloseout(monthKey);
+  if (closeout) return closeout;
   const [yearText, monthText] = monthKey.split("-");
   const year = Number(yearText);
   const monthIndex = Number(monthText) - 1;
@@ -1572,8 +1575,7 @@ function formatDateOnly(value: Date | string | null | undefined) {
 
 function getSignatureDueDate(monthKey: string) {
   if (!/^\d{4}-\d{2}$/.test(monthKey)) return null;
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Date(year, month, 15, 23, 59, 59);
+  return getSignatureWindow(monthKey).dueAt;
 }
 
 function getSignatureCreatedDate(doc: SignatureDocument) {
@@ -1817,7 +1819,7 @@ function paymentExclusionReasons(
     if (!completedAt || !Number.isFinite(Date.parse(completedAt))) {
       reasons.push("ไม่พบเวลาลงนามที่ตรวจสอบได้: " + roleThaiLabel(role));
     } else if (!isSignedWithinCurrentPaymentCycle(completedAt, doc.monthKey) && doc.monthKey !== "2026-05") {
-      reasons.push("ลงนามหลังวันที่ 15: " + roleThaiLabel(role) + " (" + formatDateTime(completedAt) + ")");
+      reasons.push("ลงนามหลังวันครบกำหนด " + formatDateOnly(getSignatureWindow(doc.monthKey).dueAt) + ": " + roleThaiLabel(role) + " (" + formatDateTime(completedAt) + ")");
     }
   }
   if (doc.monthKey >= COACHING_WORKFLOW_START) {
@@ -1981,7 +1983,9 @@ function generatePaymentExcelFile(
   const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
-  const exportRuleText = monthKey >= COACHING_WORKFLOW_START
+  const exportRuleText = finalMonthCloseout(monthKey)
+    ? "December 2026 closeout: 4 Signed / approved Agent Waiver + Coaching and QA Review by 31 Dec 2026; no open Appeal"
+    : monthKey >= COACHING_WORKFLOW_START
     ? "4 Signed / Agent Waived + Coaching and QA Review by day 15; no open Appeal"
     : "Include only 4 Signed or 3 Signed + 1 Agent Waived (Resigned) completed by day 15";
   const totalCases = dashboardSummary.totalCases;
@@ -2071,7 +2075,7 @@ function generatePaymentExcelFile(
     ...(totalPromoAmount > 0 ? [["Total RBH Promo (THB)", totalPromoAmount]] : []),
     ["Payment Cutoff", formatDateTime(getSignatureWindow(monthKey).dueAt.toISOString())],
     ["Generated At", formatPdfDateTime(new Date())],
-    ["Document Rule", "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
+    ["Document Rule", finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
     [],
     ["Signature Validation"],
     ["Seq", "Agent", "QA", "Supervisor", "Senior / Team Lead", "Agent Signature", "Document Ref.", "Status"],
@@ -2147,7 +2151,9 @@ function generatePaymentPdfFile(
   const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
-  const exportRuleText = monthKey >= COACHING_WORKFLOW_START
+  const exportRuleText = finalMonthCloseout(monthKey)
+    ? "December 2026 closeout: 4 Signed / approved Agent Waiver + Coaching and QA Review by 31 Dec 2026; no open Appeal"
+    : monthKey >= COACHING_WORKFLOW_START
     ? "4 Signed / Agent Waived + Coaching and QA Review by day 15; no open Appeal"
     : "4 Signed or 3 Signed + 1 Agent Waived (Resigned) by day 15";
   const totalCases = dashboardSummary.totalCases;
@@ -2454,7 +2460,7 @@ function generatePaymentPdfFile(
     ...(totalPromoAmount > 0 ? [["Total RBH Promo (THB)", formatBahtAmount(totalPromoAmount)]] : []),
     ["Payment Cutoff", paymentCutoff],
     ["Generated At", formatPdfDateTime(new Date())],
-    ["Document Rule", "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
+    ["Document Rule", finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
   ];
 
   summaryRows.forEach((row, index) => {
@@ -3383,7 +3389,7 @@ export default function SignatureCenterMockup({
       : hasPendingAppeal
       ? "Appeal in Progress. Acknowledgment is unavailable until the appeal is complete."
       : !isAfterAppealPeriod(selectedDocument.monthKey)
-        ? "Acknowledgment Opens After the 10th of the Following Month"
+        ? (finalMonthCloseout(selectedDocument.monthKey) ? "December Closeout: Acknowledgment Opens 30 Dec 2026" : "Acknowledgment Opens After the 10th of the Following Month")
         : !canSignIdentity(currentUser, selectedDocument, "Agent")
           ? "Only the Evaluated Agent Can Acknowledge Results"
           : ""

@@ -1,3 +1,4 @@
+import { finalMonthCloseout } from "./december2026Closeout.mjs";
 // Payment-cycle month is named for the *next* performance period.
 // An October performance signature corrected after Nov 15, 2026 is late
 // for October; if completed before Dec 15, it belongs to November payment.
@@ -8,6 +9,8 @@ export function shiftPaymentMonth(month, offset=1) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}`;
 }
 function deadlineUtc(month) {
+  const closeout = finalMonthCloseout(month);
+  if (closeout) return closeout.dueAt.getTime();
   const [year,m]=String(month||"").split("-").map(Number);
   return year&&m>0&&m<13 ? Date.UTC(year,m,15,16,59,59) : NaN;
 }

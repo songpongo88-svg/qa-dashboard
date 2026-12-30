@@ -1,3 +1,4 @@
+import { finalMonthCloseout } from "./lib/december2026Closeout.mjs";
 import { coachingStatusText } from "./workflowStatusLabels";
 import { getStoredEvaluationMonthKey, type StoredEvaluation } from './evaluationStore';
 import { canonicalAgentIdentityKey } from './lib/agentIdentity';
@@ -79,6 +80,8 @@ export const COACHING_WORKFLOW_START = '2026-09';
 export const isCoachingAccepted = (status?: string) => ['Follow-up Next Month', 'Closed', 'Coached', 'Completed'].includes(status || '');
 export function coachingDeadline(month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return '';
+  const closeout = finalMonthCloseout(month);
+  if (closeout) return closeout.dueAt.toISOString();
   const [year, monthNumber] = month.split('-').map(Number);
   return new Date(Date.UTC(year, monthNumber, 15, 16, 59, 59, 999)).toISOString();
 }
