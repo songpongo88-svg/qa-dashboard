@@ -5185,8 +5185,8 @@ export default function SignatureCenterMockup({
       return;
     }
     try {
-      const { eligible, exportSignatures } = await paymentDocumentsForExport();
-      generatePaymentExcelFile(selectedMonth, eligible, exportSignatures, documents);
+      const { eligible, exportSignatures: signatures } = await paymentDocumentsForExport();
+      generatePaymentExcelFile(selectedMonth, eligible, signatures, documents);
       setPaymentMessage(`Generated ${makePaymentFileName(selectedMonth)}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
@@ -5209,8 +5209,8 @@ export default function SignatureCenterMockup({
       return;
     }
     try {
-      const { eligible, exportSignatures } = await paymentDocumentsForExport();
-      const fileName = generatePaymentPdfFile(selectedMonth, eligible, exportSignatures, documents);
+      const { eligible, exportSignatures: signatures } = await paymentDocumentsForExport();
+      const fileName = generatePaymentPdfFile(selectedMonth, eligible, signatures, documents);
       setPaymentMessage(`Generated ${fileName}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
