@@ -18,7 +18,7 @@ import { getAppealTopicDecision, appealTopicIssueTags, appealIssueTagsChanged, t
 import { appealWorkflowStatus, isAppealAwaitingReview } from "./appealWorkflow";
 import { fetchStoredEvaluations, excludeTestEvaluations, type StoredEvaluation } from "./evaluationStore";
 import { getIncentiveByGrade, scoreToGrade } from "./lib/scoreIncentivePolicy";
-import { canonicalAgentIdentityKey, canonicalizeAgentName, assertUnambiguousPaymentAgents } from "./lib/agentIdentity";
+import { canonicalAgentIdentityKey, canonicalizeAgentName, assertUnambiguousPaymentAgents, performanceAgentKey, performanceDisplayName } from "./lib/agentIdentity";
 import { resolveCaseAgentProfile, resolveCaseAgentTeam } from "./lib/caseAgentTeam";
 import { resolveMonthlySignatureDocument } from "./lib/monthlyPdfExport";
 import { fetchStoredCoachingRecords, type StoredCoachingRecord } from "./coachingStore";
@@ -1309,15 +1309,61 @@ export async function loadCanonicalSignatureDocuments(accounts: UserAccountSnaps
   }
   const { cases: sourceCases } = await loadCanonicalReportData();
   const documents = new Map<string, SignatureDocument>();
-  excludeTestEvaluations(sourceCases).forEach(item => {
-    const agentName = canonicalAgentName(item.sourceAgentName || item.agent);
+  const realSourceCases = excludeTestEvaluations(sourceCases);
+  // December reporting: use exact linked accounts first. Known reporting aliases
+  // join unlinked historical rows only when they resolve to one observed account.
+  // Never resolve a conflicting explicit targetUsername by guessing a name.
+  const decemberAccountsByName = new Map<string, Map<string, UserAccountSnapshot>>();
+  const decemberSeniorEvidence = new Map<string, Set<string>>();
+  const decemberTeamEvidence = new Map<string, Set<string>>();
+  const exactCaseAccount = (item: typeof realSourceCases[number]) =>
+    findAccountForAgent(directory, canonicalAgentName(item.sourceAgentName || item.agent), item.targetUsername) ||
+    (!item.targetUsername ? findAccountForAgent(directory, canonicalAgentName(item.agent)) : undefined);
+  for (const item of realSourceCases) {
+    if (item.monthKey !== "2026-12") continue;
+    const account = exactCaseAccount(item);
+    if (!account) continue;
+    const key = account.username.trim().toLowerCase();
+    for (const name of [item.sourceAgentName, item.agent, account.displayName, account.agentName]) {
+      const alias = performanceAgentKey(name);
+      if (!alias) continue;
+      const matches = decemberAccountsByName.get(alias) || new Map<string, UserAccountSnapshot>();
+      matches.set(key, account);
+      decemberAccountsByName.set(alias, matches);
+    }
+  }
+  const resolveDecemberAccount = (item: typeof realSourceCases[number]) => {
+    const exact = exactCaseAccount(item);
+    if (exact || item.targetUsername) return exact;
+    const alias = performanceAgentKey(item.sourceAgentName || item.agent);
+    const matches = decemberAccountsByName.get(alias);
+    return matches?.size === 1 ? Array.from(matches.values())[0] : undefined;
+  };
+  const recordEvidence = (map: Map<string, Set<string>>, identityKey: string, value: unknown) => {
+    if (isGenericRoleName(value)) return;
+    const name = safeName(value, "");
+    const values = map.get(identityKey) || new Set<string>();
+    if (![...values].some(existing => canonicalAgentIdentityKey(existing) === canonicalAgentIdentityKey(name))) values.add(name);
+    map.set(identityKey, values);
+  };
+  realSourceCases.forEach(item => {
+    const sourceName = canonicalAgentName(item.sourceAgentName || item.agent);
     const monthKey = item.monthKey;
-    if (!agentName || !isDashboardReportingMonth(monthKey)) return;
+    if (!sourceName || !isDashboardReportingMonth(monthKey)) return;
+    const december = monthKey === "2026-12";
+    const account = december ? resolveDecemberAccount(item) : findAccountForAgent(directory, sourceName, item.targetUsername);
+    const agentName = december ? performanceDisplayName(sourceName, account) : sourceName;
     const id = `${monthKey}::${agentName}`;
-    const identityKey = `${monthKey}::${canonicalAgentIdentityKey(agentName)}`;
+    const accountKey = String(account?.username || item.targetUsername || "").trim().toLowerCase();
+    const identityKey = december && accountKey
+      ? `${monthKey}::account:${accountKey}`
+      : `${monthKey}::${canonicalAgentIdentityKey(agentName)}`;
+    if (december) {
+      recordEvidence(decemberSeniorEvidence, identityKey, item.seniorName);
+      recordEvidence(decemberTeamEvidence, identityKey, item.teamName);
+    }
     let document = documents.get(identityKey);
     if (!document) {
-      const account = findAccountForAgent(directory, agentName, item.targetUsername);
       const assignment = account ? resolveCaseAgentTeam({ targetUsername: account.username }, directory) : null;
       const currentAssignment = monthKey >= "2026-11";
       const senior = currentAssignment
@@ -1354,8 +1400,33 @@ export async function loadCanonicalSignatureDocuments(accounts: UserAccountSnaps
       role: "Admin Live Chat", teamName: "-", teamLead: "", status: "Historical",
     }));
   }
+  // Resolve a missing December assignment from consistent named case evidence
+  // across the entire month's rows, not just whichever case arrived first.
+  const decemberDocumentIds = new Set<string>();
+  for (const [identityKey, document] of documents) {
+    if (document.monthKey !== "2026-12") continue;
+    if (decemberDocumentIds.has(document.id)) throw new Error("พบชื่อเอกสาร QA ธันวาคมซ้ำกับบัญชีอื่น: " + document.agentName + " กรุณาตรวจสอบ User Directory");
+    decemberDocumentIds.add(document.id);
+    const seniorEvidence = [...(decemberSeniorEvidence.get(identityKey) || [])];
+    const teamEvidence = [...(decemberTeamEvidence.get(identityKey) || [])];
+    if (isGenericRoleName(document.seniorName) && seniorEvidence.length === 1) {
+      const lead = findAccountForAgent(directory, seniorEvidence[0]);
+      document.seniorName = lead ? performanceDisplayName(seniorEvidence[0], lead) : seniorEvidence[0];
+    }
+    if (isGenericRoleName(document.teamName) && teamEvidence.length === 1) document.teamName = teamEvidence[0];
+    if (isGenericRoleName(document.seniorName) && !isGenericRoleName(document.teamName)) {
+      const matchingLeads = new Set(directory.filter(profile =>
+        canonicalAgentIdentityKey(profile.teamName) === canonicalAgentIdentityKey(document.teamName))
+        .map(profile => resolveCaseAgentTeam({ targetUsername: profile.username }, directory).teamLead)
+        .filter(name => !isGenericRoleName(name)));
+      if (matchingLeads.size === 1) document.seniorName = [...matchingLeads][0];
+    }
+  }
   return Array.from(documents.values()).map(document => {
-    const cases = sortSignatureCasesByAuditDate(document.cases);
+    const uniqueCases = document.monthKey === "2026-12"
+      ? [...new Map(document.cases.map(item => [item.caseId.trim().toUpperCase(), item])).values()]
+      : document.cases;
+    const cases = sortSignatureCasesByAuditDate(uniqueCases);
     const caseCount = cases.length;
     const averageScore = caseCount ? cases.reduce((sum, item) => sum + item.finalScore, 0) / caseCount : 0;
     const result = { ...document, cases, caseCount, averageScore,
@@ -2911,8 +2982,12 @@ export default function SignatureCenterMockup({
       }
     };
     void load();
+    window.addEventListener("qa-dashboard-data-refresh", load);
+    window.addEventListener("qa-monthly-result-refresh", load);
     return () => {
       alive = false;
+      window.removeEventListener("qa-dashboard-data-refresh", load);
+      window.removeEventListener("qa-monthly-result-refresh", load);
     };
   }, [accounts]);
 
