@@ -30,5 +30,17 @@
       "source": "/api/weather-location",
       "destination": "/api/reverse-geocode?mode=ip-location"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/out-of-service.html",
+      "permanent": false
+    },
+    {
+      "source": "/login",
+      "destination": "/out-of-service.html",
+      "permanent": false
+    }
   ]
 }

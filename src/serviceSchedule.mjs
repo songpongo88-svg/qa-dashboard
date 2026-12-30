@@ -1,5 +1,5 @@
 // Public landing page only. Account records and authentication settings are unchanged.
-export const SERVICE_END = Date.parse("2027-01-01T00:00:00+07:00");
+export const SERVICE_END = Date.parse("2026-12-30T14:44:00+07:00");
 const ONE_DAY = 86_400_000;
 
 async function currentTime() {
