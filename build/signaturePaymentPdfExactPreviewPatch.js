@@ -68,7 +68,7 @@ export function signaturePaymentPdfExactPreviewPatch() {
         });
         x += width;
       });
-      const rowStatus = reviewMode ? "Review / " + SIGNATURE_FLOW.filter(role => !getCompletedEntry(entries, role)).length + " pending" : agentWaived ? "Waived - Resigned" : agentSigned ? "Completed" : "Pending";
+      const rowStatus = reviewMode ? "Administrative Closeout" : agentWaived ? "Waived - Resigned" : agentSigned ? "Completed" : "Pending";
       drawTableCell(x, y, rankingHeaders[rankingHeaders.length - 1][1], rowH, rowStatus, {
         fill, color: reviewMode ? amber : agentSigned ? green : agentWaived ? amber : muted,
         size: 10.0, bold: true, align: "center", maxLines: 2,

@@ -2002,7 +2002,7 @@ function makePaymentFileName(monthKey: string, _suffix = "") {
   const label = getMonthLabel(monthKey).replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_ก-๙]+/g, "");
   // Additional/consolidated batch status belongs inside the document and ledger,
   // not in the user-facing monthly export filename.
-  if (monthKey === "2026-12" && _suffix === "closeout-review") return `Incentive_QA_Monthly_${label || monthKey}_Review.xlsx`;
+  if (monthKey === "2026-12" && _suffix.startsWith("administrative-closeout:")) return `Incentive_QA_Monthly_${label || monthKey}_Administrative_Closeout.xlsx`;
   return `Incentive_QA_Monthly_${label || monthKey}.xlsx`;
 }
 
@@ -2053,11 +2053,12 @@ function generatePaymentExcelFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const reviewMode = monthKey === "2026-12" && suffix === "closeout-review";
+  const reviewMode = monthKey === "2026-12" && suffix.startsWith("administrative-closeout:");
+  const closeoutActor = reviewMode ? suffix.slice("administrative-closeout:".length) : "";
   const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
-  const exportRuleText = reviewMode ? "Score-based review only; signatures and Coaching / QA Review not certified. Not payment authorization." : finalMonthCloseout(monthKey)
+  const exportRuleText = reviewMode ? "Administrative closeout by " + closeoutActor + "; signature and Coaching requirements waived for report export only. Not payment authorization." : finalMonthCloseout(monthKey)
     ? "December 2026 closeout: 4 Signed / approved Agent Waiver + Coaching and QA Review by 31 Dec 2026; no open Appeal"
     : monthKey >= COACHING_WORKFLOW_START
     ? "4 Signed / Agent Waived + Coaching and QA Review by day 15; no open Appeal"
@@ -2071,13 +2072,13 @@ function generatePaymentExcelFile(
 
   const aoa: unknown[][] = [
     ["Monthly Team Summary"],
-    [reviewMode ? "December score-based review only. Not payment authorization; approval and Coaching / QA Review are not certified." : "Selected month overview for incentive payment. Only agents with 4 Signed or approved 3 Signed + 1 Waived status are included."],
+    [reviewMode ? "December administrative closeout by " + closeoutActor + ". Actual signature status retained. Not payment authorization." : "Selected month overview for incentive payment. Only agents with 4 Signed or approved 3 Signed + 1 Waived status are included."],
     [],
     ["Current View"],
     [],
     ["Month", getMonthLabel(monthKey), null, "Year", year, null, "Team Cases", totalCases],
     [],
-    ["Avg Score", Number(avgScore.toFixed(2)), null, "Critical Cases", criticalCases, null, "Payment Status", reviewMode ? "Review - Not Approved" : sortedDocs.length > 0 ? "Ready to Export" : "Hold"],
+    ["Avg Score", Number(avgScore.toFixed(2)), null, "Critical Cases", criticalCases, null, "Payment Status", reviewMode ? "Administrative Closeout" : sortedDocs.length > 0 ? "Ready to Export" : "Hold"],
     [null, null, null, null, null, null, "Export Rule", exportRuleText],
     [],
     ["Agent Monthly Ranking"],
@@ -2096,7 +2097,7 @@ function generatePaymentExcelFile(
     const supervisorSigner = signerText("Supervisor");
     const seniorSigner = signerText("Senior");
     const agentSigner = signerText("Agent");
-    const rowStatus = reviewMode ? "Review / " + SIGNATURE_FLOW.filter(role => !getCompletedEntry(entries, role)).length + " pending roles" : doc.carryOverFrom ? `Carry Over From ${doc.carryOverFrom}` : getSignatureValidationStatus(doc, entries);
+    const rowStatus = reviewMode ? "Administrative Closeout" : doc.carryOverFrom ? `Carry Over From ${doc.carryOverFrom}` : getSignatureValidationStatus(doc, entries);
     const lastSignedAt =
       SIGNATURE_FLOW.map((role) => {
         const completed = getCompletedEntry(entries, role);
@@ -2146,12 +2147,12 @@ function generatePaymentExcelFile(
   aoa.push(
     [],
     ["Payment Export Summary"],
-    [reviewMode ? "Score-Eligible Agents (Review)" : "Total Paid Agents In This Cycle", sortedDocs.length],
+    [reviewMode ? "Score-Eligible Agents (Closeout)" : "Total Paid Agents In This Cycle", sortedDocs.length],
     [reviewMode ? "Estimated Cash Amount (THB)" : "Total Cash Amount (THB)", totalCashAmount],
     ...(totalPromoAmount > 0 ? [["Total RBH Promo (THB)", totalPromoAmount]] : []),
     ["Payment Cutoff", formatDateTime(getSignatureWindow(monthKey).dueAt.toISOString())],
     ["Generated At", formatPdfDateTime(new Date())],
-    ["Document Rule", reviewMode ? "For review only; no approval, signature, Coaching completion or payment is created." : finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
+    ["Document Rule", reviewMode ? "Administrative closeout by " + closeoutActor + "; no signature, Coaching completion or payment approval is created." : finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
     [],
     ["Signature Validation"],
     ["Seq", "Agent", "QA", "Supervisor", "Senior / Team Lead", "Agent Signature", "Document Ref.", "Status"],
@@ -2167,7 +2168,7 @@ function generatePaymentExcelFile(
       reviewMode && !getCompletedEntry(entries, "Senior") ? (getRoleSigner(doc, "Senior") || "-") + " (Pending)" : getSignatureValidationRoleText(doc, entries, "Senior"),
       reviewMode && !getCompletedEntry(entries, "Agent") ? (getRoleSigner(doc, "Agent") || "-") + " (Pending)" : getSignatureValidationRoleText(doc, entries, "Agent"),
       getMonthlyDocumentRef(doc, allMonthDocs.length ? allMonthDocs : sortedDocs),
-      reviewMode ? "Review / " + SIGNATURE_FLOW.filter(role => !getCompletedEntry(entries, role)).length + " pending roles" : getSignatureValidationStatus(doc, entries),
+      reviewMode ? "Administrative Closeout" : getSignatureValidationStatus(doc, entries),
     ]);
   });
 
@@ -2206,7 +2207,7 @@ function generatePaymentExcelFile(
     "Document Ref.": getMonthlyDocumentRef(doc, allMonthDocs),
     "Cash Incentive (THB)": getDocumentIncentive(doc).cash,
     "RBH Promo (THB)": getDocumentIncentive(doc).promo,
-    ...(reviewMode ? { "Payment Status": "Review - Not Approved" } : {}),
+    ...(reviewMode ? { "Payment Status": "Administrative Closeout", "Closed By": closeoutActor, "Payment Authorization": "Not authorized" } : {}),
   }));
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(paymentCycleRows), "Payment_Cycle_Detail");
   XLSX.writeFile(workbook, makePaymentFileName(monthKey,suffix));
@@ -2215,7 +2216,7 @@ function generatePaymentExcelFile(
 function makePaymentPdfFileName(monthKey: string, _suffix = "") {
   const label = getMonthLabel(monthKey).replace(/\s+/g, "_").replace(/[^a-zA-Z0-9_ก-๙]+/g, "");
   // Always expose the canonical month filename, even for consolidated batches.
-  if (monthKey === "2026-12" && _suffix === "closeout-review") return `Incentive_QA_Monthly_${label || monthKey}_Review.pdf`;
+  if (monthKey === "2026-12" && _suffix.startsWith("administrative-closeout:")) return `Incentive_QA_Monthly_${label || monthKey}_Administrative_Closeout.pdf`;
   return `Incentive_QA_Monthly_${label || monthKey}.pdf`;
 }
 
@@ -2226,11 +2227,12 @@ function generatePaymentPdfFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const reviewMode = monthKey === "2026-12" && suffix === "closeout-review";
+  const reviewMode = monthKey === "2026-12" && suffix.startsWith("administrative-closeout:");
+  const closeoutActor = reviewMode ? suffix.slice("administrative-closeout:".length) : "";
   const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const dashboardSummary = getDashboardMonthSummaryForExport(monthKey, allMonthDocs, sortedDocs);
-  const exportRuleText = reviewMode ? "Score-based review only; signatures and Coaching / QA Review not certified. Not payment authorization." : finalMonthCloseout(monthKey)
+  const exportRuleText = reviewMode ? "Administrative closeout by " + closeoutActor + "; signature and Coaching requirements waived for report export only. Not payment authorization." : finalMonthCloseout(monthKey)
     ? "December 2026 closeout: 4 Signed / approved Agent Waiver + Coaching and QA Review by 31 Dec 2026; no open Appeal"
     : monthKey >= COACHING_WORKFLOW_START
     ? "4 Signed / Agent Waived + Coaching and QA Review by day 15; no open Appeal"
@@ -2380,7 +2382,7 @@ function generatePaymentPdfFile(
   y += 18;
   cell("Avg Score", avgScore.toFixed(2), left, y, colW);
   cell("Overall Grade", overallGrade, left + colW + 4, y, colW);
-  cell("Payment Status", reviewMode ? "Review - Not Approved" : sortedDocs.length > 0 ? "Ready to Export" : "Hold", left + (colW + 4) * 2, y, colW);
+  cell("Payment Status", reviewMode ? "Administrative Closeout" : sortedDocs.length > 0 ? "Ready to Export" : "Hold", left + (colW + 4) * 2, y, colW);
   y += 18;
   cell("Total Cash (THB)", formatBahtAmount(totalCashAmount), left, y, colW);
   cell("Total Promo (THB)", formatBahtAmount(totalPromoAmount), left + colW + 4, y, colW);
@@ -2534,12 +2536,12 @@ function generatePaymentPdfFile(
   y += 6;
   section("Payment Export Summary");
   const summaryRows = [
-    [reviewMode ? "Score-Eligible Agents (Review)" : "Total Paid Agents In This Cycle", String(sortedDocs.length)],
+    [reviewMode ? "Score-Eligible Agents (Closeout)" : "Total Paid Agents In This Cycle", String(sortedDocs.length)],
     [reviewMode ? "Estimated Cash Amount (THB)" : "Total Cash Amount (THB)", formatBahtAmount(totalCashAmount)],
     ...(totalPromoAmount > 0 ? [["Total RBH Promo (THB)", formatBahtAmount(totalPromoAmount)]] : []),
     ["Payment Cutoff", paymentCutoff],
     ["Generated At", formatPdfDateTime(new Date())],
-    ["Document Rule", reviewMode ? "For review only; no approval, signature, Coaching completion or payment is created." : finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
+    ["Document Rule", reviewMode ? "Administrative closeout by " + closeoutActor + "; no signature, Coaching completion or payment approval is created." : finalMonthCloseout(monthKey) ? "December 2026 closeout: actual signatures or approved Agent waiver, completed by 31 Dec 2026, with no pending Appeal and completed Coaching / QA Review." : "Include only 4 Signed or approved 3 Signed + 1 Agent Waived (Resigned) completed by day 15 with no pending Appeal. Late completion moves to the next payment cycle."],
   ];
 
   summaryRows.forEach((row, index) => {
@@ -5280,7 +5282,7 @@ export default function SignatureCenterMockup({
   };
 
   const paymentDocumentsForExport = async () => {
-    // December is an early review export in the original monthly template.
+    // December administrative closeout uses the original monthly template.
     // Do not manufacture approval, sign on behalf of other users, or record payment.
     if (selectedMonth === "2026-12") {
       const [stored, logs] = await Promise.all([
@@ -5299,7 +5301,9 @@ export default function SignatureCenterMockup({
       assertUnambiguousPaymentAgents(eligible, documents.filter(doc => canExportMonthlyPaymentDocument(currentUser, doc)));
       if (!eligible.length) throw new Error("ไม่มีผลประเมินเดือนธันวาคมที่เข้าเกณฑ์คะแนน จำนวนเคส และ Appeal สำหรับสรุปรายงาน");
       await assertEvaluationScopeComplete([...new Set(eligible.map(doc => doc.agentName))], [selectedMonth]);
-      return { eligible, exportSignatures, reportSuffix: "closeout-review" };
+      const actor = String(currentUser.displayName || currentUser.agentName || currentUser.username || "").trim();
+      if (!actor) throw new Error("ไม่พบชื่อผู้ดำเนินการปิดรอบ");
+      return { eligible, exportSignatures, reportSuffix: "administrative-closeout:" + actor };
     }
     let records = coachingRecords;
     if (selectedMonth >= COACHING_WORKFLOW_START) {

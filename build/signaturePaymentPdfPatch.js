@@ -5,7 +5,8 @@ const replacement = String.raw`function generatePaymentPdfFile(
   allMonthDocs: SignatureDocument[] = readyDocs,
   suffix = ""
 ) {
-  const reviewMode = monthKey === "2026-12" && suffix === "closeout-review";
+  const reviewMode = monthKey === "2026-12" && suffix.startsWith("administrative-closeout:");
+  const closeoutActor = reviewMode ? suffix.slice("administrative-closeout:".length) : "";
   const sortedDocs = [...requirePaymentCycleIncentiveDocuments(monthKey, readyDocs)]
     .sort((a, b) => a.agentName.localeCompare(b.agentName, "th"));
   const sourceDocs = allMonthDocs.length ? allMonthDocs : sortedDocs;
@@ -71,9 +72,9 @@ const replacement = String.raw`function generatePaymentPdfFile(
   const drawHeader = () => {
     pdf.setFillColor(purple[0], purple[1], purple[2]);
     pdf.rect(0, 0, pageW, 7, "F");
-    text(reviewMode ? "QA MONTHLY INCENTIVE PAYMENT REVIEW" : "QA MONTHLY INCENTIVE PAYMENT AUTHORIZATION", left, 15.8, 15.2, true, purple);
+    text(reviewMode ? "QA MONTHLY INCENTIVE CLOSEOUT" : "QA MONTHLY INCENTIVE PAYMENT AUTHORIZATION", left, 15.8, 15.2, true, purple);
     text(getMonthLabel(monthKey).toUpperCase(), right, 15.4, 10.4, true, purple, { align: "right" });
-    text(reviewMode ? "REVIEW ONLY - NOT PAYMENT AUTHORIZATION" : suffix ? "ALL ELIGIBLE AGENTS - Consolidated roster (not proof of payment)" : "Team Performance & Payment Authorization", left, 21.3, 8.2, false, muted);
+    text(reviewMode ? "Administrative Closeout by " + closeoutActor + " (not payment authorization)" : suffix ? "ALL ELIGIBLE AGENTS - Consolidated roster (not proof of payment)" : "Team Performance & Payment Authorization", left, 21.3, 8.2, false, muted);
     pdf.setDrawColor(purple[0], purple[1], purple[2]);
     pdf.setLineWidth(0.35);
     pdf.line(left, 24.5, right, 24.5);
@@ -207,7 +208,7 @@ const replacement = String.raw`function generatePaymentPdfFile(
     { label: "Overall Grade", value: overallGrade, color: purple2 },
     { label: reviewMode ? "Estimated Payment (THB)" : "Total Payment (THB)", value: formatBahtAmount(totalCashAmount), color: green },
     { label: "Total Promo (THB)", value: formatBahtAmount(totalPromoAmount) },
-    { label: "Document Status", value: reviewMode ? "REVIEW / HOLD" : suffix ? "CONSOLIDATED" : sortedDocs.length ? "READY TO EXPORT" : "HOLD", badge: !reviewMode },
+    { label: "Document Status", value: reviewMode ? "ADMIN CLOSEOUT" : suffix ? "CONSOLIDATED" : sortedDocs.length ? "READY TO EXPORT" : "HOLD", badge: !reviewMode },
   ];
   const summaryColW = tableW / 4;
   const summaryRowH = 12.4;
@@ -323,7 +324,7 @@ const replacement = String.raw`function generatePaymentPdfFile(
     }
     x += agentSignatureW;
 
-    const rowStatus = reviewMode ? "Review / " + SIGNATURE_FLOW.filter(role => !getCompletedEntry(entries, role)).length + " pending" : doc.carryOverFrom ? "Carry Over " + doc.carryOverFrom : agentWaived ? "Waived - Resigned" : agentSigned ? "Completed" : "Pending";
+    const rowStatus = reviewMode ? "Administrative Closeout" : doc.carryOverFrom ? "Carry Over " + doc.carryOverFrom : agentWaived ? "Waived - Resigned" : agentSigned ? "Completed" : "Pending";
     drawTableCell(x, y, rankingHeaders[8][1], rowH, rowStatus, {
       fill,
       color: agentSigned ? green : agentWaived ? amber : muted,
@@ -470,7 +471,7 @@ const replacement = String.raw`function generatePaymentPdfFile(
   pdf.line(left, y + certTopH, right, y + certTopH);
   y += certTopH;
   text("Certification", left, y + 5.2, 6.2, false, muted);
-  text(reviewMode ? "Review only. Signatures and Coaching / QA Review are not certified." : "Monthly QA incentive payment summary prepared for payment processing.", left + 25, y + 5.2, 6.8, false, black);
+  text(reviewMode ? "Administrative closeout; signatures and Coaching are not certified." : "Monthly QA incentive payment summary prepared for payment processing.", left + 25, y + 5.2, 6.8, false, black);
   if (totalPromoAmount > 0) {
     text("Promo THB " + formatBahtAmount(totalPromoAmount), right, y + 5.2, 6.4, true, purple2, { align: "right" });
   }
@@ -524,11 +525,11 @@ const replacement = String.raw`function generatePaymentPdfFile(
   const totalPages = pdf.getNumberOfPages();
   for (let pageIndex = 1; pageIndex <= totalPages; pageIndex += 1) {
     pdf.setPage(pageIndex);
-    text((reviewMode ? "Review only" : "Payment Authorization") + "  |  Page " + pageIndex + " of " + totalPages, right, 21.3, 6.2, false, muted, { align: "right" });
+    text((reviewMode ? "Closeout" : "Payment Authorization") + "  |  Page " + pageIndex + " of " + totalPages, right, 21.3, 6.2, false, muted, { align: "right" });
     pdf.setDrawColor(border[0], border[1], border[2]);
     pdf.setLineWidth(0.12);
     pdf.line(left, pageH - 13, right, pageH - 13);
-    text(reviewMode ? "QA Monthly Incentive Review - Not Approved" : "QA Monthly Incentive Payment Authorization", left, pageH - 8, 6.0, false, muted);
+    text(reviewMode ? "QA Monthly Incentive Administrative Closeout - Not Payment Authorization" : "QA Monthly Incentive Payment Authorization", left, pageH - 8, 6.0, false, muted);
     text("Page " + pageIndex + " of " + totalPages, right, pageH - 8, 6.0, false, muted, { align: "right" });
   }
 
