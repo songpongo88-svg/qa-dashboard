@@ -649,7 +649,9 @@ export async function renderFinalSignedPdf({
   const signerName = (role: FinalSignedRole) => {
     const signed = getSignedEntry(entries, role);
     if (role === "Senior" && selectedDocument.monthKey >= "2026-11" && selectedDocument.seniorName !== undefined) {
-      return normalizeText(selectedDocument.seniorName) || "-";
+      const assigned = normalizeText(selectedDocument.seniorName);
+      if (selectedDocument.monthKey === "2026-12" && (!assigned || assigned === "-")) return "ไม่พบข้อมูลหัวหน้าทีม";
+      return assigned || "-";
     }
     return roleSignerNames[role] || signed?.signerName || signed?.signedBy || "-";
   };
@@ -718,6 +720,9 @@ export async function renderFinalSignedPdf({
     if (strictInkVerification && !signature && getSignedEntry(entries, role)) {
       setTemplateFont(5.6, false, muted);
       pdf.text("Signature requires verification", centerX, signLineY - 1.8, { align: "center" });
+    } else if (selectedDocument.monthKey === "2026-12" && !signature && !getWaivedEntry(entries, role)) {
+      setTemplateFont(6.2, false, muted);
+      pdf.text("Awaiting signature", centerX, signLineY - 1.8, { align: "center" });
     }
     if (signature) {
       try {

@@ -1319,6 +1319,17 @@ export async function loadCanonicalSignatureDocuments(accounts: UserAccountSnaps
   const exactCaseAccount = (item: typeof realSourceCases[number]) =>
     findAccountForAgent(directory, canonicalAgentName(item.sourceAgentName || item.agent), item.targetUsername) ||
     (!item.targetUsername ? findAccountForAgent(directory, canonicalAgentName(item.agent)) : undefined);
+  for (const account of directory) {
+    const key = account.username.trim().toLowerCase();
+    if (!key) continue;
+    for (const name of [account.displayName, account.agentName]) {
+      const alias = performanceAgentKey(name);
+      if (!alias) continue;
+      const matches = decemberAccountsByName.get(alias) || new Map<string, UserAccountSnapshot>();
+      matches.set(key, account);
+      decemberAccountsByName.set(alias, matches);
+    }
+  }
   for (const item of realSourceCases) {
     if (item.monthKey !== "2026-12") continue;
     const account = exactCaseAccount(item);
@@ -3892,7 +3903,18 @@ export default function SignatureCenterMockup({
       // The Signature Center button uses this shared renderer as its only active
       // Final Signed PDF path. Keep the legacy inline renderer below unreachable
       // until it can be removed without changing unrelated generated PDFs.
-      const sharedEntries = effectiveEntriesForDoc(selectedDocument, signatures);
+      let sharedEntries = effectiveEntriesForDoc(selectedDocument, signatures);
+      if (selectedDocument.monthKey === "2026-12") {
+        try {
+          const fresh = await fetchStoredSignatureDocuments();
+          const persisted = resolveMonthlySignatureDocument(fresh, selectedDocument.monthKey, selectedDocument.agentName);
+          sharedEntries = effectiveEntriesForDoc(selectedDocument, { [selectedDocument.id]: (persisted?.entries || []) as SignatureEntry[] });
+          setSignatures(previous => ({ ...previous, [selectedDocument.id]: sharedEntries }));
+        } catch (error) {
+          window.alert(error instanceof Error ? error.message : "ไม่สามารถตรวจสอบลายเซ็นล่าสุดของทั้ง 4 Roles ได้");
+          return;
+        }
+      }
       const sharedIncentive = getDocumentIncentive(selectedDocument);
       const sharedDocumentRef = getMonthlyDocumentRef(selectedDocument, documents);
       const sharedResult = await renderFinalSignedPdf({
