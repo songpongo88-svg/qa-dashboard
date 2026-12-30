@@ -5118,9 +5118,23 @@ export default function SignatureCenterMockup({
         throw new Error("Coaching / QA Review Verification Failed. Refresh before exporting payment.");
       }
     }
-    const candidates = requirePaymentCycleIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs);
+    // Final December closeout: read actual persisted signatures for all four roles.
+    // Never substitute a prior month's ink or trust cached signature state for payment.
+    let exportSignatures = signatures;
+    let candidates = requirePaymentCycleIncentiveDocuments(selectedMonth, selectedMonthPaymentExportDocs);
+    if (finalMonthCloseout(selectedMonth)) {
+      const stored = await fetchStoredSignatureDocuments();
+      exportSignatures = Object.fromEntries(stored.map(row => [row.docId, row.entries as SignatureEntry[]]));
+      setSignatures(exportSignatures);
+      const current = documents.filter(doc => doc.monthKey === selectedMonth && doc.eligibleByScore &&
+        getDocumentIncentive(doc).cash > 0 && canExportMonthlyPaymentDocument(currentUser, doc));
+      const preceding = documents.filter(doc => doc.monthKey === shiftPaymentMonth(selectedMonth, -1) &&
+        canExportMonthlyPaymentDocument(currentUser, doc))
+        .map(doc => ({ ...doc, carryOverFrom: doc.monthKey, paymentCycle: selectedMonth }));
+      candidates = requirePaymentCycleIncentiveDocuments(selectedMonth, [...current, ...preceding]);
+    }
     const eligible = candidates.filter(doc => {
-      const entries = effectiveEntriesForDoc(doc, signatures);
+      const entries = effectiveEntriesForDoc(doc, exportSignatures);
       return doc.carryOverFrom
         ? isLateSignedDocument(doc, entries, pendingAppealCaseMap, records) &&
           lateSignaturePaymentCycle(doc, entries, records) === selectedMonth
@@ -5140,7 +5154,7 @@ export default function SignatureCenterMockup({
       (!doc.carryOverFrom || !confirmedPaid.has(doc.id)));
     const verifiedEligible: SignatureDocument[] = [];
     for (const doc of scopedEligible) {
-      const entries = effectiveEntriesForDoc(doc, signatures);
+      const entries = effectiveEntriesForDoc(doc, exportSignatures);
       const valid = await Promise.all(SIGNATURE_FLOW.map(async role => {
         if (getWaivedEntry(entries, role)) return role === "Agent";
         const signed = getSignedEntry(entries, role);
@@ -5154,7 +5168,7 @@ export default function SignatureCenterMockup({
     if (!verifiedEligible.length) throw new Error("ไม่มี Agent ที่มีลายเซ็นจริงครบและผ่าน Coaching/QA Review ในรอบนี้");
     assertUnambiguousPaymentAgents(verifiedEligible, documents.filter(doc => canExportMonthlyPaymentDocument(currentUser, doc)));
     await assertAppealsResolved(verifiedEligible);
-    return verifiedEligible;
+    return { eligible: verifiedEligible, exportSignatures };
   };
 
   const generatePaymentExcel = async () => {
@@ -5166,13 +5180,13 @@ export default function SignatureCenterMockup({
       window.alert("กรุณาเลือกเดือนก่อน Generate Excel");
       return;
     }
-    if (!selectedMonthPaymentExportDocs.length) {
+    if (!selectedMonthPaymentExportDocs.length && !finalMonthCloseout(selectedMonth)) {
       window.alert("ยังไม่มี Agent ที่เข้าเงื่อนไข Export ในเดือนนี้");
       return;
     }
     try {
-      const eligible = await paymentDocumentsForExport();
-      generatePaymentExcelFile(selectedMonth, eligible, signatures, documents);
+      const { eligible, exportSignatures } = await paymentDocumentsForExport();
+      generatePaymentExcelFile(selectedMonth, eligible, exportSignatures, documents);
       setPaymentMessage(`Generated ${makePaymentFileName(selectedMonth)}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
@@ -5190,13 +5204,13 @@ export default function SignatureCenterMockup({
       window.alert("กรุณาเลือกเดือนก่อน Generate Payment PDF");
       return;
     }
-    if (!selectedMonthPaymentExportDocs.length) {
+    if (!selectedMonthPaymentExportDocs.length && !finalMonthCloseout(selectedMonth)) {
       window.alert("ยังไม่มี Agent ที่เข้าเงื่อนไข Export ในเดือนนี้");
       return;
     }
     try {
-      const eligible = await paymentDocumentsForExport();
-      const fileName = generatePaymentPdfFile(selectedMonth, eligible, signatures, documents);
+      const { eligible, exportSignatures } = await paymentDocumentsForExport();
+      const fileName = generatePaymentPdfFile(selectedMonth, eligible, exportSignatures, documents);
       setPaymentMessage(`Generated ${fileName}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
