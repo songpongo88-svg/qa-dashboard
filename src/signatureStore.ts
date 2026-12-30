@@ -212,6 +212,46 @@ export async function saveStoredSignatureConfirm(docId: string, confirmedAt: str
   notifyMonthlyResultChanged();
 }
 
+// December bulk signing is an explicit action by the actual assigned signer.
+// Atomically preserve signatures from other roles and reject a changed result revision.
+export async function appendDecemberOwnSignature(docId: string, entry: StoredSignatureEntry, options: { expectedRevision: string; confirmedBy: string }) {
+  const canonicalDocId = canonicalSignatureDocId(docId);
+  const separator = canonicalDocId.indexOf("::");
+  const scope = monthlyResultScope({ monthKey: canonicalDocId.slice(0, separator), agentName: canonicalDocId.slice(separator + 2) });
+  if (!scope || scope.monthKey !== "2026-12" || entry.status !== "Signed" || !entry.signedBy || !entry.signatureDataUrl) {
+    throw new Error("Invalid December signature request");
+  }
+  const references = await prepareMonthlyResultReferences([scope], true);
+  const saved = await runTransaction(firebaseDb, async transaction => {
+    const snapshots = await readMonthlyResultReferences(transaction, references, true);
+    const canonical = snapshots[references.findIndex(item => item.canonical)];
+    const previous = (canonical?.exists() ? canonical : snapshots.find(snapshot => snapshot.exists()))?.data() || {};
+    if (String(previous.resultRevision || "") !== options.expectedRevision) throw new Error("ผลประเมินเปลี่ยนแปลง กรุณาโหลดใหม่ก่อนลงนาม");
+    const entriesByRole = new Map<StoredSignatureEntry["role"], StoredSignatureEntry>();
+    const rows = snapshots.filter(snapshot => snapshot.exists()).map(snapshot => toStoredDocument(snapshot.data(), snapshot.id))
+      .sort((a, b) => String(a.updatedAt || "").localeCompare(String(b.updatedAt || "")));
+    for (const row of rows) for (const item of row.entries) entriesByRole.set(item.role, item);
+    const existing = entriesByRole.get(entry.role);
+    if (existing?.status === "Signed" || existing?.status === "Waived") return false;
+    entriesByRole.set(entry.role, sanitizeEntry({ ...entry, ...(existing?.previousSignerEvidence ? { previousSignerEvidence: existing.previousSignerEvidence } : {}) }));
+    const acknowledged = rows.find(row => row.confirmedAt)?.confirmedAt || "";
+    const confirmedAt = entry.role === "Agent" ? acknowledged || entry.signedAt : acknowledged;
+    const lockedAt = rows.find(row => row.resultLockedAt)?.resultLockedAt || confirmedAt;
+    transaction.set(signatureDocumentReference(canonicalDocId), {
+      docId: canonicalDocId,
+      entries: [...entriesByRole.values()],
+      ...(confirmedAt ? { confirmedAt } : {}),
+      ...(lockedAt ? { resultLockedAt: lockedAt } : {}),
+      ...(entry.role === "Agent" && !acknowledged ? { resultLockedBy: previous.resultLockedBy || options.confirmedBy } : {}),
+      updatedAt: new Date().toISOString(),
+      updatedAtServer: serverTimestamp(),
+    }, { merge: true });
+    return true;
+  });
+  if (saved) notifyMonthlyResultChanged();
+  return saved;
+}
+
 export async function clearStoredSignatureConfirm(docId: string, entries: StoredSignatureEntry[] = []) {
   const canonicalDocId = canonicalSignatureDocId(docId);
   const cleanEntries = sanitizeEntries(entries);
