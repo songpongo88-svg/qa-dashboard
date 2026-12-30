@@ -5337,6 +5337,89 @@ export default function SignatureCenterMockup({
     return { eligible: verifiedEligible, exportSignatures };
   };
 
+  // Read-only final-month calculation for the QA owner. This is not an
+  // authorization, acknowledgment, signature, waiver, or payment ledger write.
+  const exportDecemberCloseoutReport = async (format: "pdf" | "excel") => {
+    if (!canExportMonthlyPayment(currentUser) || selectedMonth !== "2026-12") return;
+    try {
+      const [latestDocs, stored, logs, records] = await Promise.all([
+        loadCanonicalSignatureDocuments(accounts),
+        fetchStoredSignatureDocuments(),
+        fetchAppealEvents(undefined, { forceRefresh: true }),
+        fetchStoredCoachingRecords({ allowCache: false, forceRefresh: true }),
+      ]);
+      const current = latestDocs.filter(doc => doc.monthKey === "2026-12" &&
+        canExportMonthlyPaymentDocument(currentUser, doc));
+      if (!current.length) throw new Error("No December evaluation records found.");
+      assertUnambiguousPaymentAgents(current, current);
+      const storedById = new Map(stored.map(row => [row.docId, row]));
+      const pending = buildPendingSignatureAppealCaseMap(logs);
+      const rows = current.map(doc => {
+        const entries = (storedById.get(doc.id)?.entries || []) as SignatureEntry[];
+        const coaching = monthlyCoachingPaymentStatus(doc.monthKey, doc.agentName, records, doc.agentId);
+        const statuses = SIGNATURE_FLOW.map(role => role + ": " + (getCompletedEntry(entries, role)?.status || "Pending"));
+        const hasAppeal = doc.cases.some(item => pending.has(item.caseId));
+        const amount = doc.eligibleByScore ? getDocumentIncentive(doc).cash : 0;
+        return { agent: doc.agentName, senior: doc.seniorName, cases: doc.caseCount,
+          score: Number(doc.averageScore.toFixed(2)), grade: doc.grade, amount,
+          appeal: hasAppeal ? "Pending" : "No pending appeal",
+          coaching: coaching.onTime ? "Complete" : (coaching.reason || "Pending"),
+          signatures: statuses.join(" / "), ref: getMonthlyDocumentRef(doc, latestDocs) };
+      });
+      const generatedAt = new Date().toISOString();
+      const preparedBy = currentUser.displayName || currentUser.username;
+      const total = rows.reduce((sum, row) => sum + row.amount, 0);
+      const name = "December_2026_QA_Closeout_UNAPPROVED";
+      if (format === "excel") {
+        const workbook = XLSX.utils.book_new();
+        const sheet = XLSX.utils.aoa_to_sheet([
+          ["DECEMBER 2026 QA CLOSEOUT - UNAPPROVED"],
+          ["For review only. Not a payment authorization. No signatures or approvals are created."],
+          ["Prepared by", preparedBy, "Generated at", generatedAt],
+          ["Estimated incentive by score (THB)", total],
+          [],
+          ["Document Ref", "Agent", "Senior / Team Lead", "Cases", "Avg QA", "Grade", "Estimated incentive THB", "Appeal", "Coaching / QA Review", "Recorded signature status"],
+          ...rows.map(row => [row.ref, row.agent, row.senior, row.cases, row.score, row.grade, row.amount, row.appeal, row.coaching, row.signatures]),
+        ]);
+        sheet["!cols"] = [20, 36, 32, 10, 12, 10, 24, 24, 48, 80].map(wch => ({ wch }));
+        XLSX.utils.book_append_sheet(workbook, sheet, "December QA Closeout");
+        XLSX.writeFile(workbook, name + ".xlsx");
+      } else {
+        const pdf = new jsPDF({ unit: "mm", format: "a4" });
+        registerTHSarabunNew(pdf);
+        const header = () => {
+          pdf.setFont("THSarabunNew", "bold"); pdf.setFontSize(19); pdf.setTextColor(88, 28, 135);
+          pdf.text("DECEMBER 2026 QA CLOSEOUT", 12, 16);
+          pdf.setTextColor(153, 27, 27); pdf.setFontSize(14);
+          pdf.text("UNAPPROVED - FOR REVIEW ONLY - NOT A PAYMENT AUTHORIZATION", 12, 23);
+          pdf.setFont("THSarabunNew", "normal"); pdf.setFontSize(12); pdf.setTextColor(31, 41, 55);
+          pdf.text("Prepared by: " + preparedBy + " | " + generatedAt, 12, 30);
+          pdf.text("Estimated incentive by score: THB " + formatBahtAmount(total) + " | Agents: " + rows.length, 12, 36);
+        };
+        header();
+        let y = 46;
+        for (const row of rows) {
+          const lines = [
+            row.agent + "  |  " + row.ref,
+            "Cases: " + row.cases + "  |  QA: " + row.score.toFixed(2) + "%  |  Grade: " + row.grade + "  |  Estimated THB " + formatBahtAmount(row.amount),
+            "Senior: " + (row.senior || "-") + "  |  Appeal: " + row.appeal,
+            "Coaching: " + row.coaching,
+            row.signatures,
+          ].flatMap(line => pdf.splitTextToSize(line, 184) as string[]);
+          const h = lines.length * 5.5 + 6;
+          if (y + h > 280) { pdf.addPage(); header(); y = 46; }
+          pdf.setDrawColor(215, 215, 225); pdf.line(12, y - 3, 198, y - 3);
+          pdf.text(lines, 12, y, { lineHeightFactor: 1.15 });
+          y += h;
+        }
+        downloadBlob(pdf.output("blob"), name + ".pdf");
+      }
+      setPaymentMessage("สร้างรายงานสรุปเดือนธันวาคมแล้ว (ยังไม่อนุมัติจ่าย) · " + rows.length + " คน · ยอดตามคะแนน " + formatBahtAmount(total) + " บาท");
+    } catch (error) {
+      setPaymentMessage(error instanceof Error ? error.message : "December closeout export failed.");
+    }
+  };
+
   const generatePaymentExcel = async () => {
     if (!canExportMonthlyPayment(currentUser)) {
       window.alert("เฉพาะ Quality Assurance และ Supervisor เท่านั้นที่ดาวน์โหลด Monthly Payment ได้");
@@ -5356,6 +5439,11 @@ export default function SignatureCenterMockup({
       setPaymentMessage(`Generated ${makePaymentFileName(selectedMonth)}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
+      if (selectedMonth === "2026-12" && error instanceof Error &&
+          error.message === "ไม่มี Agent ที่มีลายเซ็นจริงครบและผ่าน Coaching/QA Review ในรอบนี้") {
+        await exportDecemberCloseoutReport("excel");
+        return;
+      }
       console.error("Generate payment Excel failed", error);
       setPaymentMessage(error instanceof Error ? `Generate Excel failed: ${error.message}` : "Generate Excel failed");
     }
@@ -5380,6 +5468,11 @@ export default function SignatureCenterMockup({
       setPaymentMessage(`Generated ${fileName}`);
       window.setTimeout(() => setPaymentMessage(""), 3500);
     } catch (error) {
+      if (selectedMonth === "2026-12" && error instanceof Error &&
+          error.message === "ไม่มี Agent ที่มีลายเซ็นจริงครบและผ่าน Coaching/QA Review ในรอบนี้") {
+        await exportDecemberCloseoutReport("pdf");
+        return;
+      }
       console.error("Generate payment PDF failed", error);
       setPaymentMessage(error instanceof Error ? `Generate PDF failed: ${error.message}` : "Generate PDF failed");
     }
@@ -5431,6 +5524,10 @@ export default function SignatureCenterMockup({
           {selectedMonth === "all" ? "กรุณาเลือกเดือน" : `เดือน ${getMonthLabel(selectedMonth)} · พร้อมออกไฟล์เอกสารประเมินเดือนนี้ ${selectedMonthReportOnTimeDocs.length} คน · ยกยอดจากเดือนก่อน ${selectedMonthCarryOverDocs.length} คน · รวม ${selectedMonthPaymentExportDocs.length} รายการ`}
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
+          {selectedMonth === "2026-12" && canExportMonthlyPayment(currentUser) && <>
+                <button type="button" onClick={() => exportDecemberCloseoutReport("pdf")} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900">December Closeout PDF (Unapproved)</button>
+                <button type="button" onClick={() => exportDecemberCloseoutReport("excel")} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900">December Closeout Excel (Unapproved)</button>
+              </>}
           <button type="button" onClick={generatePaymentPdf} disabled={!canGenerateMonthlyPayment} className="rounded-xl bg-violet-700 px-4 py-3 text-sm font-semibold text-white disabled:bg-slate-300">Monthly Payment PDF</button>
           <button type="button" onClick={generatePaymentExcel} disabled={!canGenerateMonthlyPayment} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 disabled:opacity-40">Monthly Payment Excel</button>
           <button type="button" onClick={generatePdf} disabled={!selectedDocument} className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 disabled:opacity-40">Final Signed PDF</button>
@@ -5934,6 +6031,10 @@ export default function SignatureCenterMockup({
               </div>
             </div>
             <div className="flex flex-wrap gap-2" data-signature-payment-export-restored="true">
+              {selectedMonth === "2026-12" && canExportMonthlyPayment(currentUser) && <>
+                <button type="button" onClick={() => exportDecemberCloseoutReport("pdf")} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900">December Closeout PDF (Unapproved)</button>
+                <button type="button" onClick={() => exportDecemberCloseoutReport("excel")} className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900">December Closeout Excel (Unapproved)</button>
+              </>}
               {(selectedMonth === "2026-12" || selectedMonth === "all") && (
                 <button type="button" onClick={bulkSignDecemberOwnRoles} disabled={decemberBulkBusy}
                   className="rounded-xl border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-800 disabled:opacity-50">
