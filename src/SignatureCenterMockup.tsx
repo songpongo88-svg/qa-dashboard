@@ -32,6 +32,7 @@ import { monthlyResultKey, monthlyResultScope } from "./monthlyResultLockStore";
 import { COACHING_WORKFLOW_START } from "./monthlyCoachingModel";
 import { finalMonthCloseout } from "./lib/december2026Closeout.mjs";
 import {
+  appendDecemberOwnSignature,
   clearStoredSignatureConfirm,
   deleteStoredSignatureLibraryEntry,
   fetchStoredSignatureDocuments,
@@ -2765,6 +2766,8 @@ export default function SignatureCenterMockup({
   const [loadMessage, setLoadMessage] = useState("");
   const [pdfMessage, setPdfMessage] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
+  const [decemberBulkBusy, setDecemberBulkBusy] = useState(false);
+  const decemberBulkRef = useRef(false);
   const [shareMessage, setShareMessage] = useState("");
   const [signingRole, setSigningRole] = useState<SignRole | null>(null);
   const [previewCase, setPreviewCase] = useState<SignatureCaseDetail | null>(null);
@@ -5106,6 +5109,98 @@ export default function SignatureCenterMockup({
     window.setTimeout(() => setPdfMessage(""), 3500);
   };
 
+  // One explicit approval signs the current user's own assigned roles only.
+  // An old signature is reusable ink, never evidence that another person approved December.
+  const bulkSignDecemberOwnRoles = async () => {
+    if (decemberBulkRef.current) return;
+    const closeout = finalMonthCloseout("2026-12");
+    if (!closeout || new Date() < closeout.openAt || new Date() > closeout.dueAt) {
+      setPaymentMessage("December signature window is not open.");
+      return;
+    }
+    decemberBulkRef.current = true;
+    setDecemberBulkBusy(true);
+    try {
+      const [{ fetchStoredUserProfiles }, stored] = await Promise.all([
+        import("./userRoleStore"), fetchStoredSignatureDocuments(),
+      ]);
+      const profiles = await fetchStoredUserProfiles({ requireFresh: true });
+      const directory = new Map(accounts.map(account => [account.username.trim().toLowerCase(), account]));
+      for (const profile of profiles) directory.set(profile.username.trim().toLowerCase(), profile);
+      const freshDocs = await loadCanonicalSignatureDocuments(Array.from(directory.values()));
+      const decemberDocs = freshDocs.filter(doc => doc.monthKey === "2026-12");
+      const previous = new Map(documents.filter(doc => doc.monthKey === "2026-12").map(doc => [doc.id, doc.documentHash]));
+      const changed = decemberDocs.length !== previous.size || decemberDocs.some(doc => previous.get(doc.id) !== doc.documentHash);
+      setDocuments(freshDocs);
+      const syncStored = (rows: StoredSignatureDocument[]) => {
+        setSignatures(Object.fromEntries(rows.map(row => [row.docId, row.entries as SignatureEntry[]])));
+        setConfirmedDocs(Object.fromEntries(rows.filter(row => row.confirmedAt).map(row => [row.docId, row.confirmedAt!])));
+        setResultLockedDocs(Object.fromEntries(rows.filter(row => row.resultLockedAt || row.confirmedAt).map(row => [row.docId, row.resultLockedAt || row.confirmedAt || ""])));
+      };
+      syncStored(stored);
+      if (changed) {
+        setPaymentMessage("โหลดผล QA ล่าสุดแล้ว กรุณาตรวจจำนวนเคสและคะแนนใหม่ก่อนยืนยันลงนามแบบกลุ่ม");
+        return;
+      }
+      const remoteById = new Map(stored.map(row => [row.docId, row]));
+      const roleInk = new Map<SignRole, string>();
+      const tasks: Array<{ doc: SignatureDocument; role: SignRole; signatureDataUrl: string; revision: string }> = [];
+      let incomplete = 0;
+      for (const doc of decemberDocs) {
+        if (!canMonitorDocument(currentUser, doc)) continue;
+        if (doc.caseCount < CASE_TARGET) { incomplete++; continue; }
+        if (!appealStatusVerified || doc.cases.some(item => pendingAppealCaseMap.has(item.caseId))) continue;
+        const row = remoteById.get(doc.id);
+        const entries = (row?.entries || []) as SignatureEntry[];
+        for (const role of SIGNATURE_FLOW) {
+          if (!canSignIdentity(currentUser, doc, role) || getCompletedEntry(entries, role) || !canSignRoleByDate(doc.monthKey, entries, role)) continue;
+          if (!roleInk.has(role)) {
+            let ink = await fetchStoredSignatureLibraryEntry(getSavedSignatureKey(role));
+            if (!await signatureImageContainsInk(ink || "")) {
+              const prior = stored.filter(item => item.docId.startsWith("2026-11::"))
+                .flatMap(item => item.entries).filter(item => item.role === role && item.status === "Signed" &&
+                  currentUserMatchesName(currentUser, item.signerName) && currentUserMatchesName(currentUser, item.signedBy))
+                .sort((a, b) => b.signedAt.localeCompare(a.signedAt));
+              ink = "";
+              for (const item of prior) if (await signatureImageContainsInk(item.signatureDataUrl || "")) {
+                ink = item.signatureDataUrl || ""; break;
+              }
+            }
+            roleInk.set(role, await signatureImageContainsInk(ink || "") ? ink : "");
+          }
+          const ink = roleInk.get(role) || "";
+          if (ink) tasks.push({ doc, role, signatureDataUrl: ink, revision: row?.resultRevision || "" });
+        }
+      }
+      if (!tasks.length) {
+        setPaymentMessage("ไม่มีรายการลงนามด้วยลายเซ็นของบัญชีนี้ที่ผ่านเงื่อนไข (เคสไม่ครบ " + incomplete + " เอกสาร)");
+        return;
+      }
+      const summary = tasks.map(task => task.doc.agentName + " · " + task.role + " · " + task.doc.averageScore.toFixed(2)).join("\n");
+      if (!window.confirm("ยืนยันลงนามด้วยลายเซ็นของคุณในผล QA ธันวาคม " + tasks.length + " รายการ? หากเป็น Agent ถือเป็นการรับทราบผลของตนเองด้วย\n\n" + summary)) return;
+      await assertAppealsResolved([...new Map(tasks.map(task => [task.doc.id, task.doc])).values()]);
+      let completed = 0;
+      const failures: string[] = [];
+      for (const task of tasks) {
+        try {
+          const signedAt = new Date().toISOString();
+          if (new Date(signedAt) > closeout.dueAt) throw new Error("หมดเวลาลงนาม");
+          const saved = await appendDecemberOwnSignature(task.doc.id, {
+            role: task.role, signerName: getRoleSigner(task.doc, task.role),
+            signedBy: currentUser.displayName || currentUser.username, signedAt,
+            status: "Signed", signatureDataUrl: task.signatureDataUrl,
+            note: "December bulk signature explicitly confirmed by assigned signer",
+          }, { expectedRevision: task.revision, confirmedBy: currentUser.username });
+          if (saved) completed++;
+        } catch (error) { failures.push(task.doc.agentName + " (" + task.role + "): " + (error instanceof Error ? error.message : "บันทึกไม่สำเร็จ")); }
+      }
+      syncStored(await fetchStoredSignatureDocuments());
+      setPaymentMessage("ลงนามของบัญชีนี้สำเร็จ " + completed + "/" + tasks.length + " รายการ · เคสไม่ครบ " + incomplete + " เอกสาร" + (failures.length ? " · " + failures.join("; ") : ""));
+    } catch (error) {
+      setPaymentMessage(error instanceof Error ? error.message : "ตรวจสอบข้อมูลเดือนธันวาคมไม่สำเร็จ");
+    } finally { decemberBulkRef.current = false; setDecemberBulkBusy(false); }
+  };
+
   const paymentDocumentsForExport = async () => {
     let records = coachingRecords;
     if (selectedMonth >= COACHING_WORKFLOW_START) {
@@ -5768,6 +5863,12 @@ export default function SignatureCenterMockup({
               </div>
             </div>
             <div className="flex flex-wrap gap-2" data-signature-payment-export-restored="true">
+              {(selectedMonth === "2026-12" || selectedMonth === "all") && (
+                <button type="button" onClick={bulkSignDecemberOwnRoles} disabled={decemberBulkBusy}
+                  className="rounded-xl border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-bold text-violet-800 disabled:opacity-50">
+                  {decemberBulkBusy ? "กำลังตรวจสอบ..." : "December · ลงนามกลุ่มด้วยลายเซ็นของฉัน"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={generatePaymentPdf}
