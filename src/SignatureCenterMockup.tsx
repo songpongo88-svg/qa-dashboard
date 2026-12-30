@@ -2982,12 +2982,8 @@ export default function SignatureCenterMockup({
       }
     };
     void load();
-    window.addEventListener("qa-dashboard-data-refresh", load);
-    window.addEventListener("qa-monthly-result-refresh", load);
     return () => {
       alive = false;
-      window.removeEventListener("qa-dashboard-data-refresh", load);
-      window.removeEventListener("qa-monthly-result-refresh", load);
     };
   }, [accounts]);
 
